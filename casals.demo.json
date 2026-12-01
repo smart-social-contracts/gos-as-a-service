@@ -5,7 +5,7 @@
   "environments": {
     "demo": {
       "network": "ic",
-      "$comment": "Demo on mainnet, run as production. Operator is prod-identity (YubiKey), through an icp delegation from it. Hosts are demo.gos.earth and casals.demo.gos.earth.",
+      "$comment": "Demo on mainnet, and not production: its realms are demo realms. The installer's gos_environment (demo) is the network each records at install (realm_installer bootstrap.realm_network), so a test build of the realm lets it take test settings such as demo_population; from realms-gos v0.8.0 the realm-backend row pins realm-backend-test-<tag>. Operator is prod-identity (YubiKey), through an icp delegation from it. Hosts are demo.gos.earth and casals.demo.gos.earth.",
       "dns": {
         "provider": "cloudflare",
         "zone": "gos.earth",
