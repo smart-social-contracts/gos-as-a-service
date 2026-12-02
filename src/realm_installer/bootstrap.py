@@ -10,6 +10,7 @@ launches the realm (``setup_launch``) themselves.
 from deploy_resume import coerce_realm_json
 from installer_config import (
     configured_file_registry_id,
+    configured_gos_environment,
     configured_marketplace_id,
 )
 
@@ -110,12 +111,30 @@ def realm_reply(raw) -> tuple[dict, str]:
     return parsed, ""
 
 
+# The platforms that run on mainnet without being production: their realms are demo or test realms, which a test build
+# of the realm lets take test settings (realms-gos scripts/build_variants/test.py, NON_PRODUCTION_NETWORKS).
+NOT_PRODUCTION_PLATFORMS = ("demo", "test")
+# The networks a realm takes for production (an unset one too).
+PRODUCTION_NETWORKS = ("", "ic", "production")
+
+
+def realm_network(manifest: dict) -> str:
+    """The network the realm records at install. A platform set up as a demo or test platform (the installer's
+    ``gos_environment``, from its sheet) names its own, whatever the manifest says of mainnet: demo.gos.earth runs on
+    mainnet, and its realms are demo realms. Otherwise the manifest's."""
+    network = (manifest.get("network") or "").strip()
+    platform = configured_gos_environment()
+    if platform in NOT_PRODUCTION_PLATFORMS and network.lower() in PRODUCTION_NETWORKS:
+        return platform
+    return network
+
+
 def setup_install_args(manifest: dict, backend_id: str) -> dict:
     """Args for the setup_install deploy step: the facts the realm takes once, from the installer."""
     return {
         "backend_canister_id": backend_id,
         "founder": resolve_founder(manifest),
-        "network": (manifest.get("network") or "").strip(),
+        "network": realm_network(manifest),
         "can_test_mode": bool(manifest.get("can_test_mode")),
         # Not _resolve_realm_registry_canister_id: its fallback, ``registry_canister_id``, is the file registry in a deploy
         # task's manifest, and the realm would publish its listing to a canister that has no listings.
