@@ -293,7 +293,7 @@
           <p class="snippet-hint">
             {$_('connectClaude.snippet_hint', {
               default:
-                'Requires Node.js (the npx/mcp-remote bridge). Add this to your AI agent's MCP configuration, then restart it and ask: “List my realms”.',
+                'Requires Node.js (the npx/mcp-remote bridge). Add this to the MCP configuration of your AI agent, then restart it and ask: “List my realms”.',
             })}
             {#if osChoice === 'windows'}
               {$_('connectClaude.snippet_hint_win', {
