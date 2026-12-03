@@ -48,3 +48,29 @@ def _mock_database():
     except RuntimeError:
         pass
     yield
+
+
+def _load_build_variant(variant):
+    """``scripts/build_variants/<variant>.py`` as a module of its own, apart from the checked-in one."""
+    import importlib.util
+
+    path = os.path.join(_REPO_ROOT, "scripts", "build_variants", f"{variant}.py")
+    spec = importlib.util.spec_from_file_location(f"_registry_build_variant_{variant}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def registry_test_build(monkeypatch):
+    """Run the registry code as its test build (AGENTS.md, "Build variants").
+
+    The checked-in ``core/build_variant.py`` is the production variant, so a plain import is the production
+    build. A test that needs ``can_test_mode`` or test flags asks for this fixture, which swaps in the functions of
+    ``scripts/build_variants/test.py`` for the duration of the test."""
+    from core import build_variant
+
+    test_variant = _load_build_variant("test")
+    for name in ("BUILD_VARIANT", "honours_test_settings", "test_flags_allowed"):
+        monkeypatch.setattr(build_variant, name, getattr(test_variant, name))
+    yield test_variant

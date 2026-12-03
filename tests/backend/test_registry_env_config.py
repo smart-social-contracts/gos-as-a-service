@@ -1,5 +1,6 @@
 """Tests for registry descriptor env config and slug portal resolution."""
 
+import pytest
 import json
 
 import _cdk as basilisk
@@ -35,6 +36,7 @@ def _clear_env_config():
             cfg.delete()
 
 
+@pytest.mark.usefixtures("registry_test_build")  # a test-build test (AGENTS.md, "Build variants")
 def test_configure_persists_fields():
     _clear_env_config()
     result = apply_env_config_from_json(
@@ -66,6 +68,7 @@ def test_configure_persists_casals_frontend():
     assert payload["casals_frontend_canister_id"] == "nfs6d-saaaa-aaaae-qkjya-cai"
 
 
+@pytest.mark.usefixtures("registry_test_build")  # a test-build test (AGENTS.md, "Build variants")
 def test_configure_accepts_deprecated_open_mode_alias():
     _clear_env_config()
     apply_env_config({"open_mode": True})
@@ -97,6 +100,7 @@ def test_can_test_mode_defaults_closed():
     assert is_can_test_mode() is False
 
 
+@pytest.mark.usefixtures("registry_test_build")  # a test-build test (AGENTS.md, "Build variants")
 def test_can_test_mode_reads_legacy_stable_key():
     _clear_env_config()
     RegistryConfig(key="env:open_mode", value="true")

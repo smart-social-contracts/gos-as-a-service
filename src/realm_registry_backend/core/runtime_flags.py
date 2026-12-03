@@ -3,10 +3,15 @@
 Mirrors ``realm_backend/core/runtime_flags.py``: flags live in stable storage
 (``RegistryConfig`` keys) and are set at runtime via ``set_canister_config_json``.
 The registry frontend reads them through ``get_runtime_flags`` — no rebuild required.
+
+Which build this is decides first (``core/build_variant.py``, AGENTS.md "Build
+variants"): the production build reads every test flag as off and refuses to turn
+one on, whatever its storage holds; the test build refuses them on mainnet only.
 """
 
 import json
 
+from core import build_variant
 from core.models import RegistryConfig
 
 _NETWORK_KEY = "network"
@@ -31,6 +36,7 @@ _FLAG_MAP = {
 # (``environments.<env>.test_flags``). No network name switches them on, and
 # the mainnet guard in ``apply_test_flags`` does not apply to them.
 _ORDINARY_FLAGS = ("disable_card_billing", "assistant_experimental_notice")
+_ORDINARY_ATTRS = tuple(_FLAG_MAP[k] for k in _ORDINARY_FLAGS)
 
 
 def _config_key(flag_attr: str) -> str:
@@ -45,6 +51,9 @@ def get_network(default: str = "") -> str:
 
 
 def get_flag(name: str, default: bool = False) -> bool:
+    """A stored flag. In the production build every test flag reads as off, stored or not."""
+    if name not in _ORDINARY_ATTRS and not build_variant.honours_test_settings():
+        return False
     cfg = RegistryConfig[_config_key(name)]
     if cfg is None:
         return default
@@ -88,10 +97,14 @@ def _set_flag(name: str, value: bool) -> None:
 
 
 def apply_test_flags(flags: dict, network: str | None = None) -> None:
-    """Persist test-mode flags. Rejects enabling a test flag on mainnet (network=ic)."""
+    """Persist test-mode flags. Rejects enabling a test flag in the production build, and on mainnet (network=ic)."""
     effective_network = (network or get_network() or "").strip().lower()
     any_true = any(bool(v) for k, v in flags.items() if k not in _ORDINARY_FLAGS)
-    if any_true and effective_network == "ic":
+    if any_true and not build_variant.test_flags_allowed(effective_network):
+        if not build_variant.honours_test_settings():
+            raise ValueError(
+                "Test mode flags need the test build of the registry; this is the production build"
+            )
         raise ValueError("Test mode flags cannot be enabled on mainnet (network=ic)")
 
     if network is not None:
@@ -113,6 +126,7 @@ def get_runtime_flags_payload() -> dict:
 
     return {
         "success": True,
+        "build_variant": build_variant.BUILD_VARIANT,
         "network": get_network(),
         "test_mode": get_flag("test_mode", False),
         "test_mode_ii_bypass": get_flag("test_mode_ii_bypass", False),

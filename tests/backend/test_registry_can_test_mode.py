@@ -1,5 +1,6 @@
 """Can-test-mode credit skip and settlement behaviour."""
 
+import pytest
 import json
 
 import _cdk as basilisk
@@ -15,6 +16,9 @@ from realm_registry_backend.core.models import DeploymentCreditHold, UserCredits
 mock_ic = basilisk.ic
 
 INSTALLER_ID = "installer-principal"
+
+
+pytestmark = pytest.mark.usefixtures("registry_test_build")  # these tests are of the test build (AGENTS.md, "Build variants")
 
 
 def _clear_credits():

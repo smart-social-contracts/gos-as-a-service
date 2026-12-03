@@ -29,15 +29,18 @@ function createRegistryRuntimeFlagsStore() {
 				if (!payload?.success) {
 					throw new Error(payload?.error || 'Failed to fetch registry runtime flags');
 				}
+				// The test flags count in the portal's test build only (AGENTS.md, "Build variants"):
+				// a production build reads them as off whatever the registry says.
+				const tb = __GAAS_TEST_BUILD__;
 				set({
 					loading: false,
 					network: payload.network || '',
-					testMode: !!payload.test_mode,
-					testModeIIBypass: !!payload.test_mode_ii_bypass,
-					testModeUserSelfRegistration: !!payload.test_mode_user_self_registration,
-					testModeDemoData: !!payload.test_mode_demo_data,
-					testModeSkipTerms: !!payload.test_mode_skip_terms,
-					testModeSkipPassportZkproof: !!payload.test_mode_skip_passport_zkproof,
+					testMode: tb && !!payload.test_mode,
+					testModeIIBypass: tb && !!payload.test_mode_ii_bypass,
+					testModeUserSelfRegistration: tb && !!payload.test_mode_user_self_registration,
+					testModeDemoData: tb && !!payload.test_mode_demo_data,
+					testModeSkipTerms: tb && !!payload.test_mode_skip_terms,
+					testModeSkipPassportZkproof: tb && !!payload.test_mode_skip_passport_zkproof,
 					testModeDisableCardBilling:
 						typeof payload.test_mode_disable_card_billing === 'boolean'
 							? payload.test_mode_disable_card_billing
@@ -51,7 +54,7 @@ function createRegistryRuntimeFlagsStore() {
 						: '',
 					error: null
 				});
-				if (typeof sessionStorage !== 'undefined' && !payload.test_mode_ii_bypass) {
+				if (typeof sessionStorage !== 'undefined' && !(tb && payload.test_mode_ii_bypass)) {
 					sessionStorage.removeItem('ii_bypass');
 					sessionStorage.removeItem('test_identity_index');
 				}

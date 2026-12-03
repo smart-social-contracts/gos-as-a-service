@@ -66,10 +66,15 @@ jobs:
       - name: Build backend WASMs
         run: |
           export PATH="$PWD/.venv-basilisk/bin:$PATH"
-          export CANISTER_CANDID_PATH="$(pwd)/src/realm_registry_backend/realm_registry_backend.did"
-          python -m basilisk realm_registry_backend src/realm_registry_backend/main.py
-          gzip -kf .basilisk/realm_registry_backend/realm_registry_backend.wasm
+          # The registry comes in two builds (AGENTS.md, "Build variants"). The packer picks the variant,
+          # scans the wasm for it and puts production back; production is built last.
+          python scripts/pack_registry_backend.py --variant test --gzip
+          cp .basilisk/realm_registry_backend/realm_registry_backend.wasm.gz ./realm_registry_backend-test.wasm.gz
+          python scripts/pack_registry_backend.py --variant production --gzip
           cp .basilisk/realm_registry_backend/realm_registry_backend.wasm.gz ./realm_registry_backend.wasm.gz
+          # The assets themselves, as published: each is the variant its name says.
+          python scripts/pack_registry_backend.py --check realm_registry_backend.wasm.gz --variant production
+          python scripts/pack_registry_backend.py --check realm_registry_backend-test.wasm.gz --variant test
           cp src/realm_registry_backend/realm_registry_backend.did ./realm_registry_backend.did
 
           export CANISTER_CANDID_PATH="$(pwd)/src/realm_installer/realm_installer.did"
@@ -83,9 +88,19 @@ jobs:
           npm ci --legacy-peer-deps
           dfx generate realm_registry_backend
           dfx generate realm_installer
-          npm run build --workspace=realm_registry_frontend
           # At the Casals release the conductors run, not main: the bundle format must not depend on the day of the tag.
           git clone --depth 1 --branch v0.7.0 https://github.com/smart-social-contracts/Casals /tmp/casals
+          # The portal comes in two builds (AGENTS.md, "Build variants"); each dist is checked for its variant
+          # before it is bundled. Test first, production last.
+          GAAS_BUILD_VARIANT=test npm run build --workspace=realm_registry_frontend
+          python3 scripts/check_portal_variant.py src/realm_registry_frontend/dist test
+          (cd /tmp/casals && PYTHONPATH=src python3 -m casals_cli.bundle \
+            "$GITHUB_WORKSPACE/src/realm_registry_frontend/dist" \
+            -o "$GITHUB_WORKSPACE/realm_registry_frontend-test.tar.gz" \
+            --manifest "$GITHUB_WORKSPACE/realm_registry_frontend-test.manifest.json")
+          echo "Frontend bundle (test): $(stat -c%s realm_registry_frontend-test.tar.gz) bytes"
+          GAAS_BUILD_VARIANT=production npm run build --workspace=realm_registry_frontend
+          python3 scripts/check_portal_variant.py src/realm_registry_frontend/dist production
           (cd /tmp/casals && PYTHONPATH=src python3 -m casals_cli.bundle \
             "$GITHUB_WORKSPACE/src/realm_registry_frontend/dist" \
             -o "$GITHUB_WORKSPACE/realm_registry_frontend.tar.gz" \
@@ -99,9 +114,10 @@ jobs:
       - name: Compute release asset checksums
         run: |
           echo "# SHA-256 checksums for release assets" > checksums.txt
-          for f in realm_registry_backend.wasm.gz realm_registry_backend.did \
+          for f in realm_registry_backend.wasm.gz realm_registry_backend-test.wasm.gz realm_registry_backend.did \
                    realm_installer.wasm.gz realm_installer.did \
                    realm_registry_frontend.tar.gz realm_registry_frontend.manifest.json \
+                   realm_registry_frontend-test.tar.gz realm_registry_frontend-test.manifest.json \
                    file_registry_frontend.tar.gz; do
             [ -f "$f" ] && sha256sum "$f" >> checksums.txt
           done
@@ -110,13 +126,15 @@ jobs:
           print("# module sha256 (decompressed wasm; pin this on registry.wasms)")
           for name in (
               "realm_registry_backend.wasm.gz",
+              "realm_registry_backend-test.wasm.gz",
               "realm_installer.wasm.gz",
           ):
               data = gzip.decompress(pathlib.Path(name).read_bytes())
               print(f"{hashlib.sha256(data).hexdigest()}  {name} (module)")
-          man = json.load(open("realm_registry_frontend.manifest.json"))
           print("# bundle hash (pin this on registry.bundles)")
-          print(f"{man['bundle_sha256']}  realm_registry_frontend.tar.gz (bundle)")
+          for name in ("realm_registry_frontend", "realm_registry_frontend-test"):
+              man = json.load(open(f"{name}.manifest.json"))
+              print(f"{man['bundle_sha256']}  {name}.tar.gz (bundle)")
           PY
           cat checksums.txt
 
@@ -131,10 +149,13 @@ jobs:
           draft: true
           files: |
             realm_registry_backend.wasm.gz
+            realm_registry_backend-test.wasm.gz
             realm_registry_backend.did
             realm_installer.wasm.gz
             realm_installer.did
             realm_registry_frontend.tar.gz
             realm_registry_frontend.manifest.json
+            realm_registry_frontend-test.tar.gz
+            realm_registry_frontend-test.manifest.json
             file_registry_frontend.tar.gz
             checksums.txt
