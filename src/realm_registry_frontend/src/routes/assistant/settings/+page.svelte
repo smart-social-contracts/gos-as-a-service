@@ -4,7 +4,6 @@
   import { page } from '$app/stores';
   import { loadPrefs, savePrefs } from '$lib/geister/assistant-prefs.js';
   import ConnectPersonalProviders from '$lib/components/ConnectPersonalProviders.svelte';
-  import { isPersonalProviderId } from '$lib/geister/assistant-providers.js';
   import {
     fetchConversations,
     deleteConversation,
@@ -148,19 +147,14 @@
     </header>
 
     <section class="settings-section" id="personal-assistants">
-      <h2 class="settings-section-title">{$_('assistant.connect_section', { default: 'Personal assistants' })}</h2>
+      <h2 class="settings-section-title">{$_('assistant.connect_section', { default: 'Your AI agent' })}</h2>
       <p class="settings-section-desc">
         {$_('assistant.connect_section_desc', {
           default:
-            'Connect ChatGPT, Claude, or Grok with the Realms MCP connector. The built-in assistant keeps working if you skip this.',
+            'Connect your AI agent with the Realms MCP connector. The built-in assistant keeps working if you skip this.',
         })}
       </p>
-      <ConnectPersonalProviders
-        variant="settings"
-        initialProvider={isPersonalProviderId($page.url.searchParams.get('connect'))
-          ? $page.url.searchParams.get('connect')
-          : ''}
-      />
+      <ConnectPersonalProviders variant="settings" />
     </section>
 
     <section class="settings-section">

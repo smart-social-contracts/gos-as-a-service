@@ -1,12 +1,12 @@
 <!--
-  Connect ChatGPT, Claude, or Grok via the existing Geister MCP URL.
+  Connect your own AI agent (any MCP client) via the existing Geister MCP URL.
   Built-in Geister chat is unchanged and stays available unconnected.
 -->
 <script>
   import { createEventDispatcher } from 'svelte';
   import { _ } from 'svelte-i18n';
   import { MCP_URL } from '$lib/geister/constants.js';
-  import { PERSONAL_PROVIDERS, getPersonalProvider } from '$lib/geister/assistant-providers.js';
+  import { PERSONAL_PROVIDERS } from '$lib/geister/assistant-providers.js';
   import {
     loadPrefs,
     markProviderConnected,
@@ -15,26 +15,17 @@
 
   /** @type {'panel' | 'settings'} */
   export let variant = 'panel';
-  /** @type {string} */
-  export let initialProvider = '';
   export let showDismiss = false;
 
   const dispatch = createEventDispatcher();
 
-  /** @type {string} */
-  let selectedId = getPersonalProvider(initialProvider)?.id || '';
+  const selected = PERSONAL_PROVIDERS[0];
   /** @type {import('$lib/geister/assistant-providers.js').PersonalProviderId[]} */
   let connectedProviders = loadPrefs().connectedProviders;
   let copiedUrl = false;
 
-  $: selected = getPersonalProvider(selectedId);
-
   function refreshConnected() {
     connectedProviders = loadPrefs().connectedProviders;
-  }
-
-  function selectProvider(id) {
-    selectedId = selectedId === id ? '' : id;
   }
 
   function isConnected(id) {
@@ -63,7 +54,6 @@
     if (isConnected(id)) {
       connectedProviders = markProviderDisconnected(id);
     } else {
-      selectedId = id;
       connectedProviders = markProviderConnected(id);
     }
     dispatch('connected', { id, connected: isConnected(id) });
@@ -79,13 +69,13 @@
   <div class="connect-head">
     {#if variant === 'panel'}
       <h3 class="connect-title">
-        {$_('assistant.connect_title', { default: 'Connect your personal AI assistant' })}
+        {$_('assistant.connect_title', { default: 'Connect your AI agent' })}
       </h3>
     {/if}
     <p class="connect-lead">
       {$_('assistant.connect_lead', {
         default:
-          "Your personal AI assistant (ChatGPT, Claude, Grok, etc.) is generally smarter and knows more about you than this built-in helper. To connect your personal AI assistant with Realms GOS, set the following MCP link in your assistant's settings.",
+          "Your own AI agent is generally smarter and knows more about you than this built-in helper. To connect it with Realms GOS, set the following MCP link in its settings.",
       })}
     </p>
   </div>
@@ -100,29 +90,10 @@
       </button>
     </div>
   {:else}
-    <div class="provider-row" role="group" aria-label={$_('assistant.connect_title', { default: 'Connect your personal AI assistant' })}>
-      {#each PERSONAL_PROVIDERS as provider (provider.id)}
-        <button
-          type="button"
-          class="provider-btn"
-          class:active={selectedId === provider.id}
-          class:connected={isConnected(provider.id)}
-          on:click={() => selectProvider(provider.id)}
-        >
-          <span class="provider-name">{provider.label}</span>
-          {#if isConnected(provider.id)}
-            <span class="provider-state">{$_('assistant.connect_connected', { default: 'Connected' })}</span>
-          {/if}
-        </button>
-      {/each}
-    </div>
-
-    {#if selected}
       <div class="connect-detail">
         <p class="connect-detail-lead">
           {$_('assistant.connect_detail', {
-            values: { name: selected.label },
-            default: `Add this Realms MCP URL as a custom connector in ${selected.label}. ${selected.label} opens a browser, you sign in with Internet Identity, and approve access.`,
+            default: 'Add this Realms MCP URL as a custom connector in your AI agent. It opens a browser, you sign in with Internet Identity, and approve access.',
           })}
         </p>
         <div class="url-row">
@@ -136,24 +107,18 @@
         <ol class="steps">
           {#each selected.stepDefaults as step, i (i)}
             <li>
-              {$_(`assistant.connect_${selected.id}_step${i + 1}`, { default: step })}
+              {$_(`assistant.connect_agent_step${i + 1}`, { default: step })}
             </li>
           {/each}
         </ol>
         <div class="detail-actions">
           {#if isConnected(selected.id)}
             <button type="button" class="text-btn" on:click={() => toggleConnected(selected.id)}>
-              {$_('assistant.connect_unmark', {
-                values: { name: selected.label },
-                default: `Unmark ${selected.label}`,
-              })}
+              {$_('assistant.connect_unmark', { default: 'Unmark my AI agent' })}
             </button>
           {:else}
             <button type="button" class="primary-btn" on:click={markConnected}>
-              {$_('assistant.connect_mark', {
-                values: { name: selected.label },
-                default: `I've connected ${selected.label}`,
-              })}
+              {$_('assistant.connect_mark', { default: "I've connected my AI agent" })}
             </button>
           {/if}
           <a class="text-link" href="/my-dashboard?tab=connect">
@@ -161,7 +126,6 @@
           </a>
         </div>
       </div>
-    {/if}
 
     <p class="connect-footnote">
       {$_('assistant.connect_footnote', {
@@ -209,47 +173,6 @@
   }
   .connect-footnote {
     color: #777;
-  }
-  .provider-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .provider-btn {
-    flex: 1 1 96px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    padding: 10px 8px;
-    border-radius: 10px;
-    border: 1.5px solid #c7c3e8;
-    background: #fff;
-    color: #111;
-    cursor: pointer;
-    font: inherit;
-  }
-  .provider-btn:hover {
-    background: #eef2ff;
-  }
-  .provider-btn.active {
-    border-color: #111;
-    background: #111;
-    color: #fff;
-  }
-  .provider-btn.connected:not(.active) {
-    border-color: #16a34a;
-  }
-  .provider-name {
-    font-size: 0.88rem;
-    font-weight: 600;
-  }
-  .provider-state {
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    opacity: 0.8;
   }
   .connect-detail {
     display: flex;

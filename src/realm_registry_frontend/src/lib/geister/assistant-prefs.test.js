@@ -25,7 +25,7 @@ function memoryStorage() {
   };
 }
 
-test('prefs persist connected ChatGPT / Claude / Grok and ignore Cloud', () => {
+test('prefs persist the connected AI agent, count older product ids as it, and ignore Cloud', () => {
   globalThis.localStorage = memoryStorage();
   assert.deepEqual(loadPrefs(), defaultPrefs());
   savePrefs({
@@ -33,17 +33,16 @@ test('prefs persist connected ChatGPT / Claude / Grok and ignore Cloud', () => {
     dismissConnectSuggestion: true,
   });
   const prefs = loadPrefs();
-  assert.deepEqual(prefs.connectedProviders, ['claude', 'chatgpt']);
+  assert.deepEqual(prefs.connectedProviders, ['agent']);
   assert.equal(prefs.dismissConnectSuggestion, true);
   assert.equal(prefs.showSuggestions, true);
 });
 
 test('mark connected / disconnected updates only personal providers', () => {
   globalThis.localStorage = memoryStorage();
-  assert.deepEqual(markProviderConnected('claude'), ['claude']);
-  assert.deepEqual(markProviderConnected('grok'), ['claude', 'grok']);
-  assert.deepEqual(markProviderConnected('claude'), ['claude', 'grok']);
-  assert.deepEqual(markProviderDisconnected('claude'), ['grok']);
+  assert.deepEqual(markProviderConnected('agent'), ['agent']);
+  assert.deepEqual(markProviderConnected('agent'), ['agent']);
+  assert.deepEqual(markProviderDisconnected('agent'), []);
   dismissConnectSuggestion();
   assert.equal(loadPrefs().dismissConnectSuggestion, true);
 });
