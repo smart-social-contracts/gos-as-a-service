@@ -57,7 +57,7 @@
 {#if browser && i18nReady}
   {#if demoEnvironment}
     <DemoDataBanner />
-  {:else}
+  {:else if __GAAS_TEST_BUILD__}
     <TestModeBanner />
   {/if}
   <div

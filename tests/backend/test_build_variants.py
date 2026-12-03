@@ -279,3 +279,79 @@ def test_pack_refuses_an_unknown_variant():
 def test_pack_defaults_to_production():
     assert packer.DEFAULT_VARIANT == "production"
     assert os.path.basename(str(packer.ACTIVE_VARIANT)) == "build_variant.py"
+
+
+# ── the portal ─────────────────────────────────────────────────────────
+
+import check_portal_variant as portal_check  # noqa: E402
+
+
+def _dist(tmp_path, *sentinels):
+    dist = tmp_path / "dist"
+    (dist / "_app" / "immutable").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html>")
+    for i, s in enumerate(sentinels):
+        (dist / "_app" / "immutable" / f"chunk{i}.js").write_bytes(b"x=" + s + b";")
+    return dist
+
+
+def test_portal_check_passes_a_production_dist_without_the_sentinels(tmp_path):
+    assert portal_check.check(_dist(tmp_path), "production") is None
+
+
+def test_portal_check_passes_a_test_dist_with_every_sentinel(tmp_path):
+    assert portal_check.check(_dist(tmp_path, *portal_check.SENTINELS), "test") is None
+
+
+@pytest.mark.parametrize("variant", ["production", "test"])
+def test_portal_check_fails_a_dist_with_part_of_the_sentinels(tmp_path, variant):
+    for sentinel in portal_check.SENTINELS:
+        dist = _dist(tmp_path / sentinel.decode(), sentinel)
+        assert portal_check.check(dist, variant)
+
+
+def test_portal_check_fails_the_wrong_variant(tmp_path):
+    assert portal_check.check(_dist(tmp_path / "p"), "test")
+    assert portal_check.check(
+        _dist(tmp_path / "t", *portal_check.SENTINELS), "production"
+    )
+
+
+def test_portal_check_fails_without_a_built_portal(tmp_path):
+    (tmp_path / "empty").mkdir()
+    assert "index.html" in portal_check.check(tmp_path / "empty", "production")
+
+
+def test_portal_sentinels_sit_where_the_check_says():
+    frontend = ROOT / "src" / "realm_registry_frontend" / "src" / "lib"
+    auth = (frontend / "auth.js").read_text()
+    assert "globalThis.__GAAS_TEST_AUTH__ = TEST_BUILD_AUTH_SENTINEL" in auth
+    assert (
+        "'GAAS_PORTAL_TEST_BUILD_AUTH'" in (frontend / "test-identities.js").read_text()
+    )
+    panel = (frontend / "components" / "TestFlagsModal.svelte").read_text()
+    assert 'data-build-variant="GAAS_PORTAL_TEST_FLAGS_PANEL"' in panel
+
+
+def test_release_publishes_both_portal_bundles():
+    release = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+    for asset in (
+        "realm_registry_frontend.tar.gz",
+        "realm_registry_frontend-test.tar.gz",
+        "realm_registry_frontend.manifest.json",
+        "realm_registry_frontend-test.manifest.json",
+    ):
+        assert release.count(asset) >= 3, f"{asset}: built, checksummed and attached"
+    for variant in ("production", "test"):
+        assert (
+            f"check_portal_variant.py src/realm_registry_frontend/dist {variant}"
+            in release
+        )
+
+
+def test_ci_checks_the_portal_both_ways():
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    for variant in ("production", "test"):
+        assert (
+            f"check_portal_variant.py src/realm_registry_frontend/dist {variant}" in ci
+        )

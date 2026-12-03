@@ -64,7 +64,7 @@ production` from the Casals repo converges the `realm-registry-frontend` caniste
 **Note:** `dfx build realm_registry_backend` may need an explicit build step first if
 it produces no WASM — run `python scripts/pack_registry_backend.py` (add
 `--variant test` for a registry with `can_test_mode` or test flags; see
-[Build variants](#build-variants-production-vs-test-registry)), then
+[Build variants](#build-variants-production-vs-test)), then
 `gzip -kf .basilisk/realm_registry_backend/realm_registry_backend.wasm` before
 `dfx canister install …` on a **local** replica.
 
@@ -321,12 +321,15 @@ Registry/installer use the **default** CPython template (not the Cedar realm-bac
 Never build the registry with a plain `python -m basilisk realm_registry_backend …`: it
 packs whichever variant `core/build_variant.py` holds, unchecked.
 
-## Build variants: production vs test registry
+## Build variants: production vs test
 
-The realm registry backend comes in two builds, like the realm backend in realms-gos
-(its AGENTS.md, "Build variants"). Test-mode code paths are **left out** of a production
-build, not switched off at runtime: a `can_test_mode` or `flag:test_mode` row left in the
-registry's storage, or a compromised controller, finds nothing to switch on.
+The realm registry backend and the portal (`realm_registry_frontend`) each come in two
+builds, like the realm backend and frontend in realms-gos (its AGENTS.md, "Build
+variants"). Test-mode code paths are **left out** of a production build, not switched off
+at runtime: a `can_test_mode` or `flag:test_mode` row left in the registry's storage, a
+compromised controller or a `?testmode=1&ii_bypass=1` URL finds nothing to switch on.
+
+### The registry
 
 **Production is the default.** `scripts/build_variants/{production,test}.py` live outside
 the packed tree; `scripts/pack_registry_backend.py --variant …` copies one over
@@ -355,6 +358,35 @@ In the unit tests, a plain import is the production build; a test that needs
 `can_test_mode` or test flags asks for the `registry_test_build` fixture
 (`tests/conftest.py`). `tests/backend/test_build_variants.py` covers both builds and the
 packer.
+
+### The portal
+
+```bash
+npm run build --workspace=realm_registry_frontend                         # production (default)
+GAAS_BUILD_VARIANT=test npm run build --workspace=realm_registry_frontend # test
+python3 scripts/check_portal_variant.py src/realm_registry_frontend/dist production|test
+```
+
+`GAAS_BUILD_VARIANT` unset or empty is production; only the exact value `test` opts in, and
+any other value fails the build (`scripts/build-variant.js`). It becomes the compile-time
+constant `__GAAS_TEST_BUILD__`. The test identities (`auth.js`, `test-identities.js`), the
+test-flags panel, the test-mode banner, the `?testmode=1` / `?ii_bypass=1` / `VITE_TEST_MODE_*`
+overrides (`config.js`) and the registry's test flags (`stores/registryRuntimeFlags.js`)
+all check it first, **as a literal**: the bundler drops a branch behind `false`, but it
+cannot see that a call such as `getTestModeIIBypass()` returns false. A production bundle
+therefore holds none of that code, and reads every test flag as off whatever the registry
+answers. The two ordinary flags (card billing, the assistant notice) work in both.
+
+`scripts/check_portal_variant.py` scans a dist for two sentinels placed inside the test code:
+`GAAS_PORTAL_TEST_BUILD_AUTH` (read by `_createTestIdentity`, the one entry to every
+test-identity login) and `GAAS_PORTAL_TEST_FLAGS_PANEL` (the panel's dialog). A production
+dist must hold neither, a test dist both. CI builds and checks both variants on every PR;
+a release attaches `realm_registry_frontend.tar.gz` (production) and
+`realm_registry_frontend-test.tar.gz` (test), each with its manifest and bundle hash.
+
+Every mainnet environment serves the production portal. A local stack, whose sign-in uses
+the test identities, builds the test one (`realms mundus up` sets `GAAS_BUILD_VARIANT=test`)
+or, from a release that has it, pins `realm_registry_frontend-test.tar.gz`.
 
 ## Tests
 

@@ -61,5 +61,9 @@ test('the demo banner can be folded but never dismissed', () => {
 
 test('the layout shows the demo banner instead of the test-mode one on a demo environment', () => {
   const layout = readFileSync(join(here, '../../routes/+layout.svelte'), 'utf8');
-  assert.match(layout, /\{#if demoEnvironment\}\s*<DemoDataBanner \/>\s*\{:else\}\s*<TestModeBanner \/>/);
+  // The test-mode banner exists in the portal's test build only (AGENTS.md, "Build variants").
+  assert.match(
+    layout,
+    /\{#if demoEnvironment\}\s*<DemoDataBanner \/>\s*\{:else if __GAAS_TEST_BUILD__\}\s*<TestModeBanner \/>/
+  );
 });

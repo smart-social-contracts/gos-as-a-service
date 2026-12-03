@@ -6,6 +6,10 @@
 //
 // VITE_* and URL params (?testmode=1&ii_bypass=1) remain as local-dev overrides only
 // until get_runtime_flags loads; after that the backend is authoritative.
+//
+// All of it exists in the portal's test build only (__GAAS_TEST_BUILD__, AGENTS.md
+// "Build variants"): in a production build every test getter returns false, so the
+// overrides and the code behind them are dropped from the bundle.
 
 import { getRegistryRuntimeFlagsSnapshot } from '$lib/stores/registryRuntimeFlags.js';
 import { detectNetwork, getCanisterId, runtimeCanisterIds } from './network.js';
@@ -128,6 +132,7 @@ function _localDevFlag(envKey, urlParam) {
 }
 
 export function getTestMode() {
+	if (!__GAAS_TEST_BUILD__) return false;
 	const flags = getRegistryRuntimeFlagsSnapshot();
 	if (_runtimeFlagsReady()) return flags.testMode;
 	if (flags.testMode) return true;
@@ -135,6 +140,7 @@ export function getTestMode() {
 }
 
 export function getTestModeIIBypass() {
+	if (!__GAAS_TEST_BUILD__) return false;
 	const flags = getRegistryRuntimeFlagsSnapshot();
 	if (_runtimeFlagsReady()) return flags.testModeIIBypass;
 	if (flags.testModeIIBypass) return true;
@@ -142,6 +148,7 @@ export function getTestModeIIBypass() {
 }
 
 export function getTestModeUserSelfRegistration() {
+	if (!__GAAS_TEST_BUILD__) return false;
 	const flags = getRegistryRuntimeFlagsSnapshot();
 	if (_runtimeFlagsReady()) return flags.testModeUserSelfRegistration;
 	if (flags.testModeUserSelfRegistration) return true;
@@ -149,6 +156,7 @@ export function getTestModeUserSelfRegistration() {
 }
 
 export function getTestModeDemoData() {
+	if (!__GAAS_TEST_BUILD__) return false;
 	const flags = getRegistryRuntimeFlagsSnapshot();
 	if (_runtimeFlagsReady()) return flags.testModeDemoData;
 	if (flags.testModeDemoData) return true;
@@ -156,6 +164,7 @@ export function getTestModeDemoData() {
 }
 
 export function getTestModeSkipTerms() {
+	if (!__GAAS_TEST_BUILD__) return false;
 	const flags = getRegistryRuntimeFlagsSnapshot();
 	if (_runtimeFlagsReady()) return flags.testModeSkipTerms;
 	if (flags.testModeSkipTerms) return true;
@@ -163,6 +172,7 @@ export function getTestModeSkipTerms() {
 }
 
 export function getTestModeSkipPassportZkproof() {
+	if (!__GAAS_TEST_BUILD__) return false;
 	const flags = getRegistryRuntimeFlagsSnapshot();
 	if (_runtimeFlagsReady()) return flags.testModeSkipPassportZkproof;
 	if (flags.testModeSkipPassportZkproof) return true;

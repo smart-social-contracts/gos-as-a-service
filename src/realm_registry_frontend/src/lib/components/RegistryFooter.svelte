@@ -39,7 +39,8 @@
     <a href="https://internetcomputer.org" target="_blank" rel="noopener noreferrer" class="ic-link">
       <span>{$_('footer.built_on_ic')}</span>
     </a>
-    {#if $testMode}
+    <!-- The test-flags panel is in the test build only (AGENTS.md, "Build variants"). -->
+    {#if __GAAS_TEST_BUILD__ && $testMode}
       <button type="button" class="test-flags-btn" on:click={() => (testFlagsOpen = true)}>
         Test flags
       </button>
@@ -48,7 +49,7 @@
 </footer>
 {/if}
 
-{#if $testMode}
+{#if __GAAS_TEST_BUILD__ && $testMode}
   <TestFlagsModal bind:open={testFlagsOpen} />
 {/if}
 

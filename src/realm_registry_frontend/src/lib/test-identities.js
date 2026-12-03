@@ -12,6 +12,12 @@
 import { Ed25519KeyIdentity, Secp256k1KeyIdentity } from '@dfinity/identity';
 
 export const TEST_IDENTITY_SESSION_KEY = 'test_identity_index';
+/**
+ * Marks the portal's test build. auth.js's `_createTestIdentity`, the one entry to every deterministic-identity
+ * login, reads it, so it reaches the bundle exactly when that code does; scripts/check_portal_variant.py looks for
+ * it in the dist (a production build must not have it, a test build must).
+ */
+export const TEST_BUILD_AUTH_SENTINEL = 'GAAS_PORTAL_TEST_BUILD_AUTH';
 export const TEST_IDENTITY_MAGIC = [0xed, 0x57];
 /** Indices 0–1 shown as fixed cards in the picker (Identity 1–2). */
 export const TEST_IDENTITY_FIXED_PICKER_MAX_INDEX = 1;
