@@ -72,6 +72,9 @@ jobs:
           cp .basilisk/realm_registry_backend/realm_registry_backend.wasm.gz ./realm_registry_backend-test.wasm.gz
           python scripts/pack_registry_backend.py --variant production --gzip
           cp .basilisk/realm_registry_backend/realm_registry_backend.wasm.gz ./realm_registry_backend.wasm.gz
+          # The assets themselves, as published: each is the variant its name says.
+          python scripts/pack_registry_backend.py --check realm_registry_backend.wasm.gz --variant production
+          python scripts/pack_registry_backend.py --check realm_registry_backend-test.wasm.gz --variant test
           cp src/realm_registry_backend/realm_registry_backend.did ./realm_registry_backend.did
 
           export CANISTER_CANDID_PATH="$(pwd)/src/realm_installer/realm_installer.did"

@@ -327,7 +327,8 @@ The realm registry backend and the portal (`realm_registry_frontend`) each come 
 builds, like the realm backend and frontend in realms-gos (its AGENTS.md, "Build
 variants"). What the production build cannot do is decided when it is built, not by a
 setting: a `can_test_mode` or `flag:test_mode` row left in the registry's storage, a
-compromised controller or a `?testmode=1&ii_bypass=1` URL finds nothing to switch on. In
+controller's call or a `?testmode=1&ii_bypass=1` URL finds nothing to switch on. Only a
+code upgrade to the test build can (which is why the module hash matters, below). In
 the portal the test code is left out of the production bundle. In the registry, the test
 half of the variant module is absent from the production wasm, and every test path
 (`set_test_flags_json`, the `skip_credits` branches, the flag inheritance) is switched off
@@ -340,7 +341,9 @@ the packed tree; `scripts/pack_registry_backend.py --variant …` copies one ove
 `src/realm_registry_backend/core/build_variant.py`, packs, and copies production back
 whatever happened. It then byte-scans the wasm for the test-only symbols
 (`TEST_ONLY_SYMBOLS`, defined only in `test.py`): a production wasm holding them fails,
-and so does a test wasm missing them.
+and so does a test wasm missing them. `--check <file.wasm[.gz]> --variant …` runs the same
+scan on a wasm that exists already, without building; the release runs it on both
+published assets after the last copy, so neither can carry the other's build.
 
 | | Production | Test |
 |---|---|---|
@@ -402,8 +405,9 @@ dist must hold neither, a test dist both. CI builds and checks both variants on 
 a release attaches `realm_registry_frontend.tar.gz` (production) and
 `realm_registry_frontend-test.tar.gz` (test), each with its manifest and bundle hash.
 
-Every mainnet environment serves the production portal (all their registry test flags are
-off). A local stack, whose sign-in uses the test identities, builds the test one:
+Every mainnet environment serves the production portal (the registry test flags of
+production and staging, which demo.gos.earth shares, were all off on 3 Dec 2026; test's
+were not read). A local stack, whose sign-in uses the test identities, builds the test one:
 `realms mundus up` and realms-gos's `scripts/e2e_gaas.sh` set `GAAS_BUILD_VARIANT=test`.
 The same rule holds for the dev server: `GAAS_BUILD_VARIANT=test npm start
 --workspace=realm_registry_frontend` for `?testmode=1` and the `VITE_TEST_MODE_*` overrides;

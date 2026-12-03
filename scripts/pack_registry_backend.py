@@ -2,6 +2,7 @@
 """Build the realm registry backend wasm, production or test.
 
     python3 scripts/pack_registry_backend.py [--variant production|test] [--gzip]
+    python3 scripts/pack_registry_backend.py --check <file.wasm[.gz]> --variant production|test
 
 basilisk packs the whole ``src/realm_registry_backend`` tree, so test-only code left in that tree would ship to
 production even if no setting could reach it. The two variants therefore live in ``scripts/build_variants/``,
@@ -10,7 +11,8 @@ packing; production is copied back afterwards, whatever happened. Production is 
 asked for. The finished wasm is byte-scanned for the test-only symbols, so the variant is checked against the
 artifact rather than assumed from the flag. Same design as realms-gos ``scripts/pack_realm_backend.py``.
 
-Prints the path of the wasm (``--gzip``: of the ``.wasm.gz`` next to it).
+Prints the path of the wasm (``--gzip``: of the ``.wasm.gz`` next to it). ``--check`` builds nothing: it scans a wasm
+that exists already, such as a release asset after it was copied, for the variant it should be.
 """
 
 import argparse
@@ -44,6 +46,8 @@ def verify_build_variant(wasm, variant):
     Both directions are checked: a scan that could only ever pass would prove nothing.
     """
     code = Path(wasm).read_bytes()
+    if code[:2] == b"\x1f\x8b":  # a release asset: the gzipped wasm
+        code = gzip.decompress(code)
     found = [s.decode() for s in TEST_ONLY_SYMBOLS if s in code]
     expected = [s.decode() for s in TEST_ONLY_SYMBOLS] if variant == "test" else []
     if found != expected:
@@ -84,10 +88,19 @@ if __name__ == "__main__":
     )
     parser.add_argument("--variant", choices=VARIANTS, default=DEFAULT_VARIANT)
     parser.add_argument(
+        "--check",
+        metavar="WASM",
+        help="build nothing; check that WASM (.wasm or .wasm.gz) is the --variant build",
+    )
+    parser.add_argument(
         "--gzip",
         action="store_true",
         help="also write the .wasm.gz a release publishes",
     )
     args = parser.parse_args()
+    if args.check:
+        verify_build_variant(args.check, args.variant)
+        print(f"{args.check}: {args.variant} registry")
+        sys.exit(0)
     wasm = pack(args.variant)
     print(release_gzip(wasm) if args.gzip else wasm)

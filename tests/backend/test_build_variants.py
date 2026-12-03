@@ -182,6 +182,15 @@ def release_gaps(text):
             if asset not in found:
                 gaps.append((asset, place))
     gaps += [(a, "module hash") for a in VARIANT_WASMS if a not in modules]
+    # Each registry asset is scanned as published, after the last copy into the release root: a dropped or
+    # reordered pack would otherwise publish one variant under the other's name.
+    last_copy = max(text.find(f"./{a}") for a in VARIANT_WASMS)
+    for asset, variant in zip(VARIANT_WASMS, ("production", "test")):
+        check = text.find(
+            f"pack_registry_backend.py --check {asset} --variant {variant}"
+        )
+        if check < 0 or check < last_copy:
+            gaps.append((asset, "checked as published"))
     gaps += [(a, "bundle hash") for a in VARIANT_BUNDLES if a not in bundled]
     return gaps
 
@@ -208,6 +217,36 @@ def test_release_guard_finds_an_asset_missing_from_the_checksums(asset):
     assert without != loop.group(1)
     mutated = text[: loop.start(1)] + without + text[loop.end(1) :]
     assert (asset, "checksummed") in release_gaps(mutated)
+
+
+@pytest.mark.parametrize("asset", VARIANT_WASMS)
+def test_release_guard_finds_a_wasm_not_checked_as_published(asset):
+    import re
+
+    text = RELEASE.read_text()
+    check = re.compile(
+        rf"\n[^\n]*pack_registry_backend\.py --check {re.escape(asset)} [^\n]*"
+    )
+    assert len(check.findall(text)) == 1
+    assert (asset, "checked as published") in release_gaps(check.sub("", text))
+
+
+def test_release_guard_finds_a_check_before_the_copy():
+    text = RELEASE.read_text()
+    checks = [
+        l
+        for l in text.splitlines(keepends=True)
+        if "pack_registry_backend.py --check" in l
+    ]
+    assert len(checks) == 2
+    moved = "".join(checks)
+    mutated = text.replace(moved, "")
+    first_pack = mutated.index("python scripts/pack_registry_backend.py --variant test")
+    line_start = mutated.rindex("\n", 0, first_pack) + 1
+    mutated = mutated[:line_start] + moved + mutated[line_start:]
+    gaps = release_gaps(mutated)
+    assert ("realm_registry_backend.wasm.gz", "checked as published") in gaps
+    assert ("realm_registry_backend-test.wasm.gz", "checked as published") in gaps
 
 
 def test_release_guard_finds_a_bundle_missing_from_the_bundle_hashes():
@@ -369,6 +408,20 @@ def test_scan_fails_a_production_wasm_with_the_symbols(tmp_path):
 def test_scan_fails_a_test_wasm_without_the_symbols(tmp_path):
     with pytest.raises(SystemExit):
         packer.verify_build_variant(_wasm(tmp_path), "test")
+
+
+@pytest.mark.parametrize("variant", ["production", "test"])
+def test_scan_reads_a_gzipped_release_asset(tmp_path, variant):
+    import gzip
+
+    symbols = packer.TEST_ONLY_SYMBOLS if variant == "test" else ()
+    plain = _wasm(tmp_path, *symbols)
+    asset = tmp_path / "asset.wasm.gz"
+    asset.write_bytes(gzip.compress(plain.read_bytes()))
+    packer.verify_build_variant(asset, variant)
+    other = "production" if variant == "test" else "test"
+    with pytest.raises(SystemExit):
+        packer.verify_build_variant(asset, other)
 
 
 def test_pack_puts_production_back_when_the_build_fails(tmp_path, monkeypatch):
