@@ -3,7 +3,7 @@
 
   Lets the Internet-Identity-authenticated user mint a personal pairing token
   for the Geister MCP server, so they can drive their realms from their own
-  ChatGPT, Claude, or Grok (or any MCP client). The token is bound to their
+  AI agent (any MCP client). The token is bound to their
   stable principal (the same one the platform sees thanks to the II
   derivationOrigin setup).
 
@@ -174,11 +174,11 @@
 
 <div class="connect-section">
   <div class="intro">
-    <h3>{$_('connectClaude.title', { default: 'Connect ChatGPT, Claude, or Grok' })}</h3>
+    <h3>{$_('connectClaude.title', { default: 'Connect an AI agent' })}</h3>
     <p>
       {$_('connectClaude.intro', {
         default:
-          'Use your realms from your own ChatGPT, Claude, or Grok (any MCP client). Access acts on behalf of your principal — only approve clients you trust.',
+          'Use your realms from your own AI agent (any MCP client). Access acts on behalf of your principal — only approve clients you trust.',
       })}
     </p>
   </div>
@@ -192,7 +192,7 @@
     <p class="oauth-desc">
       {$_('connectClaude.oauth_desc', {
         default:
-          'Add the server URL below as a custom connector in ChatGPT, Claude, or Grok. The client opens a browser, you sign in with Internet Identity and approve access — no Node.js, no token to copy.',
+          'Add the server URL below as a custom connector in your AI agent. It opens a browser, you sign in with Internet Identity and approve access — no Node.js, no token to copy.',
       })}
     </p>
     <div class="url-row">
@@ -202,7 +202,7 @@
       </button>
     </div>
     <ol class="steps">
-      <li>{$_('connectClaude.oauth_step1', { default: 'In ChatGPT, Claude, or Grok: Settings → Connectors → add a custom MCP connector.' })}</li>
+      <li>{$_('connectClaude.oauth_step1', { default: 'In your AI agent: Settings → Connectors → add a custom MCP connector.' })}</li>
       <li>{$_('connectClaude.oauth_step2', { default: 'Paste the URL above and continue.' })}</li>
       <li>{$_('connectClaude.oauth_step3', { default: 'Sign in with Internet Identity and choose read-only or full access.' })}</li>
     </ol>
@@ -224,7 +224,7 @@
           <input
             type="text"
             bind:value={label}
-            placeholder={$_('connectClaude.label_ph', { default: 'e.g. My Claude Desktop' })}
+            placeholder={$_('connectClaude.label_ph', { default: 'e.g. My AI agent' })}
             disabled={creating}
           />
         </label>
@@ -280,7 +280,7 @@
 
         <div class="snippet-block">
           <div class="snippet-head">
-            <span>{$_('connectClaude.claude_config', { default: 'Claude Desktop config (claude_desktop_config.json)' })}</span>
+            <span>{$_('connectClaude.claude_config', { default: 'MCP config for your AI agent (mcpServers JSON)' })}</span>
             <div class="os-toggle" role="group" aria-label="Operating system">
               <button class:active={osChoice === 'unix'} on:click={() => (osChoice = 'unix')}>macOS / Linux</button>
               <button class:active={osChoice === 'windows'} on:click={() => (osChoice = 'windows')}>Windows</button>
@@ -293,7 +293,7 @@
           <p class="snippet-hint">
             {$_('connectClaude.snippet_hint', {
               default:
-                'Requires Node.js (the npx/mcp-remote bridge). Add this to Claude Desktop → Settings → Developer → Edit Config, then restart Claude and ask: “List my realms”.',
+                'Requires Node.js (the npx/mcp-remote bridge). Add this to your AI agent's MCP configuration, then restart it and ask: “List my realms”.',
             })}
             {#if osChoice === 'windows'}
               {$_('connectClaude.snippet_hint_win', {
