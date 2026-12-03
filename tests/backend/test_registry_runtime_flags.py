@@ -17,6 +17,9 @@ from core.runtime_flags import (
 )
 
 
+pytestmark = pytest.mark.usefixtures("registry_test_build")  # these tests are of the test build (AGENTS.md, "Build variants")
+
+
 def _clear_card_billing_flag():
     for key in (
         "flag:test_mode_disable_card_billing",

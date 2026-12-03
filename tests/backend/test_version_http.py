@@ -76,6 +76,7 @@ def test_registry_version_stamped_fields(monkeypatch):
     payload = registry_status.get_version_payload()
     assert payload == {
         "canister": "realm_registry_backend",
+        "build_variant": "production",
         "sha": "a1b2c3d",
         "built_at": "2026-08-29T13:04:05Z",
         "version": "v0.4.0",

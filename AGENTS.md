@@ -61,9 +61,10 @@ dist (`npm run build --workspace=realm_registry_frontend`), then `casals up -e
 production` from the Casals repo converges the `realm-registry-frontend` canister
 (see `docs/OPERATIONS.md`). Never `dfx deploy` a canister the conductor controls.
 
-**Note:** `dfx build realm_registry_backend` may need an explicit basilisk step first if
-it produces no WASM — run
-`python -m basilisk realm_registry_backend src/realm_registry_backend/main.py`, then
+**Note:** `dfx build realm_registry_backend` may need an explicit build step first if
+it produces no WASM — run `python scripts/pack_registry_backend.py` (add
+`--variant test` for a registry with `can_test_mode` or test flags; see
+[Build variants](#build-variants-production-vs-test-registry)), then
 `gzip -kf .basilisk/realm_registry_backend/realm_registry_backend.wasm` before
 `dfx canister install …` on a **local** replica.
 
@@ -311,11 +312,49 @@ python3 -m venv .venv-basilisk
   ic-python-db==0.11.0 ic-python-logging==0.3.4
 export PATH="$PWD/.venv-basilisk/bin:$PATH"
 
-python -m basilisk realm_registry_backend src/realm_registry_backend/main.py
+python scripts/pack_registry_backend.py                    # production (default)
+python scripts/pack_registry_backend.py --variant test     # test: can_test_mode, test flags
 python -m basilisk realm_installer src/realm_installer/main.py
 ```
 
 Registry/installer use the **default** CPython template (not the Cedar realm-backend template).
+Never build the registry with a plain `python -m basilisk realm_registry_backend …`: it
+packs whichever variant `core/build_variant.py` holds, unchecked.
+
+## Build variants: production vs test registry
+
+The realm registry backend comes in two builds, like the realm backend in realms-gos
+(its AGENTS.md, "Build variants"). Test-mode code paths are **left out** of a production
+build, not switched off at runtime: a `can_test_mode` or `flag:test_mode` row left in the
+registry's storage, or a compromised controller, finds nothing to switch on.
+
+**Production is the default.** `scripts/build_variants/{production,test}.py` live outside
+the packed tree; `scripts/pack_registry_backend.py --variant …` copies one over
+`src/realm_registry_backend/core/build_variant.py`, packs, and copies production back
+whatever happened. It then byte-scans the wasm for the test-only symbols
+(`TEST_ONLY_SYMBOLS`, defined only in `test.py`): a production wasm holding them fails,
+and so does a test wasm missing them.
+
+| | Production | Test |
+|---|---|---|
+| Test flags (`test_mode`, `ii_bypass`, `user_self_registration`, …) | refused when set; stored ones read as off | taken anywhere but network `ic` |
+| `can_test_mode` (no credit checks; installed realms may take test settings) | refused when configured; a stored one reads as off | as configured |
+| `disable_card_billing`, `assistant_experimental_notice` | taken | taken |
+| `build_variant` in `get_env_config`, `get_runtime_flags`, `/version` | `production` | `test` |
+| Test-only symbols in the wasm | absent | present |
+
+A release attaches both: `realm_registry_backend.wasm.gz` (production) and
+`realm_registry_backend-test.wasm.gz` (test), each with its module hash in
+`checksums.txt`. Every mainnet environment (production, staging, test, demo) runs the
+production build: none of their sheets sets `can_test_mode`, and the demo's test
+settings are the realms' own (realms-gos's test realm build), not the registry's. Only a
+local stack, whose sheet sets `can_test_mode: true`, runs the test build: from a release
+that has one, the local sheet pins `realm_registry_backend-test.wasm.gz`.
+
+In the unit tests, a plain import is the production build; a test that needs
+`can_test_mode` or test flags asks for the `registry_test_build` fixture
+(`tests/conftest.py`). `tests/backend/test_build_variants.py` covers both builds and the
+packer.
 
 ## Tests
 

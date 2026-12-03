@@ -31,7 +31,7 @@
       "type": "assets"
     },
     "realm_registry_backend": {
-      "build": "python -m basilisk realm_registry_backend src/realm_registry_backend/main.py",
+      "build": "python scripts/pack_registry_backend.py",
       "candid": "src/realm_registry_backend/realm_registry_backend.did",
       "init_arg": "(\"\")",
       "declarations": {

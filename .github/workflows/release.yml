@@ -66,9 +66,11 @@ jobs:
       - name: Build backend WASMs
         run: |
           export PATH="$PWD/.venv-basilisk/bin:$PATH"
-          export CANISTER_CANDID_PATH="$(pwd)/src/realm_registry_backend/realm_registry_backend.did"
-          python -m basilisk realm_registry_backend src/realm_registry_backend/main.py
-          gzip -kf .basilisk/realm_registry_backend/realm_registry_backend.wasm
+          # The registry comes in two builds (AGENTS.md, "Build variants"). The packer picks the variant,
+          # scans the wasm for it and puts production back; production is built last.
+          python scripts/pack_registry_backend.py --variant test --gzip
+          cp .basilisk/realm_registry_backend/realm_registry_backend.wasm.gz ./realm_registry_backend-test.wasm.gz
+          python scripts/pack_registry_backend.py --variant production --gzip
           cp .basilisk/realm_registry_backend/realm_registry_backend.wasm.gz ./realm_registry_backend.wasm.gz
           cp src/realm_registry_backend/realm_registry_backend.did ./realm_registry_backend.did
 
@@ -99,7 +101,7 @@ jobs:
       - name: Compute release asset checksums
         run: |
           echo "# SHA-256 checksums for release assets" > checksums.txt
-          for f in realm_registry_backend.wasm.gz realm_registry_backend.did \
+          for f in realm_registry_backend.wasm.gz realm_registry_backend-test.wasm.gz realm_registry_backend.did \
                    realm_installer.wasm.gz realm_installer.did \
                    realm_registry_frontend.tar.gz realm_registry_frontend.manifest.json \
                    file_registry_frontend.tar.gz; do
@@ -110,6 +112,7 @@ jobs:
           print("# module sha256 (decompressed wasm; pin this on registry.wasms)")
           for name in (
               "realm_registry_backend.wasm.gz",
+              "realm_registry_backend-test.wasm.gz",
               "realm_installer.wasm.gz",
           ):
               data = gzip.decompress(pathlib.Path(name).read_bytes())
@@ -131,6 +134,7 @@ jobs:
           draft: true
           files: |
             realm_registry_backend.wasm.gz
+            realm_registry_backend-test.wasm.gz
             realm_registry_backend.did
             realm_installer.wasm.gz
             realm_installer.did

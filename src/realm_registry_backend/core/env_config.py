@@ -5,11 +5,14 @@ runtime via the controller-only ``configure`` update method.
 
 Can test mode: only the explicit ``can_test_mode`` flag skips credit checks — a
 missing ``billing_url`` does *not* imply can test mode (billing_url is
-informational for frontends / external integrations).
+informational for frontends / external integrations). Only the test build honours
+it (``core/build_variant.py``): the production build refuses to store it and reads
+a stored one as off.
 """
 
 import json
 
+from core import build_variant
 from core.models import RegistryConfig
 
 _PORTAL_URL_KEY = "env:portal_url"
@@ -59,7 +62,9 @@ def check_billing_service_caller(caller: str, action: str, *, is_controller: boo
 
 
 def is_can_test_mode() -> bool:
-    """Return True only when ``can_test_mode`` was explicitly enabled via configure/init."""
+    """Return True only when ``can_test_mode`` was explicitly enabled via configure/init, in the test build."""
+    if not build_variant.honours_test_settings():
+        return False
     cfg = RegistryConfig[_CAN_TEST_MODE_KEY]
     if cfg is not None and _truthy(cfg.value):
         return True
@@ -97,6 +102,9 @@ def get_listing_publishers() -> list:
 
 def apply_env_config(params: dict) -> None:
     """Persist env config fields present in *params* (all optional)."""
+    wants_test_mode = bool(params.get("can_test_mode")) or bool(params.get("open_mode"))
+    if wants_test_mode and not build_variant.honours_test_settings():
+        raise ValueError("can_test_mode needs the test build of the registry; this is the production build")
     publishers = None
     if "listing_publishers" in params:
         val = params.get("listing_publishers") or []
@@ -153,6 +161,7 @@ def apply_env_config_from_json(args: str) -> dict:
 def get_env_config_payload() -> dict:
     return {
         "success": True,
+        "build_variant": build_variant.BUILD_VARIANT,
         "portal_url": get_portal_url(),
         "billing_url": get_billing_url(),
         "billing_service_principal": get_billing_service_principal(),

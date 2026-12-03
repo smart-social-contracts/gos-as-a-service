@@ -70,8 +70,9 @@ python3 -m venv .venv-basilisk
   ic-python-db==0.11.0 ic-python-logging==0.3.4
 export PATH="$PWD/.venv-basilisk/bin:$PATH"
 
-# Build backend WASMs
-python -m basilisk realm_registry_backend src/realm_registry_backend/main.py
+# Build backend WASMs (the registry's test build, for can_test_mode and test flags:
+# --variant test; AGENTS.md "Build variants")
+python scripts/pack_registry_backend.py
 python -m basilisk realm_installer src/realm_installer/main.py
 
 # Deploy backends locally

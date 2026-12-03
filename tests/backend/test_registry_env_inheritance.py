@@ -1,5 +1,6 @@
 """Tests for apply_env_inheritance manifest stamping."""
 
+import pytest
 from realm_registry_backend.core.env_config import (
     apply_env_config,
     apply_env_inheritance,
@@ -7,6 +8,9 @@ from realm_registry_backend.core.env_config import (
 )
 from realm_registry_backend.core.models import RegistryConfig
 from realm_registry_backend.core.runtime_flags import apply_test_flags
+
+
+pytestmark = pytest.mark.usefixtures("registry_test_build")  # these tests are of the test build (AGENTS.md, "Build variants")
 
 
 def _clear_registry_config():
