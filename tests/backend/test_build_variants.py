@@ -115,13 +115,130 @@ def test_no_plain_basilisk_build_of_the_registry():
         ), f"{rel} builds the registry without the packer"
 
 
-def test_release_publishes_both_registry_wasms():
-    release = (ROOT / ".github" / "workflows" / "release.yml").read_text()
-    for asset in (
-        "realm_registry_backend.wasm.gz",
-        "realm_registry_backend-test.wasm.gz",
-    ):
-        assert release.count(asset) >= 3, f"{asset}: built, checksummed and attached"
+RELEASE = ROOT / ".github" / "workflows" / "release.yml"
+VARIANT_WASMS = (
+    "realm_registry_backend.wasm.gz",
+    "realm_registry_backend-test.wasm.gz",
+)
+VARIANT_BUNDLES = (
+    "realm_registry_frontend.tar.gz",
+    "realm_registry_frontend-test.tar.gz",
+)
+VARIANT_MANIFESTS = (
+    "realm_registry_frontend.manifest.json",
+    "realm_registry_frontend-test.manifest.json",
+)
+
+
+def _block_after(text, header):
+    """The more-indented lines that follow *header* (a YAML block scalar), dedented."""
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == header)
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    body = []
+    for line in lines[start + 1 :]:
+        if line.strip() and len(line) - len(line.lstrip()) <= indent:
+            break
+        body.append(line.strip())
+    return body
+
+
+def _checksum_loop(text):
+    """The ``for f in …; do`` list of the step that writes checksums.txt (not the version-stamping loop)."""
+    import re
+
+    return re.search(r"> checksums\.txt\s+for f in (.*?); do", text, re.S)
+
+
+def release_gaps(text):
+    """Each variant asset of release.yml missing from a place it must be in, as (asset, place).
+
+    Each place is read on its own, so an asset dropped from one is found even when it is named elsewhere:
+    built (copied or bundled to the release root), checksummed (the ``for f in`` list), hashed (the module
+    list for a wasm, the bundle list for a portal) and attached (the ``files: |`` block).
+    """
+    import re
+
+    attached = set(_block_after(text, "files: |"))
+    loop = _checksum_loop(text)
+    checksummed = set(loop.group(1).replace("\\", " ").split()) if loop else set()
+    heredoc = text.split("<< 'PY'", 1)[1].split("\n          PY", 1)[0]
+    modules = set(re.findall(r'"([\w.-]+\.wasm\.gz)"', heredoc))
+    names = re.search(
+        r"for name in \((.*?)\):", heredoc.split("# bundle hash", 1)[-1], re.S
+    )
+    bundled = (
+        {f"{n}.tar.gz" for n in re.findall(r'"([\w.-]+)"', names.group(1))}
+        if names
+        else set()
+    )
+    built = set(re.findall(r"cp \S+ \./(\S+)", text))
+    built |= set(re.findall(r'-o "\$GITHUB_WORKSPACE/([^"]+)"', text))
+    built |= set(re.findall(r'--manifest "\$GITHUB_WORKSPACE/([^"]+)"', text))
+    places = {"built": built, "checksummed": checksummed, "attached": attached}
+    gaps = []
+    for asset in VARIANT_WASMS + VARIANT_BUNDLES + VARIANT_MANIFESTS:
+        for place, found in places.items():
+            if asset not in found:
+                gaps.append((asset, place))
+    gaps += [(a, "module hash") for a in VARIANT_WASMS if a not in modules]
+    gaps += [(a, "bundle hash") for a in VARIANT_BUNDLES if a not in bundled]
+    return gaps
+
+
+def test_release_builds_hashes_and_attaches_every_variant_asset():
+    assert release_gaps(RELEASE.read_text()) == []
+
+
+@pytest.mark.parametrize("asset", VARIANT_WASMS + VARIANT_BUNDLES + VARIANT_MANIFESTS)
+def test_release_guard_finds_an_asset_missing_from_files(asset):
+    text = RELEASE.read_text()
+    line = f"\n            {asset}\n"
+    assert text.count(line) == 1
+    assert (asset, "attached") in release_gaps(text.replace(line, "\n"))
+
+
+@pytest.mark.parametrize("asset", VARIANT_WASMS + VARIANT_BUNDLES + VARIANT_MANIFESTS)
+def test_release_guard_finds_an_asset_missing_from_the_checksums(asset):
+    import re
+
+    text = RELEASE.read_text()
+    loop = _checksum_loop(text)
+    without = re.sub(rf"(?<![\w.-]){re.escape(asset)}(?![\w.-])", "", loop.group(1))
+    assert without != loop.group(1)
+    mutated = text[: loop.start(1)] + without + text[loop.end(1) :]
+    assert (asset, "checksummed") in release_gaps(mutated)
+
+
+def test_release_guard_finds_a_bundle_missing_from_the_bundle_hashes():
+    text = RELEASE.read_text()
+    names = '("realm_registry_frontend", "realm_registry_frontend-test")'
+    assert text.count(names) == 1
+    mutated = text.replace(names, '("realm_registry_frontend",)')
+    assert ("realm_registry_frontend-test.tar.gz", "bundle hash") in release_gaps(
+        mutated
+    )
+
+
+@pytest.mark.parametrize("asset", VARIANT_WASMS + VARIANT_BUNDLES + VARIANT_MANIFESTS)
+def test_release_guard_finds_an_asset_never_built(asset):
+    import re
+
+    text = RELEASE.read_text()
+    made = re.compile(
+        rf'(cp \S+ \./{re.escape(asset)}|-o "\$GITHUB_WORKSPACE/{re.escape(asset)}"'
+        rf'|--manifest "\$GITHUB_WORKSPACE/{re.escape(asset)}")'
+    )
+    assert len(made.findall(text)) == 1
+    assert (asset, "built") in release_gaps(made.sub("true", text))
+
+
+@pytest.mark.parametrize("asset", VARIANT_WASMS)
+def test_release_guard_finds_a_wasm_missing_from_the_module_hashes(asset):
+    text = RELEASE.read_text()
+    line = f'              "{asset}",\n'
+    assert text.count(line) == 1
+    assert (asset, "module hash") in release_gaps(text.replace(line, ""))
 
 
 # ── production build ───────────────────────────────────────────────────
@@ -333,15 +450,8 @@ def test_portal_sentinels_sit_where_the_check_says():
     assert 'data-build-variant="GAAS_PORTAL_TEST_FLAGS_PANEL"' in panel
 
 
-def test_release_publishes_both_portal_bundles():
-    release = (ROOT / ".github" / "workflows" / "release.yml").read_text()
-    for asset in (
-        "realm_registry_frontend.tar.gz",
-        "realm_registry_frontend-test.tar.gz",
-        "realm_registry_frontend.manifest.json",
-        "realm_registry_frontend-test.manifest.json",
-    ):
-        assert release.count(asset) >= 3, f"{asset}: built, checksummed and attached"
+def test_release_checks_each_portal_before_bundling_it():
+    release = RELEASE.read_text()
     for variant in ("production", "test"):
         assert (
             f"check_portal_variant.py src/realm_registry_frontend/dist {variant}"

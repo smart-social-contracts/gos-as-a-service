@@ -325,9 +325,13 @@ packs whichever variant `core/build_variant.py` holds, unchecked.
 
 The realm registry backend and the portal (`realm_registry_frontend`) each come in two
 builds, like the realm backend and frontend in realms-gos (its AGENTS.md, "Build
-variants"). Test-mode code paths are **left out** of a production build, not switched off
-at runtime: a `can_test_mode` or `flag:test_mode` row left in the registry's storage, a
-compromised controller or a `?testmode=1&ii_bypass=1` URL finds nothing to switch on.
+variants"). What the production build cannot do is decided when it is built, not by a
+setting: a `can_test_mode` or `flag:test_mode` row left in the registry's storage, a
+compromised controller or a `?testmode=1&ii_bypass=1` URL finds nothing to switch on. In
+the portal the test code is left out of the production bundle. In the registry, the test
+half of the variant module is absent from the production wasm, and every test path
+(`set_test_flags_json`, the `skip_credits` branches, the flag inheritance) is switched off
+by the production module's constant answers.
 
 ### The registry
 
@@ -348,11 +352,25 @@ and so does a test wasm missing them.
 
 A release attaches both: `realm_registry_backend.wasm.gz` (production) and
 `realm_registry_backend-test.wasm.gz` (test), each with its module hash in
-`checksums.txt`. Every mainnet environment (production, staging, test, demo) runs the
-production build: none of their sheets sets `can_test_mode`, and the demo's test
-settings are the realms' own (realms-gos's test realm build), not the registry's. Only a
-local stack, whose sheet sets `can_test_mode: true`, runs the test build: from a release
-that has one, the local sheet pins `realm_registry_backend-test.wasm.gz`.
+`checksums.txt`.
+
+**Which runs where.** A local stack, whose sheet sets `can_test_mode: true`, needs the
+test build: `realms mundus up` and realms-gos's `scripts/e2e_gaas.sh` pack it from
+source. `casals.json`'s `local` and `production` environments share one
+`realm-registry-backend` wasm row, so the local environment cannot pin the `-test` asset
+on its own yet (a separate local sheet, or a per-environment wasm in Casals, would); until
+then it keeps the one-build release it pins. None of the mainnet sheets (production,
+staging, test, demo) sets `can_test_mode`, and the demo's test settings are the realms'
+own (realms-gos's test realm build), not the registry's. **But the live staging registry
+has `can_test_mode: true`** (anonymous `get_env_config`, 3 Dec 2026; production's is
+`false`): it is stored outside the sheet, since `casals.staging.json`'s `configure` row
+never sends the key and `casals up` compares only the keys a row declares.
+demo.gos.earth serves that registry too. The production build would turn it off at the
+upgrade: deployments start charging credits (card billing is disabled on staging, so
+testers need vouchers), and a job enqueued before the upgrade without a hold no longer
+settles as `skipped_can_test_mode`. **Staging's move to a two-build release is therefore
+a decision, not a pin bump:** the production registry (credits as in production) or the
+test one.
 
 In the unit tests, a plain import is the production build; a test that needs
 `can_test_mode` or test flags asks for the `registry_test_build` fixture
@@ -384,9 +402,12 @@ dist must hold neither, a test dist both. CI builds and checks both variants on 
 a release attaches `realm_registry_frontend.tar.gz` (production) and
 `realm_registry_frontend-test.tar.gz` (test), each with its manifest and bundle hash.
 
-Every mainnet environment serves the production portal. A local stack, whose sign-in uses
-the test identities, builds the test one (`realms mundus up` sets `GAAS_BUILD_VARIANT=test`)
-or, from a release that has it, pins `realm_registry_frontend-test.tar.gz`.
+Every mainnet environment serves the production portal (all their registry test flags are
+off). A local stack, whose sign-in uses the test identities, builds the test one:
+`realms mundus up` and realms-gos's `scripts/e2e_gaas.sh` set `GAAS_BUILD_VARIANT=test`.
+The same rule holds for the dev server: `GAAS_BUILD_VARIANT=test npm start
+--workspace=realm_registry_frontend` for `?testmode=1` and the `VITE_TEST_MODE_*` overrides;
+without it they are ignored.
 
 ## Tests
 

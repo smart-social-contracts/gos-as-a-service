@@ -70,15 +70,16 @@ python3 -m venv .venv-basilisk
   ic-python-db==0.11.0 ic-python-logging==0.3.4
 export PATH="$PWD/.venv-basilisk/bin:$PATH"
 
-# Build backend WASMs (the registry's test build, for can_test_mode and test flags:
-# --variant test; AGENTS.md "Build variants")
+# Build backend WASMs. This builds the registry's PRODUCTION build, which refuses
+# can_test_mode and test flags; for those, pack with --variant test and install the wasm
+# with `dfx canister install` (AGENTS.md "Build variants").
 python scripts/pack_registry_backend.py
 python -m basilisk realm_installer src/realm_installer/main.py
 
-# Deploy backends locally
+# Deploy backends locally (dfx deploy rebuilds the registry through dfx.json: production)
 dfx deploy realm_registry_backend realm_installer
 
-# Frontend
+# Frontend (production; GAAS_BUILD_VARIANT=test for the test identities and test flags)
 npm install
 dfx generate realm_registry_backend
 dfx generate realm_installer
@@ -97,10 +98,12 @@ python3 -m pytest tests/backend/ -q
 
 1. Tag `vX.Y.Z` on `main`.
 2. `.github/workflows/release.yml` builds:
-   - `realm_registry_backend.wasm.gz` + `.did`
+   - `realm_registry_backend.wasm.gz` (production) + `realm_registry_backend-test.wasm.gz` (test) + `.did`
    - `realm_installer.wasm.gz` + `.did`
-   - `realm_registry_frontend.tar.gz` (dist tarball)
+   - `realm_registry_frontend.tar.gz` (production) + `realm_registry_frontend-test.tar.gz` (test), each with its `.manifest.json`
    - `file_registry_frontend.tar.gz` (static admin UI dist tarball)
+
+   The `-test` assets are the test builds (AGENTS.md, "Build variants"); mainnet environments run the others.
 3. GitHub Release attaches these artifacts plus `checksums.txt`.
 4. Release workflow updates `src/realm_registry_frontend/src/lib/config.js` with the tag and WASM checksums.
 
