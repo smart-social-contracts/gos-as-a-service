@@ -457,7 +457,7 @@
             ],
             "content": "release/realm/0.8.0-rc2/frontend",
             "files": {
-              "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_backend:\"$stand.backend\",internet_identity:\"https://identity.ic0.app\"};\n"
+              "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_backend:\"$stand.backend\",file_registry:\"$canister:file-registry\",internet_identity:\"https://identity.ic0.app\"};\n"
             },
             "health": [
               {
