@@ -197,7 +197,7 @@
 
       <p class="footnote">
         {$_('mcpConsent.footnote', {
-          default: 'You can revoke this access any time from your dashboard → Connect ChatGPT, Claude, or Grok.',
+          default: 'You can revoke this access any time from your dashboard → Connect an AI agent.',
         })}
       </p>
     {/if}
