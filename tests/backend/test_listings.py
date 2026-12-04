@@ -196,6 +196,7 @@ def test_zones_append_and_cap():
     assert len(get_listing_details(["harbour"])["listings"]["harbour"]["zones"]) == 2
 
 
+@pytest.mark.usefixtures("registry_test_build")  # can_test_mode is the test build's (AGENTS.md, "Build variants")
 def test_a_registry_that_may_run_in_test_mode_takes_local_images_and_no_other_http_ones():
     """A local stack serves its files at http://<canister>.localhost:<port>/ and has no https: its globe showed the
     cities without their photos (2 Dec 2026)."""
