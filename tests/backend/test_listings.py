@@ -196,6 +196,24 @@ def test_zones_append_and_cap():
     assert len(get_listing_details(["harbour"])["listings"]["harbour"]["zones"]) == 2
 
 
+def test_a_registry_that_may_run_in_test_mode_takes_local_images_and_no_other_http_ones():
+    """A local stack serves its files at http://<canister>.localhost:<port>/ and has no https: its globe showed the
+    cities without their photos (2 Dec 2026)."""
+    local = "http://74rwa-a3777-77775-aaaia-cai.localhost:8001/listings/harbour/background.jpg?v=1"
+    logo = "http://localhost:8001/listings/harbour/logo.svg"
+    assert not _publish({"id": "harbour", "name": "Harbour", "background": local})["success"]
+    apply_env_config({"can_test_mode": True})
+    assert _publish({"id": "harbour", "name": "Harbour", "background": local, "logo": logo})["success"]
+    summary = list_listings(1, 10)["listings"][0]
+    assert (summary["background"], summary["logo"]) == (local, logo)
+    for key, value in (("background", "http://example.org/x.jpg"), ("logo", "http://evil.example/localhost/x.png"),
+                       ("logo", "http://localhost.example.org/x.png"), ("logo", "http://x.localhost:80a/x.png"),
+                       ("logo", "http://user@x.localhost:8001/x.png"),
+                       ("background_source", "http://localhost:8001/File:x.jpg")):
+        refused = _publish({"id": "harbour", key: value})
+        assert not refused["success"] and key in refused["error"], value
+
+
 def test_rejected_publish_writes_nothing():
     result = _publish({"id": "porto", "name": "Porto", "zones": [{"h3_index": "nope"}]})
     assert not result["success"]

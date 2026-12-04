@@ -14,6 +14,8 @@ import {
   formatCount,
   formatLastActivity,
   resolvedRealmBackgroundUrl,
+  resolvedRealmLogoUrl,
+  isLocalHttpUrl,
   HOST_SPLASH_MARK_PATH,
   isLeftoverBrandingBytes,
   isLeftoverPlatformLogoPath,
@@ -54,6 +56,19 @@ test('a listing background wins over the frontend one', () => {
     'https://aaaaa-aa.icp0.io/custom/background.png'
   );
   assert.equal(resolvedRealmBackgroundUrl({ background: 'http://x/y.jpg' }), '');
+});
+
+test('a local portal shows a listing image a local file registry serves, and no other http one', () => {
+  const photo = 'http://74rwa-a3777-77775-aaaia-cai.localhost:8001/listings/x/background.jpg?v=1';
+  const logo = 'http://localhost:8001/listings/x/logo.svg';
+  assert.equal(resolvedRealmBackgroundUrl({ background: photo }, true), photo);
+  assert.equal(resolvedRealmLogoUrl({ logo }, true), logo);
+  assert.equal(resolvedRealmBackgroundUrl({ background: photo }, false), '');
+  assert.equal(resolvedRealmLogoUrl({ logo }, false), null);
+  for (const other of ['http://x/y.jpg', 'http://localhost.example.org/y.jpg', 'http://u:p@x.localhost:8001/y.jpg']) {
+    assert.equal(resolvedRealmBackgroundUrl({ background: other }, true), '', other);
+  }
+  assert.equal(isLocalHttpUrl('https://x.localhost/y.jpg'), false);
 });
 
 test('brandingLogoUrls is empty without a frontend canister', () => {

@@ -11,7 +11,7 @@ a time, and carry a revision so readers only fetch them again when it changes.
 
 import json
 
-from core.env_config import get_installer_id, get_listing_publishers
+from core.env_config import get_installer_id, get_listing_publishers, is_can_test_mode
 from core.models import RealmRecord
 
 STAGES = ("alpha", "beta", "production", "deprecation", "terminated")
@@ -28,6 +28,11 @@ _TEXT_MAX = {
     "background_source": 512,
 }
 _HTTPS_FIELDS = ("logo", "background", "background_source")
+# Images a local stack's file registry serves (http://<canister>.localhost:<port>/...), which a registry that may run
+# in test mode takes too: a local stack has no https, and its portal's CSP allows http://*.localhost:* images.
+_LOCAL_IMAGE_FIELDS = ("logo", "background")
+_LOCAL_HOSTS = ("localhost", "127.0.0.1")
+_HOST_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
 _ZONE_TEXT_MAX = {"name": 80, "location_name": 80, "zone_type": 32}
 _ID_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
 _HEX_CHARS = frozenset("0123456789abcdef")
@@ -37,6 +42,26 @@ _HEX_CHARS = frozenset("0123456789abcdef")
 def _is_listing_id(value: str) -> bool:
     """Lowercase words of letters and digits joined by single dashes."""
     return all(part and set(part) <= _ID_CHARS for part in value.split("-"))
+
+
+def _is_local_http_url(value: str) -> bool:
+    """``http://`` on localhost, 127.0.0.1 or a ``*.localhost`` name, with an optional port and nothing else in
+    the authority: what a local stack serves its files at."""
+    if not value.startswith("http://"):
+        return False
+    authority = value[len("http://"):].split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    host, colon, port = authority.partition(":")
+    if colon and not (port.isdigit() and len(port) <= 5):
+        return False
+    labels = host.split(".")
+    return host in _LOCAL_HOSTS or (labels[-1] == "localhost" and all(
+        label and set(label) <= _HOST_CHARS for label in labels[:-1]))
+
+
+def _image_url_ok(key: str, value: str) -> bool:
+    if value.startswith("https://"):
+        return True
+    return key in _LOCAL_IMAGE_FIELDS and is_can_test_mode() and _is_local_http_url(value)
 
 
 def _is_h3_index(value: str) -> bool:
@@ -163,7 +188,7 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
         if record is None and not texts.get("name"):
             raise ValueError("name is required")
         for key in _HTTPS_FIELDS:
-            if texts.get(key) and not texts[key].startswith("https://"):
+            if texts.get(key) and not _image_url_ok(key, texts[key]):
                 raise ValueError(f"{key} must be an https URL")
         manifesto = None
         if "manifesto" in payload:

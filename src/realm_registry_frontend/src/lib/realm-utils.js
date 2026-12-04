@@ -73,17 +73,36 @@ export function resolveRealmAssetUrl(realm, assetPath) {
   return `${base}/${path.replace(/^\//, '')}`;
 }
 
-export function resolvedRealmLogoUrl(realm) {
-  const own = String(realm.logo || '').trim();
-  if (own.startsWith('https://')) return own;
-  return resolveRealmAssetUrl(realm, '/custom/logo.png') || null;
+/**
+ * An http URL on localhost, 127.0.0.1 or a `*.localhost` name: what a local stack's file registry serves its files at,
+ * and what a registry that may run in test mode takes as a listing image (api/listings.py `_is_local_http_url`).
+ */
+export function isLocalHttpUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(String(url || ''));
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:' || parsed.username || parsed.password) return false;
+  const host = parsed.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost');
 }
 
-/** The listing's own https background, else the one its frontend serves. */
-export function resolvedRealmBackgroundUrl(realm) {
-  const own = String(realm.background || '').trim();
+/** A listing's own image URL the portal may load: https, or a local stack's http one on a local portal. */
+function ownImageUrl(value, local = isLocalDevelopment()) {
+  const own = String(value || '').trim();
   if (own.startsWith('https://')) return own;
-  return resolveRealmAssetUrl(realm, '/custom/background.png') || '';
+  return local && isLocalHttpUrl(own) ? own : '';
+}
+
+export function resolvedRealmLogoUrl(realm, local = isLocalDevelopment()) {
+  return ownImageUrl(realm.logo, local) || resolveRealmAssetUrl(realm, '/custom/logo.png') || null;
+}
+
+/** The listing's own background (https, or a local stack's on a local portal), else the one its frontend serves. */
+export function resolvedRealmBackgroundUrl(realm, local = isLocalDevelopment()) {
+  return ownImageUrl(realm.background, local) || resolveRealmAssetUrl(realm, '/custom/background.png') || '';
 }
 
 /** Paths a realm frontend may serve for its branding logo. */
