@@ -373,8 +373,10 @@
         "canisters": [
           {
             "name": "{stand}-baton",
+            "$comment_cycles": "Demo: a 1 TC floor, not production's 5 TC (a stand release costs a baton ~0.35 TC); created with 1.5 TC.",
             "cycles": {
-              "min_balance_tc": 5
+              "min_balance_tc": 1,
+              "create_tc": 1.5
             },
             "kind": "backend",
             "mode": "managed",
@@ -389,6 +391,10 @@
           {
             "name": "{stand}-backend",
             "kind": "backend",
+            "cycles": {
+              "min_balance_tc": 1,
+              "create_tc": 1.5
+            },
             "mode": "managed",
             "wasm": "realm-backend@main",
             "install_arg": "(\"$canister:realm-installer\")",
@@ -401,6 +407,10 @@
           {
             "name": "{stand}-frontend",
             "kind": "frontend",
+            "cycles": {
+              "min_balance_tc": 0.5,
+              "create_tc": 1.0
+            },
             "mode": "managed",
             "wasm": "ic-frontend@1.0.1",
             "controllers": [
