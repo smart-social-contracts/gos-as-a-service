@@ -441,9 +441,9 @@
             "wasm": "realm-backend@main",
             "install_arg": "(\"\")",
             "optional": true,
-            "$comment_cycles": "A demo capital grows to 85 quarters (València). Created with 1 TC, not Casals' default 2 TC: the IC keeps 0.5 TC and the quarter starts with 0.5 TC, enough for its 30-day freezing reserve (an idle quarter burns ~0.009 TC a day) and filling 10,000 members (~0.18 TC). Needs Casals 0.7.2 (create_tc).",
+            "$comment_cycles": "A demo capital grows to 85 quarters (València). Created with 1 TC, not Casals' default 2 TC: the IC keeps 0.5 TC and the quarter starts with 0.5 TC, enough for its 30-day freezing reserve (an idle quarter burns ~0.009 TC a day) and filling 10,000 members (~0.18 TC). Measured on the demo (5 Dec): filling one quarter cost it 0.175 TC and left 0.31 TC; a 0.15 TC floor tops it up only as it burns. Needs Casals 0.7.2 (create_tc).",
             "cycles": {
-              "min_balance_tc": 0.3,
+              "min_balance_tc": 0.15,
               "create_tc": 1.0
             },
             "controllers": [
