@@ -106,13 +106,13 @@
       {
         "family": "casals-backend",
         "version": "main",
-        "source": "release:smart-social-contracts/Casals@v0.7.1:casals_backend.wasm.gz",
-        "sha256": "497f13f45d24427e7f9f7d22bc8b819c825a3a73623b5edc0b0001ea0380ca35"
+        "source": "release:smart-social-contracts/Casals@v0.7.2:casals_backend.wasm.gz",
+        "sha256": "b4b05a067a15c1a204911fe7a78bf69e19b378cdbfa86c7033f76190571216f8"
       },
       {
         "family": "certified-assets",
         "version": "0.3.0",
-        "source": "release:smart-social-contracts/Casals@v0.7.1:certified-assets@0.3.0.wasm.gz",
+        "source": "release:smart-social-contracts/Casals@v0.7.2:certified-assets@0.3.0.wasm.gz",
         "sha256": "75df75f39763077fd0333b4ac46ba03b2b23ec313fa85f79a2097bd98bb363d1"
       },
       {
@@ -124,19 +124,19 @@
       {
         "family": "orchestration-multisig",
         "version": "1.8.0",
-        "source": "release:smart-social-contracts/Casals@v0.7.1:orchestration-multisig@1.8.0.wasm.gz",
+        "source": "release:smart-social-contracts/Casals@v0.7.2:orchestration-multisig@1.8.0.wasm.gz",
         "sha256": "4e7c720ebfa77d6c75c4a54d7f8af91f532ce1ec2035f014e39a3396201af924"
       },
       {
         "family": "orchestration-baton",
         "version": "2.2.0",
-        "source": "release:smart-social-contracts/Casals@v0.7.1:orchestration-baton@2.2.0.wasm.gz",
+        "source": "release:smart-social-contracts/Casals@v0.7.2:orchestration-baton@2.2.0.wasm.gz",
         "sha256": "e57030ea8be9dadb297eaac246d500afd66d50ef6d5e17f3f5a2620d017d56e7"
       },
       {
         "family": "casals-maintenance",
         "version": "1.0.0",
-        "source": "release:smart-social-contracts/Casals@v0.7.1:casals-maintenance@1.0.0.wasm.gz",
+        "source": "release:smart-social-contracts/Casals@v0.7.2:casals-maintenance@1.0.0.wasm.gz",
         "sha256": "7a3e471c7c6d6ff136946dfd89ae770ce7cc98d37e4b4ad7f2a8107d8349b76f"
       },
       {
@@ -178,8 +178,8 @@
       {
         "$comment": "Casals UI from the pinned Casals release. Ships with `casals upgrade --content frontend/casals-ui/main`.",
         "path": "frontend/casals-ui/main",
-        "source": "release:smart-social-contracts/Casals@v0.7.1:casals_frontend.tar.gz",
-        "sha256": "4b6b4192f1689036c9a095aa865a179e19bda31d6ef9dadccb039964e2acbae4"
+        "source": "release:smart-social-contracts/Casals@v0.7.2:casals_frontend.tar.gz",
+        "sha256": "e5d3764f39c25fcadfade75f0a4565a5d668858b0403aba5799ab7331508e8cc"
       }
     ]
   },
@@ -431,6 +431,11 @@
             "wasm": "realm-backend@main",
             "install_arg": "(\"\")",
             "optional": true,
+            "$comment_cycles": "A demo capital grows to 85 quarters (València). Created with 1 TC, not Casals' default 2 TC: the IC keeps 0.5 TC and the quarter starts with 0.5 TC, enough for its 30-day freezing reserve (an idle quarter burns ~0.009 TC a day) and filling 10,000 members (~0.18 TC). Needs Casals 0.7.2 (create_tc).",
+            "cycles": {
+              "min_balance_tc": 0.3,
+              "create_tc": 1.0
+            },
             "controllers": [
               "$stand.baton",
               "$multisig",
