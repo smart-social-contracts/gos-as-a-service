@@ -78,7 +78,7 @@
   },
   "governance": {
     "multisig": {
-      "wasm": "orchestration-multisig@1.7.0",
+      "wasm": "orchestration-multisig@1.8.0",
       "kind": "backend",
       "mode": "managed",
       "signers": [
@@ -106,13 +106,13 @@
       {
         "family": "casals-backend",
         "version": "main",
-        "source": "release:smart-social-contracts/Casals@v0.6.0:casals_backend.wasm.gz",
-        "sha256": "891ea575fe1ea7bb722b85f62166d45e68d1c9c21274faf95451fc2731eacf9b"
+        "source": "release:smart-social-contracts/Casals@v0.7.1:casals_backend.wasm.gz",
+        "sha256": "497f13f45d24427e7f9f7d22bc8b819c825a3a73623b5edc0b0001ea0380ca35"
       },
       {
         "family": "certified-assets",
         "version": "0.3.0",
-        "source": "release:smart-social-contracts/Casals@v0.6.0:certified-assets@0.3.0.wasm.gz",
+        "source": "release:smart-social-contracts/Casals@v0.7.1:certified-assets@0.3.0.wasm.gz",
         "sha256": "75df75f39763077fd0333b4ac46ba03b2b23ec313fa85f79a2097bd98bb363d1"
       },
       {
@@ -123,21 +123,27 @@
       },
       {
         "family": "orchestration-multisig",
-        "version": "1.7.0",
-        "source": "release:smart-social-contracts/Casals@v0.6.0:orchestration-multisig@1.7.0.wasm.gz",
-        "sha256": "68732f3a69213475a53971d51ca6a43c19610f8bbc5bbcf6a0c0404b7f6ae204"
+        "version": "1.8.0",
+        "source": "release:smart-social-contracts/Casals@v0.7.1:orchestration-multisig@1.8.0.wasm.gz",
+        "sha256": "4e7c720ebfa77d6c75c4a54d7f8af91f532ce1ec2035f014e39a3396201af924"
       },
       {
         "family": "orchestration-baton",
-        "version": "1.6.0",
-        "source": "release:smart-social-contracts/Casals@v0.6.0:orchestration-baton@1.6.0.wasm.gz",
-        "sha256": "76dc936cca49b6931467397fd5cd760bb47992fef3e702da596db725a277aeb9"
+        "version": "2.2.0",
+        "source": "release:smart-social-contracts/Casals@v0.7.1:orchestration-baton@2.2.0.wasm.gz",
+        "sha256": "e57030ea8be9dadb297eaac246d500afd66d50ef6d5e17f3f5a2620d017d56e7"
+      },
+      {
+        "family": "casals-maintenance",
+        "version": "1.0.0",
+        "source": "release:smart-social-contracts/Casals@v0.7.1:casals-maintenance@1.0.0.wasm.gz",
+        "sha256": "7a3e471c7c6d6ff136946dfd89ae770ce7cc98d37e4b4ad7f2a8107d8349b76f"
       },
       {
         "family": "file-registry",
         "version": "main",
-        "source": "release:smart-social-contracts/file-registry@v0.1.1:file_registry.wasm.gz",
-        "sha256": "05ec042b1ed6944db2b3b69a781938f5f6ac5d7353490413b8b02b2149bd58e5"
+        "source": "release:smart-social-contracts/file-registry@v0.1.2:file_registry.wasm.gz",
+        "sha256": "9e6d85c8bf4695b38c3ae63b62a2636d54c5849073cc97e98e95415e8d1a7d21"
       },
       {
         "family": "realm-installer",
@@ -172,8 +178,8 @@
       {
         "$comment": "Casals UI from the pinned Casals release. Ships with `casals upgrade --content frontend/casals-ui/main`.",
         "path": "frontend/casals-ui/main",
-        "source": "release:smart-social-contracts/Casals@v0.6.1:casals_frontend.tar.gz",
-        "sha256": "e0914fa6096bbcaf8419e89b1854e8a21e25cc59e9f08adc6f1a73aba81609db"
+        "source": "release:smart-social-contracts/Casals@v0.7.1:casals_frontend.tar.gz",
+        "sha256": "4b6b4192f1689036c9a095aa865a179e19bda31d6ef9dadccb039964e2acbae4"
       }
     ]
   },
@@ -372,7 +378,7 @@
             },
             "kind": "backend",
             "mode": "managed",
-            "wasm": "orchestration-baton@1.6.0",
+            "wasm": "orchestration-baton@2.2.0",
             "install_arg": {
               "top_commander": "$self"
             },
@@ -428,7 +434,8 @@
             "controllers": [
               "$stand.baton",
               "$multisig",
-              "$this"
+              "$this",
+              "$stand.backend"
             ]
           }
         ]
