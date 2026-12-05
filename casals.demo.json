@@ -373,9 +373,9 @@
         "canisters": [
           {
             "name": "{stand}-baton",
-            "$comment_cycles": "Demo: a 1 TC floor, not production's 5 TC (a stand release costs a baton ~0.35 TC); created with 1.5 TC.",
+            "$comment_cycles": "Demo: a 0.5 TC floor, not production's 5 TC (a stand release costs a baton ~0.35 TC); created with 1.5 TC, which leaves ~1 TC after the IC's fee and the install, above the floor (a floor at 1 TC set off a top-up at once).",
             "cycles": {
-              "min_balance_tc": 1,
+              "min_balance_tc": 0.5,
               "create_tc": 1.5
             },
             "kind": "backend",
@@ -392,7 +392,7 @@
             "name": "{stand}-backend",
             "kind": "backend",
             "cycles": {
-              "min_balance_tc": 1,
+              "min_balance_tc": 0.5,
               "create_tc": 1.5
             },
             "mode": "managed",
