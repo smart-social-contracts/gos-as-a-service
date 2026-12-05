@@ -142,32 +142,32 @@
       {
         "family": "realm-installer",
         "version": "main",
-        "source": "release:smart-social-contracts/gos-as-a-service@v0.4.0:realm_installer.wasm.gz",
-        "sha256": "acfcfbd455523807f3e7b23b4e0710fed78c6440019c93a3505f4eeee61223f3"
+        "source": "release:smart-social-contracts/gos-as-a-service@v0.6.0:realm_installer.wasm.gz",
+        "sha256": "12f6d6f53cd642acc6973369581936f510ffe4f690f0aa032744d57f84559635"
       },
       {
         "family": "realm-registry-backend",
         "version": "main",
-        "source": "release:smart-social-contracts/gos-as-a-service@v0.4.0:realm_registry_backend.wasm.gz",
-        "sha256": "0257eb73d3c399608ca0570ec953ac543b92a4ead04a50d9b823956b4d2717ef"
+        "source": "release:smart-social-contracts/gos-as-a-service@v0.6.0:realm_registry_backend.wasm.gz",
+        "sha256": "9e52ad1a380b55421180507d9f7beaf5e5c4c265816963f171453e590b7fd3bc"
       },
       {
         "family": "realm-backend",
         "version": "main",
-        "source": "release:smart-social-contracts/realms-gos@v0.6.4:realm-backend-v0.6.4.wasm.gz",
-        "sha256": "80d829121f3c0a82b1bb6eff257467894445abc8f2f9ad159caa75ebd550d4bf"
+        "source": "release:smart-social-contracts/realms-gos@v0.8.0:realm-backend-test-v0.8.0.wasm.gz",
+        "sha256": "852b0c8ca5e38fd6e2e4b9e2eaca2e53ad7b798f0d5218b56abbedcdf19b1185"
       }
     ],
     "bundles": [
       {
         "path": "frontend/realm-registry-frontend/main",
-        "source": "release:smart-social-contracts/gos-as-a-service@v0.4.0:realm_registry_frontend.tar.gz",
-        "sha256": "b1e85257a8afbd3782c64c00fd32df195bd696b250b71ad1e2d986f81a7e0a82"
+        "source": "release:smart-social-contracts/gos-as-a-service@v0.6.0:realm_registry_frontend.tar.gz",
+        "sha256": "f19d46f92cdb9e8398fefec5a9a7ff11549c84981ac6c0d970aeab97d3f39bce"
       },
       {
         "path": "frontend/realm-assets/main",
-        "source": "release:smart-social-contracts/realms-gos@v0.6.4:realm-frontend-v0.6.4.tar.gz",
-        "sha256": "cc2ec08b0cb43c7572ec0cb3719d0d71e3c7b5827657b247b641f9ca1dc0d63e"
+        "source": "release:smart-social-contracts/realms-gos@v0.8.0:realm-frontend-v0.8.0.tar.gz",
+        "sha256": "7764c53433e213606e7b43d95a24dff76fbeef3569a469029baaea58fe545d9b"
       },
       {
         "$comment": "Casals UI from the pinned Casals release. Ships with `casals upgrade --content frontend/casals-ui/main`.",
