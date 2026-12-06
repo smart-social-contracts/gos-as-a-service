@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	DEFAULT_GEISTER_API_ORIGIN,
+	DEFAULT_GGG_MCP_ORIGIN,
 	resolveBillingServiceUrl,
 	resolveDeployServiceUrl,
 	resolveGeisterApiOrigin,
+	resolveGggMcpOrigin,
 	resolveInternetIdentityUrl,
 	resolvePortalBaseUrl
 } from './config-resolvers.js';
@@ -41,6 +43,23 @@ test('resolveGeisterApiOrigin: the VITE override wins, as for the other services
 			'local'
 		),
 		'http://localhost:9000'
+	);
+});
+
+test('resolveGggMcpOrigin: a deployment that names no ggg-mcp server keeps the one every deployment used', () => {
+	assert.equal(resolveGggMcpOrigin({}, undefined), DEFAULT_GGG_MCP_ORIGIN);
+	assert.equal(resolveGggMcpOrigin({}, { network: 'ic' }), 'https://geister-mcp.realmsgos.dev');
+	assert.equal(resolveGggMcpOrigin({}, { ggg_mcp_url: ' ' }), DEFAULT_GGG_MCP_ORIGIN);
+});
+
+test('resolveGggMcpOrigin: a deployment names its own server in /canister_ids.js', () => {
+	assert.equal(resolveGggMcpOrigin({}, { ggg_mcp_url: ' https://mcp.demo.gos.earth/ ' }), 'https://mcp.demo.gos.earth');
+});
+
+test('resolveGggMcpOrigin: the VITE override wins, as for the other services', () => {
+	assert.equal(
+		resolveGggMcpOrigin({ VITE_GEISTER_MCP_ORIGIN: 'http://localhost:5001' }, { ggg_mcp_url: 'https://mcp.demo.gos.earth' }),
+		'http://localhost:5001'
 	);
 });
 

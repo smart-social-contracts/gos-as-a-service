@@ -73,7 +73,8 @@ const RUNTIME_META_KEYS = new Set([
 	'casals_url',
 	'gos_environment',
 	'internet_identity',
-	'geister_api_url'
+	'geister_api_url',
+	'ggg_mcp_url'
 ]);
 
 function isLocalHostname(hostname) {
