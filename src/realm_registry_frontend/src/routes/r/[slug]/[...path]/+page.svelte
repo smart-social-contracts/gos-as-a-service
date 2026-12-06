@@ -287,9 +287,14 @@
 
   $: iframePath = subPath === '/' ? rootIframePath : subPath;
 
+  // The query of the address the visitor arrived at (an invitation link: /r/<slug>/join?quarter=…&invite=…) goes to
+  // the realm's iframe on that page only: later navigations inside the realm do not carry it along.
+  const arrived = { pathname: $page.url.pathname, search: $page.url.search };
+  $: arrivedSearch = $page.url.pathname === arrived.pathname ? arrived.search : '';
+
   $: iframeSrc =
     realm && browser
-      ? realmIframeUrl(realm.frontendCanisterId, realm.slug, iframePath)
+      ? realmIframeUrl(realm.frontendCanisterId, realm.slug, iframePath, arrivedSearch)
       : '';
 </script>
 

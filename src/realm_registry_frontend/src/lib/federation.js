@@ -1,4 +1,5 @@
 import { CONFIG } from '$lib/config.js';
+import { realmIframeQuery } from '$lib/realm-iframe-query.js';
 
 /**
  * IC asset canister origin for a realm frontend.
@@ -43,7 +44,7 @@ export function normalizeRealmIframePath(subPath = '') {
 	return p || '/';
 }
 
-export function realmIframeUrl(frontendCanisterId, slug, subPath = '') {
+export function realmIframeUrl(frontendCanisterId, slug, subPath = '', arrivedSearch = '') {
 	const base = realmFrontendOrigin(frontendCanisterId, CONFIG.deploy_queue_network, {
 		portalIframe: true,
 	});
@@ -51,8 +52,7 @@ export function realmIframeUrl(frontendCanisterId, slug, subPath = '') {
 	const path = normalizeRealmIframePath(subPath);
 	// `shell` changes the iframe URL when the realm shell is replaced, so the
 	// browser does not keep a cached copy of the previous document.
-	const q = new URLSearchParams({ portal: '1', slug: slug || '', shell: '2' });
-	return `${base}${path}?${q.toString()}`;
+	return `${base}${path}?${realmIframeQuery(slug, arrivedSearch)}`;
 }
 
 export function portalPath(slug, subPath = '') {
