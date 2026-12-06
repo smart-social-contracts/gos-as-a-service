@@ -162,8 +162,8 @@
       {
         "family": "realm-backend",
         "version": "main",
-        "source": "release:smart-social-contracts/realms-gos@v0.8.0:realm-backend-test-v0.8.0.wasm.gz",
-        "sha256": "852b0c8ca5e38fd6e2e4b9e2eaca2e53ad7b798f0d5218b56abbedcdf19b1185"
+        "source": "release:smart-social-contracts/realms-gos@v0.8.1:realm-backend-test-v0.8.1.wasm.gz",
+        "sha256": "939ccb479fcb93cc72a99b1914b257ad1ca8b7b6f2222c6f33dafd0fc650c1f1"
       }
     ],
     "bundles": [
