@@ -169,8 +169,8 @@
     "bundles": [
       {
         "path": "frontend/realm-registry-frontend/main",
-        "source": "release:smart-social-contracts/gos-as-a-service@v0.6.0:realm_registry_frontend.tar.gz",
-        "sha256": "f19d46f92cdb9e8398fefec5a9a7ff11549c84981ac6c0d970aeab97d3f39bce"
+        "source": "release:smart-social-contracts/gos-as-a-service@v0.6.1:realm_registry_frontend.tar.gz",
+        "sha256": "a95aa63f1ffc62ca851115d0f7c1037d7e4498e1279b6b1269282149b478b281"
       },
       {
         "path": "frontend/realm-assets/main",
