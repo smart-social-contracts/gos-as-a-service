@@ -1,5 +1,5 @@
 <!--
-  OAuth consent screen for the Geister MCP server (Tier 2, install-free).
+  OAuth consent screen for this deployment's ggg-mcp server (Tier 2, install-free).
 
   Claude (or any MCP client) sends the browser here from the MCP server's
   /authorize endpoint with ?request_id=<id>. We authenticate the human with
@@ -15,8 +15,7 @@
   import { _ } from 'svelte-i18n';
   import { login, getIdentity, getPrincipal, isAuthenticated } from '$lib/auth.js';
   import { requestIdNonce, signProof } from '$lib/read-state-proof.js';
-
-  const MCP_HOST = 'https://geister-mcp.realmsgos.dev';
+  import { MCP_ORIGIN as MCP_HOST } from '$lib/geister/constants.js';
 
   let phase = 'loading'; // loading | error | consent | redirecting
   let errorMsg = '';
