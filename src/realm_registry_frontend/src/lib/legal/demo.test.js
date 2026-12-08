@@ -34,8 +34,22 @@ test('the demo privacy policy adds the demo section last, in English and Spanish
   }
   assert.ok(en.includes('can be read by anyone'), 'the public logs are stated');
   assert.ok(en.includes('at least once every three months'));
-  assert.equal(privacy.en.lastUpdated, '2026-11-27', 'a demo page carries the date of its additions');
+  assert.equal(privacy.en.lastUpdated, '2026-12-08', 'a demo page carries the date of its additions');
   assert.equal(PRIVACY.en.lastUpdated, undefined);
+});
+
+test('the demo privacy policy names no subnet or node country, since the demo can be redeployed elsewhere', () => {
+  const privacy = demoPrivacy(PRIVACY);
+  for (const locale of ['en', 'es']) {
+    const section = text(privacy[locale].sections.at(-1));
+    for (const named of ['Belgium', 'Bélgica', 'Isle of Man', 'Isla de Man', 'Lithuania', 'Lituania', '4utr6', 'c4isl']) {
+      assert.ok(!section.includes(named), `${locale}: ${named} is not named`);
+    }
+    assert.ok(section.includes('dashboard.internetcomputer.org'), `${locale}: points to where the nodes are`);
+  }
+  assert.ok(text(privacy.en).includes('can change whenever we redeploy the demo'));
+  assert.ok(text(privacy.es).includes('pueden cambiar cada vez que volvemos a desplegar la demo'));
+  assert.ok(text(privacy.en).includes('GDPR Art. 49(1)(b)'), 'the transfer basis stays');
 });
 
 test('the demo terms open with the addendum and drop "access is by invitation"', () => {
@@ -46,13 +60,20 @@ test('the demo terms open with the addendum and drop "access is by invitation"',
   assert.ok(!text(terms.es).includes('El acceso es por invitación'));
   assert.ok(text(TERMS.en).includes('Access is by invitation'), 'production keeps it');
   assert.ok(text(terms.en).includes('You sign in with Internet Identity'), 'the rest of the paragraph stays');
+  assert.equal(terms.en.lastUpdated, '2026-11-27', 'the terms keep their own date');
 });
 
-test('the demo banner can be folded but never dismissed', () => {
+test('the demo banner can be folded, and hidden for the visit only, never for good', () => {
   const banner = readFileSync(join(here, '../components/DemoDataBanner.svelte'), 'utf8');
+  const session = readFileSync(join(here, '../demo-banner-session.js'), 'utf8');
   assert.match(banner, /aria-expanded=\{!collapsed\}/);
-  assert.equal(banner.match(/<button/g).length, 1, 'the fold button is its only button');
-  assert.doesNotMatch(banner, /dismissBanner|dismiss_label|\{#if !dismissed/);
+  assert.equal(banner.match(/<button/g).length, 2, 'a fold button and a hide button');
+  assert.match(banner, /\{#if !hidden\}/);
+  assert.match(banner, /hideForSession\(session\)/);
+  assert.match(banner, /const session = \(\) => sessionStorage;/, 'hidden is kept in sessionStorage');
+  assert.doesNotMatch(session, /localStorage/, 'never in localStorage, which would keep it hidden for good');
+  assert.match(banner, /aria-label=\{\$_\('demo_data_banner\.close'\)\}/);
+  assert.doesNotMatch(banner, /dismissBanner|dismiss_label/);
   assert.match(banner, /href="\/privacy"/);
   assert.match(banner, /href="\/terms"/);
   assert.match(banner, /mailto:\{LEGAL_CONTACT_EMAIL\}/);

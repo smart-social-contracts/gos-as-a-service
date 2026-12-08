@@ -107,7 +107,8 @@
     "terms": "Condiciones",
     "report": "Denunciar contenido",
     "collapse": "Ocultar detalles",
-    "expand": "Mostrar detalles"
+    "expand": "Mostrar detalles",
+    "close": "Ocultar este aviso hasta cerrar la pestaña"
   },
   "legal": {
     "last_updated": "Última actualización"

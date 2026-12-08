@@ -94,7 +94,8 @@
     "terms": "Terms",
     "report": "Report content",
     "collapse": "Hide details",
-    "expand": "Show details"
+    "expand": "Show details",
+    "close": "Hide this notice until you close the tab"
   },
   "legal": {
     "last_updated": "Last updated"

@@ -107,7 +107,8 @@
     "terms": "Terms",
     "report": "Report content",
     "collapse": "Hide details",
-    "expand": "Show details"
+    "expand": "Show details",
+    "close": "Hide this notice until you close the tab"
   },
   "footer": {
     "built_on_ic": "Aufgebaut auf dem Internet Computer",

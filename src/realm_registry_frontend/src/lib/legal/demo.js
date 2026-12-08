@@ -6,13 +6,9 @@ import { LEGAL_CONTACT_EMAIL } from './legal-info.js';
  * are the CLFO's (.ceo/clfo/launch/demo-environment.md, 27 Nov 2026); publishing codes needs them rewritten first.
  */
 
-/** When the demo's additions last changed: a demo page shows this date, production keeps its own. */
-const DEMO_LAST_UPDATED = '2026-11-27';
-
-const SUBNET_COUNTRIES = {
-  en: 'Belgium, Canada, Georgia, Hong Kong, India, the Isle of Man, Israel, Japan, Lithuania, Singapore, Slovenia, South Africa, South Korea, Sweden, Switzerland and the USA',
-  es: 'Bélgica, Canadá, Corea del Sur, Eslovenia, Estados Unidos, Georgia, Hong Kong, India, la Isla de Man, Israel, Japón, Lituania, Singapur, Sudáfrica, Suecia y Suiza',
-};
+/** When the demo's additions last changed: a demo page shows these dates, production keeps its own. */
+const DEMO_PRIVACY_LAST_UPDATED = '2026-12-08';
+const DEMO_TERMS_LAST_UPDATED = '2026-11-27';
 
 const DEMO_PRIVACY_SECTION = {
   en: {
@@ -23,7 +19,8 @@ const DEMO_PRIVACY_SECTION = {
       'We reset the demo at least once every three months and when it closes. Copies on the Internet Computer may remain, as described in section 3.',
       'Services your browser contacts directly in the demo. They see your IP address, and some see more: Internet Identity and the Internet Computer\'s gateways (icp0.io, icp-api.io); Google Fonts (Google, USA); unpkg.com, for the code of the editor, maps and PDFs; map tiles from OpenStreetMap (United Kingdom) and OpenFreeMap (Hungary); the Internet Computer dashboard API, for node locations; GitHub (USA), for documents and the codex; DiceBear (Germany), for avatar images. It receives your principal as the seed.',
       'The assistant sends your questions, your principal and the realm you are in to our assistant service through Cloudflare (USA), and an AI model of Infomaniak AI Services (Switzerland) writes the answers.',
-      `The demo runs on Internet Computer subnets whose nodes are in ${SUBNET_COUNTRIES.en}. Some of these states have no adequate data protection under Swiss law or the GDPR, and no contractual safeguards cover the node providers. Your data goes there only because it is directly needed to provide the demo you asked for (FADP Art. 17(1)(b); GDPR Art. 49(1)(b)). This is one more reason not to enter real personal data.`,
+      // No subnet and no country is named: the demo can be redeployed onto other subnets at any time.
+      'The demo runs on Internet Computer subnets. Their nodes are run by independent node providers in many countries, and these usually include countries with no adequate data protection under Swiss law or the GDPR. The subnets, and with them the countries, can change whenever we redeploy the demo; the Internet Computer dashboard (dashboard.internetcomputer.org) shows where the nodes of each subnet are. No contractual safeguards cover the node providers. Your data goes there only because it is directly needed to provide the demo you asked for (FADP Art. 17(1)(b); GDPR Art. 49(1)(b)). This is one more reason not to enter real personal data.',
       'The technical logs of the demo\'s canisters can be read by anyone. They may contain principals and the text of error messages, including your principal when an operation on your record fails.',
     ],
   },
@@ -35,7 +32,7 @@ const DEMO_PRIVACY_SECTION = {
       'Reiniciamos la demo al menos una vez cada tres meses y cuando se cierre. Pueden quedar copias en Internet Computer, como se explica en la sección 3.',
       'Servicios a los que tu navegador se conecta directamente en la demo. Ven tu dirección IP, y algunos ven más: Internet Identity y las pasarelas de Internet Computer (icp0.io, icp-api.io); Google Fonts (Google, EE. UU.); unpkg.com, para el código del editor, los mapas y los PDF; teselas de mapa de OpenStreetMap (Reino Unido) y OpenFreeMap (Hungría); la API del panel de Internet Computer, para la ubicación de los nodos; GitHub (EE. UU.), para documentos y el códice; DiceBear (Alemania), para las imágenes de avatar. Recibe tu principal como semilla.',
       'El asistente envía tus preguntas, tu principal y el realm en el que estás a nuestro servicio de asistente a través de Cloudflare (EE. UU.), y un modelo de IA de Infomaniak AI Services (Suiza) escribe las respuestas.',
-      `La demo funciona en subredes de Internet Computer cuyos nodos están en ${SUBNET_COUNTRIES.es}. Algunos de estos Estados no tienen una protección de datos adecuada según el derecho suizo o el RGPD, y ninguna garantía contractual cubre a los proveedores de nodos. Tus datos van allí solo porque es directamente necesario para prestarte la demo que has pedido (art. 17(1)(b) de la ley suiza de protección de datos; art. 49(1)(b) RGPD). Es un motivo más para no introducir datos personales reales.`,
+      'La demo funciona en subredes de Internet Computer. Sus nodos los gestionan proveedores independientes en muchos países, y entre ellos suele haber Estados sin una protección de datos adecuada según el derecho suizo o el RGPD. Las subredes, y con ellas los países, pueden cambiar cada vez que volvemos a desplegar la demo; el panel de Internet Computer (dashboard.internetcomputer.org) muestra dónde están los nodos de cada subred. Ninguna garantía contractual cubre a los proveedores de nodos. Tus datos van allí solo porque es directamente necesario para prestarte la demo que has pedido (art. 17(1)(b) de la ley suiza de protección de datos; art. 49(1)(b) RGPD). Es un motivo más para no introducir datos personales reales.',
       'Los registros técnicos (logs) de los canisters de la demo son legibles por cualquiera. Pueden contener principals y el texto de mensajes de error, incluido tu principal cuando falla una operación sobre tus datos.',
     ],
   },
@@ -63,7 +60,7 @@ const BY_INVITATION = { en: 'Access is by invitation. ', es: 'El acceso es por i
 export function demoPrivacy(privacy) {
   return mapLocales(privacy, (text, locale) => ({
     ...text,
-    lastUpdated: DEMO_LAST_UPDATED,
+    lastUpdated: DEMO_PRIVACY_LAST_UPDATED,
     sections: [...text.sections, DEMO_PRIVACY_SECTION[locale] ?? DEMO_PRIVACY_SECTION.en],
   }));
 }
@@ -72,7 +69,7 @@ export function demoPrivacy(privacy) {
 export function demoTerms(terms) {
   return mapLocales(terms, (text, locale) => ({
     ...text,
-    lastUpdated: DEMO_LAST_UPDATED,
+    lastUpdated: DEMO_TERMS_LAST_UPDATED,
     sections: [
       DEMO_TERMS_ADDENDUM[locale] ?? DEMO_TERMS_ADDENDUM.en,
       ...text.sections.map((section) => ({
