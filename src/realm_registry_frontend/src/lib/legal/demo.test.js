@@ -19,56 +19,44 @@ test('the demo texts are shown on the demo portal and on staging, which shares i
   assert.ok(!isDemoEnvironment(undefined));
 });
 
-test('the demo privacy policy adds the demo section last, in English and Spanish', () => {
+test('the demo privacy policy adds the demo section last', () => {
   const production = text(PRIVACY);
   const privacy = demoPrivacy(PRIVACY);
   assert.equal(text(PRIVACY), production, 'the production text is unchanged');
-  for (const [locale, heading] of [['en', '7. Demo environment'], ['es', '7. Entorno de demostración']]) {
-    const sections = privacy[locale].sections;
-    assert.equal(sections.length, PRIVACY[locale].sections.length + 1);
-    assert.equal(sections.at(-1).heading, heading);
-  }
-  const en = text(privacy.en);
+  assert.equal(privacy.sections.length, PRIVACY.sections.length + 1);
+  assert.equal(privacy.sections.at(-1).heading, '7. Demo environment');
+  const all = text(privacy);
   for (const named of ['Google Fonts', 'unpkg.com', 'OpenStreetMap', 'OpenFreeMap', 'GitHub', 'DiceBear', 'Cloudflare']) {
-    assert.ok(en.includes(named), `${named} is listed`);
+    assert.ok(all.includes(named), `${named} is listed`);
   }
-  assert.ok(en.includes('can be read by anyone'), 'the public logs are stated');
-  assert.ok(en.includes('at least once every three months'));
-  assert.equal(privacy.en.lastUpdated, '2026-12-08', 'a demo page carries the date of its additions');
-  assert.equal(PRIVACY.en.lastUpdated, undefined);
+  assert.ok(all.includes('can be read by anyone'), 'the public logs are stated');
+  assert.ok(all.includes('at least once every three months'));
+  assert.equal(privacy.lastUpdated, '2026-12-08', 'a demo page carries the date of its additions');
+  assert.equal(PRIVACY.lastUpdated, undefined);
 });
 
 test('the demo privacy policy names no subnet or node country, since the demo can be redeployed elsewhere', () => {
-  const privacy = demoPrivacy(PRIVACY);
-  for (const locale of ['en', 'es']) {
-    const section = text(privacy[locale].sections.at(-1));
-    for (const named of ['Belgium', 'Bélgica', 'Isle of Man', 'Isla de Man', 'Lithuania', 'Lituania', '4utr6', 'c4isl']) {
-      assert.ok(!section.includes(named), `${locale}: ${named} is not named`);
-    }
-    assert.ok(section.includes('dashboard.internetcomputer.org'), `${locale}: points to where the nodes are`);
+  const section = text(demoPrivacy(PRIVACY).sections.at(-1));
+  for (const named of ['Belgium', 'Isle of Man', 'Lithuania', '4utr6', 'c4isl']) {
+    assert.ok(!section.includes(named), `${named} is not named`);
   }
-  assert.ok(text(privacy.en).includes('can change whenever we redeploy the demo'));
-  assert.ok(text(privacy.es).includes('pueden cambiar cada vez que volvemos a desplegar la demo'));
-  assert.ok(text(privacy.en).includes('GDPR Art. 49(1)(b)'), 'the transfer basis stays');
+  assert.ok(section.includes('dashboard.internetcomputer.org'), 'points to where the nodes are');
+  assert.ok(section.includes('can change whenever we redeploy the demo'));
+  assert.ok(section.includes('GDPR Art. 49(1)(b)'), 'the transfer basis stays');
 });
 
 test('the demo terms open with the addendum and drop "access is by invitation"', () => {
   const terms = demoTerms(TERMS);
-  assert.equal(terms.en.sections[0].heading, 'Public demo');
-  assert.equal(terms.es.sections[0].heading, 'Demo pública');
-  assert.ok(!text(terms.en).includes('Access is by invitation'));
-  assert.ok(!text(terms.es).includes('El acceso es por invitación'));
-  assert.ok(text(TERMS.en).includes('Access is by invitation'), 'production keeps it');
-  assert.ok(text(terms.en).includes('You sign in with Internet Identity'), 'the rest of the paragraph stays');
-  assert.equal(terms.en.lastUpdated, '2026-12-08', 'the demo terms carry the date of their additions');
+  assert.equal(terms.sections[0].heading, 'Public demo');
+  assert.ok(!text(terms).includes('Access is by invitation'));
+  assert.ok(text(TERMS).includes('Access is by invitation'), 'production keeps it');
+  assert.ok(text(terms).includes('You sign in with Internet Identity'), 'the rest of the paragraph stays');
+  assert.equal(terms.lastUpdated, '2026-12-08', 'the demo terms carry the date of their additions');
   assert.ok(
-    text(terms.en).includes('We may change, reset, redeploy or close the demo at any time, without notice.'),
+    text(terms).includes('We may change, reset, redeploy or close the demo at any time, without notice.'),
     'the demo may change or end without notice'
   );
-  assert.ok(
-    text(terms.es).includes('Podemos modificar, reiniciar, volver a desplegar o cerrar la demo en cualquier momento y sin previo aviso.')
-  );
-  assert.equal(TERMS.en.lastUpdated, undefined, 'production keeps its own date');
+  assert.equal(TERMS.lastUpdated, undefined, 'production keeps its own date');
 });
 
 test('the demo banner can be folded, and hidden for the visit only, never for good', () => {
