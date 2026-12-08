@@ -8,7 +8,7 @@ import { LEGAL_CONTACT_EMAIL } from './legal-info.js';
 
 /** When the demo's additions last changed: a demo page shows these dates, production keeps its own. */
 const DEMO_PRIVACY_LAST_UPDATED = '2026-12-08';
-const DEMO_TERMS_LAST_UPDATED = '2026-11-27';
+const DEMO_TERMS_LAST_UPDATED = '2026-12-08';
 
 const DEMO_PRIVACY_SECTION = {
   en: {
@@ -42,13 +42,13 @@ const DEMO_TERMS_ADDENDUM = {
   en: {
     heading: 'Public demo',
     paragraphs: [
-      `This is a public demo with simulated data. Anyone may sign in with Internet Identity; no invitation is needed. Nothing in it is an offer, a payment, or a decision of any real city or institution. EUR amounts and tokens have no value and cannot be paid out. We reset the demo at least once every three months and when it closes, and may close it at any time. Do not post illegal content or real personal data. We may remove any content and block any principal. Report content to ${LEGAL_CONTACT_EMAIL}. You must be at least 16. Otherwise the terms below apply.`,
+      `This is a public demo with simulated data. Anyone may sign in with Internet Identity; no invitation is needed. Nothing in it is an offer, a payment, or a decision of any real city or institution. EUR amounts and tokens have no value and cannot be paid out. We reset the demo at least once every three months and when it closes. We may change, reset, redeploy or close the demo at any time, without notice. Do not post illegal content or real personal data. We may remove any content and block any principal. Report content to ${LEGAL_CONTACT_EMAIL}. You must be at least 16. Otherwise the terms below apply.`,
     ],
   },
   es: {
     heading: 'Demo pública',
     paragraphs: [
-      `Esta es una demo pública con datos simulados. Cualquiera puede iniciar sesión con Internet Identity; no hace falta invitación. Nada de lo que contiene es una oferta, un pago ni una decisión de ninguna ciudad o institución real. Los importes en EUR y los tokens no tienen valor y no se pueden cobrar. Reiniciamos la demo al menos una vez cada tres meses y cuando se cierre, y podemos cerrarla en cualquier momento. No publiques contenido ilegal ni datos personales reales. Podemos retirar cualquier contenido y bloquear cualquier principal. Denuncia contenido en ${LEGAL_CONTACT_EMAIL}. Debes tener al menos 16 años. En lo demás se aplican las condiciones siguientes.`,
+      `Esta es una demo pública con datos simulados. Cualquiera puede iniciar sesión con Internet Identity; no hace falta invitación. Nada de lo que contiene es una oferta, un pago ni una decisión de ninguna ciudad o institución real. Los importes en EUR y los tokens no tienen valor y no se pueden cobrar. Reiniciamos la demo al menos una vez cada tres meses y cuando se cierre. Podemos modificar, reiniciar, volver a desplegar o cerrar la demo en cualquier momento y sin previo aviso. No publiques contenido ilegal ni datos personales reales. Podemos retirar cualquier contenido y bloquear cualquier principal. Denuncia contenido en ${LEGAL_CONTACT_EMAIL}. Debes tener al menos 16 años. En lo demás se aplican las condiciones siguientes.`,
     ],
   },
 };

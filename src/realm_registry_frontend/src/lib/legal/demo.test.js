@@ -60,7 +60,15 @@ test('the demo terms open with the addendum and drop "access is by invitation"',
   assert.ok(!text(terms.es).includes('El acceso es por invitación'));
   assert.ok(text(TERMS.en).includes('Access is by invitation'), 'production keeps it');
   assert.ok(text(terms.en).includes('You sign in with Internet Identity'), 'the rest of the paragraph stays');
-  assert.equal(terms.en.lastUpdated, '2026-11-27', 'the terms keep their own date');
+  assert.equal(terms.en.lastUpdated, '2026-12-08', 'the demo terms carry the date of their additions');
+  assert.ok(
+    text(terms.en).includes('We may change, reset, redeploy or close the demo at any time, without notice.'),
+    'the demo may change or end without notice'
+  );
+  assert.ok(
+    text(terms.es).includes('Podemos modificar, reiniciar, volver a desplegar o cerrar la demo en cualquier momento y sin previo aviso.')
+  );
+  assert.equal(TERMS.en.lastUpdated, undefined, 'production keeps its own date');
 });
 
 test('the demo banner can be folded, and hidden for the visit only, never for good', () => {
