@@ -53,6 +53,7 @@ class FakeRealm:
         self.votes = 0
         self.tenders_open = 0
         self.departments = ["Finance"]
+        self.before_v080 = False  # set: realm_numbers answers members, proposals and votes only
         self.fails = False
 
     def reply(self, name):
@@ -65,6 +66,8 @@ class FakeRealm:
                  "departments": [{"name": d, "description": ""} for d in self.departments]}
         if self.members_counted is not None:
             reply.update(members_simulated=True, members_counted=self.members_counted)
+        if self.before_v080:
+            reply = {"ok": True, "members": self.members, "proposals": self.proposals, "votes": self.votes}
         return reply
 
 
@@ -210,6 +213,16 @@ def test_status_changes_are_entries(berlin):
     assert ("realm_renamed", "Berlin", {"name": "Berlin-Mitte", "previous": "Berlin"}) in feed
 
 
+def test_a_name_given_in_setup_is_not_a_rename():
+    _register(BERLIN, "Berlin")
+    realm = FakeRealm("")
+    _tick(NOW, {BERLIN: realm})
+    realm.name = "Berlin"
+    _tick(NOW + 15 * 60, {BERLIN: realm})
+
+    assert "realm_renamed" not in _kinds()
+
+
 def test_departments_created_and_removed_are_one_entry_each(berlin):
     berlin.departments = ["Housing", "Transport"]
     _tick(NOW + 6 * 3600, {BERLIN: berlin})
@@ -228,6 +241,18 @@ def test_the_counts_of_a_day_are_one_line_per_realm(berlin):
 
     day_lines = [values for kind, name, values in _feed() if kind == "realm_day"]
     assert day_lines == [{"proposals": 3, "votes": 41, "tenders": 1}]
+
+
+def test_a_realm_before_v0_8_0_still_counts_what_it_answers():
+    _register(BERLIN, "Berlin")
+    realm = FakeRealm("Berlin")
+    realm.before_v080 = True
+    _tick(NOW, {BERLIN: realm})
+    realm.proposals, realm.votes, realm.members = 2, 30, 16
+    _tick(NOW + 6 * 3600, {BERLIN: realm})
+
+    assert [values for kind, _, values in _feed() if kind == "realm_day"] == [{"members": 6, "proposals": 2, "votes": 30}]
+    assert "department_removed" not in _kinds()
 
 
 def test_the_next_day_starts_a_new_line(berlin):

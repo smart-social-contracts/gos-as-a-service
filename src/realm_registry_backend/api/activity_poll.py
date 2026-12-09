@@ -209,15 +209,21 @@ def parse_answer(name: str, result):
         return None
     if name == "status":
         return {"version": str(reply["version"]), "stage": str(reply["status"]), "name": str(reply["name"])}
-    # A demo realm shows a head count of its own; the members it counts are the ones that join.
-    members = reply["members_counted"] if reply.get("members_simulated") else reply["members"]
+    # A demo realm shows a head count of its own; the members it counts are the ones that join. A release before
+    # v0.8.0 answers members, proposals and votes only: what it leaves out is None, never compared.
+    members = reply.get("members_counted") if reply.get("members_simulated") else reply.get("members")
+    departments = reply.get("departments")
     return {
-        "members": int(members),
-        "proposals": int(reply["proposals"]),
-        "votes": int(reply["votes"]),
-        "tenders_open": int(reply["tenders_open"]),
-        "departments": sorted(str(d["name"]) for d in reply["departments"]),
+        "members": _count(members),
+        "proposals": _count(reply.get("proposals")),
+        "votes": _count(reply.get("votes")),
+        "tenders_open": _count(reply.get("tenders_open")),
+        "departments": None if departments is None else sorted(str(d["name"]) for d in departments),
     }
+
+
+def _count(value):
+    return None if value is None else int(value)
 
 
 def _due_times(row: str) -> dict:

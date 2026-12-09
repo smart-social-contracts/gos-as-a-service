@@ -78,21 +78,26 @@ def release_notes_url(asset_url: str) -> str:
 
 
 def status_changed(record, before: dict, after: dict, at: int) -> None:
-    """Entries for what changed between two answers to the realm's ``status`` read."""
+    """Entries for what changed between two answers to the realm's ``status`` read. A value set for the first time (a
+    realm in setup has no name yet) is not a change."""
     for field, kind in _STATUS_CHANGES:
-        if after[field] and after[field] != before[field]:
+        if before[field] and after[field] and after[field] != before[field]:
             _add(kind, record.id, record.name, at, {field: after[field], "previous": before[field]})
 
 
 def numbers_changed(record, before: dict, after: dict, at: int) -> None:
     """Entries for what changed between two answers to the realm's ``realm_numbers`` read: departments created or
-    removed, one entry each, and what its counts grew by, added to the realm's line and the network's for the day."""
-    for department in sorted(set(after["departments"]) - set(before["departments"])):
-        _add("department_created", record.id, record.name, at, {"department": department[:NAME_MAX]})
-    for department in sorted(set(before["departments"]) - set(after["departments"])):
-        _add("department_removed", record.id, record.name, at, {"department": department[:NAME_MAX]})
+    removed, one entry each, and what its counts grew by, added to the realm's line and the network's for the day.
+    A field either answer lacks (None: a release before v0.8.0) is not compared."""
+    if before.get("departments") is not None and after.get("departments") is not None:
+        for department in sorted(set(after["departments"]) - set(before["departments"])):
+            _add("department_created", record.id, record.name, at, {"department": department[:NAME_MAX]})
+        for department in sorted(set(before["departments"]) - set(after["departments"])):
+            _add("department_removed", record.id, record.name, at, {"department": department[:NAME_MAX]})
     counts = {}
     for field, count in _COUNTS:
+        if before.get(field) is None or after.get(field) is None:
+            continue
         grown = after[field] - before[field]
         if grown > 0:
             counts[count] = grown
