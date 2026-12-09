@@ -371,13 +371,17 @@
     /* Overflow stays on .portal-shell — body lock leaks to other routes. */
   }
 
+  /* The realm starts below the portal's fixed top banner (the demo notice), never under it: the banner would cover
+     the realm's own header and menu. The height is 0 when no banner shows. */
   .portal-shell {
     position: relative;
     display: flex;
     flex-direction: column;
+    box-sizing: border-box;
     width: 100%;
     height: 100vh;
     height: 100dvh;
+    padding-top: var(--test-mode-banner-height, 0px);
     overflow: hidden;
     background: #fff;
   }
@@ -393,8 +397,8 @@
     flex: 1;
     width: 100%;
     height: 100%;
-    min-height: 100vh;
-    min-height: 100dvh;
+    min-height: calc(100vh - var(--test-mode-banner-height, 0px));
+    min-height: calc(100dvh - var(--test-mode-banner-height, 0px));
     border: none;
     display: block;
     background: #fff;

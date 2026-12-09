@@ -1,11 +1,10 @@
 <script>
-  import { _, locale } from 'svelte-i18n';
+  import { _ } from 'svelte-i18n';
   import { LEGAL_LAST_UPDATED } from '$lib/legal/legal-info.js';
 
-  /** Texts by locale, e.g. TERMS from $lib/legal/terms.js. Locales without a text show English. */
-  export let texts;
-
-  $: text = texts[$locale?.split('-')[0]] ?? texts.en;
+  /** The legal text, e.g. TERMS from $lib/legal/terms.js. Legal texts are in English only, whatever the page's
+   *  language: only the way back is translated. */
+  export let text;
 </script>
 
 <svelte:head>
@@ -20,15 +19,17 @@
       </svg>
       {$_('about.back')}
     </a>
-    <h1>{text.title}</h1>
-    <p class="meta">{$_('legal.last_updated')}: {text.lastUpdated ?? LEGAL_LAST_UPDATED}</p>
-    <p class="alpha-notice">{text.alphaNotice}</p>
-    {#each text.sections as section}
-      <h2>{section.heading}</h2>
-      {#each section.paragraphs as paragraph}
-        <p>{paragraph}</p>
+    <article lang="en">
+      <h1>{text.title}</h1>
+      <p class="meta">Last updated: {text.lastUpdated ?? LEGAL_LAST_UPDATED}</p>
+      <p class="alpha-notice">{text.alphaNotice}</p>
+      {#each text.sections as section}
+        <h2>{section.heading}</h2>
+        {#each section.paragraphs as paragraph}
+          <p>{paragraph}</p>
+        {/each}
       {/each}
-    {/each}
+    </article>
   </div>
 </div>
 

@@ -6,4 +6,4 @@
   import { TERMS } from '$lib/legal/terms.js';
 </script>
 
-<LegalPage texts={isDemoEnvironment(CONFIG.gos_environment) ? demoTerms(TERMS) : TERMS} />
+<LegalPage text={isDemoEnvironment(CONFIG.gos_environment) ? demoTerms(TERMS) : TERMS} />

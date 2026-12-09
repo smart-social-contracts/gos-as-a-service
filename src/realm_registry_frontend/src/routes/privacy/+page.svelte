@@ -6,4 +6,4 @@
   import { PRIVACY } from '$lib/legal/privacy.js';
 </script>
 
-<LegalPage texts={isDemoEnvironment(CONFIG.gos_environment) ? demoPrivacy(PRIVACY) : PRIVACY} />
+<LegalPage text={isDemoEnvironment(CONFIG.gos_environment) ? demoPrivacy(PRIVACY) : PRIVACY} />

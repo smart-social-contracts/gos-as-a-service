@@ -94,10 +94,8 @@
     "terms": "Terms",
     "report": "Report content",
     "collapse": "Hide details",
-    "expand": "Show details"
-  },
-  "legal": {
-    "last_updated": "Last updated"
+    "expand": "Show details",
+    "close": "Hide this notice until you close the tab"
   },
   "footer": {
     "terms": "Terms",
