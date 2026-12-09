@@ -13,7 +13,14 @@ from api.listings import (
     looks_like_principal,
     publish_listing,
 )
-from api.registry import register_realm_by_caller, remove_registered_realm
+from api.registry import (
+    count_registered_realms,
+    get_registered_realm,
+    list_registered_realms,
+    register_realm_by_caller,
+    registration_ids,
+    remove_registered_realm,
+)
 from core.env_config import apply_env_config
 from core.models import RealmRecord
 
@@ -308,3 +315,99 @@ def test_a_realm_in_setup_cannot_publish_a_stage_the_registry_does_not_have():
     _register_realm()
     assert not _publish({"stage": "setup", "users_count": 1}, caller=REALM)["success"]
 
+
+
+# ── Unlisted realms ────────────────────────────────────────────────────
+
+OTHER_REALM = "ryjl3-tyaaa-aaaaa-aaaba-cai"
+INSTALLER = "uxrrr-q7777-77774-qaaaq-cai"
+
+
+def _register_by_installer(realm_id, name, unlisted):
+    apply_env_config({"installer_id": INSTALLER})
+    mock_ic.caller.return_value = INSTALLER
+    result = register_realm_by_caller(name, "https://example.org", realm_id_override=realm_id, unlisted=unlisted)
+    assert result["success"], result
+
+
+def _listed_ids():
+    return [summary["id"] for summary in list_listings(1, 50)["listings"]]
+
+
+def test_a_realm_the_installer_registers_unlisted_is_left_out_of_the_directory_from_the_start():
+    """The deploy manifest's realm.unlisted reaches the registry with the registration, before the realm has published
+    anything: the globe never shows it, even while the founder is still setting it up."""
+    _register_by_installer(REALM, "Quiet Cove", unlisted=True)
+    _register_by_installer(OTHER_REALM, "Harbour Town", unlisted=None)
+
+    page = list_listings(1, 50)
+    assert [summary["id"] for summary in page["listings"]] == [OTHER_REALM]
+    assert page["unlisted"] == 1
+    assert [realm["id"] for realm in list_registered_realms()] == [OTHER_REALM]
+    assert get_listing_details([REALM, OTHER_REALM])["listings"].keys() == {OTHER_REALM}
+    # Unlisted, not private: whoever has its address still reaches it, and the count is public.
+    assert get_registered_realm(REALM)["realm"]["name"] == "Quiet Cove"
+    assert count_registered_realms() == 2
+
+
+def test_a_registration_that_does_not_say_keeps_what_the_record_says():
+    _register_by_installer(REALM, "Quiet Cove", unlisted=True)
+    _register_by_installer(REALM, "Quiet Cove", unlisted=None)  # a retry, or the realm's own realm_register
+    assert RealmRecord[REALM].unlisted is True
+    _register_by_installer(REALM, "Quiet Cove", unlisted=False)
+    assert RealmRecord[REALM].unlisted is False
+
+
+def test_a_realm_unlists_itself_and_comes_back_through_its_listing():
+    _register_realm()
+    assert _publish({"name": "Harbour Town", "stage": "alpha", "zones": [ZONE]}, caller=REALM)["success"]
+    assert _listed_ids() == [REALM]
+
+    assert _publish({"unlisted": True}, caller=REALM)["success"]
+    assert _listed_ids() == [] and list_listings(1, 50)["unlisted"] == 1
+    assert get_listing_details([REALM])["listings"] == {}
+
+    assert _publish({"users_count": 3}, caller=REALM)["success"]  # a realm that does not say keeps it
+    assert _listed_ids() == []
+
+    assert _publish({"unlisted": False}, caller=REALM)["success"]
+    assert _listed_ids() == [REALM] and list_listings(1, 50)["unlisted"] == 0
+    assert get_listing_details([REALM])["listings"][REALM]["zones"][0]["h3_index"] == ZONE["h3_index"]
+
+
+def test_unlisted_is_true_or_false():
+    _register_realm()
+    for wrong in ("yes", 1, None):
+        refused = _publish({"unlisted": wrong}, caller=REALM)
+        assert not refused["success"] and "unlisted" in refused["error"]
+    assert RealmRecord[REALM].unlisted is False
+
+
+def test_a_listing_publisher_unlists_its_own_listing():
+    assert _publish({"id": "harbour", "name": "Harbour", "unlisted": True})["success"]
+    assert _listed_ids() == []
+
+
+def test_pages_skip_unlisted_rows_and_count_them():
+    """A page is short while ``next`` is set; the counts over the pages add up to every unlisted listing."""
+    for i in range(5):
+        assert _publish({"id": f"town-{i}", "name": f"Town {i}", "unlisted": i % 2 == 0})["success"]
+    seen, unlisted, cursor = [], 0, 1
+    while cursor is not None:
+        page = list_listings(cursor, 2)
+        seen += [summary["id"] for summary in page["listings"]]
+        unlisted += page["unlisted"]
+        cursor = page["next"]
+    assert seen == ["town-1", "town-3"]
+    assert unlisted == 3
+
+
+def test_registration_ids_read_both_forms():
+    assert registration_ids("fe|||be") == ("fe", "be", None)
+    assert registration_ids("fe|tok|nft") == ("fe", "", None)  # a realm registering itself
+    assert registration_ids('{"frontend_canister_id": "fe", "backend_canister_id": "be"}') == ("fe", "be", None)
+    assert registration_ids('{"frontend_canister_id": "fe", "backend_canister_id": "be", "unlisted": true}') == (
+        "fe", "be", True)
+    assert registration_ids('{"backend_canister_id": "be", "unlisted": "yes"}') == ("", "be", None)
+    assert registration_ids("{}") == ("", "", None)
+    assert registration_ids("") == ("", "", None)

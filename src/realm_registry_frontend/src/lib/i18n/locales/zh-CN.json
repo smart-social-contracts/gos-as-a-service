@@ -69,6 +69,7 @@
     "kpi_realms": "{count} 个领域",
     "kpi_users": "{count} 位用户",
     "kpi_locations": "{count} 个位置",
+    "unlisted": "未列出",
     "zone_users": "该区域有 {count} 位用户",
     "realm_influence": "{count} 个领域具有影响力",
     "realms_influence": "{count} 个领域具有影响力",

@@ -84,6 +84,8 @@ from bootstrap import (
     package_install_call,
     package_needs_version,
     realm_identity_payload,
+    realm_unlisted_payload,
+    registration_ids,
     realm_reply,
     resolve_legacy_install_lists,
     setup_entry_kind,
@@ -723,7 +725,7 @@ def schedule_registration(job_id_val: str):
             url = f"https://{frontend_id}.icp0.io" if frontend_id else ""
             backend_url = f"https://{backend_id}.icp0.io" if backend_id else ""
             logo = "logo.png"
-            canister_ids = f"{frontend_id}|||{backend_id}"
+            canister_ids = registration_ids(frontend_id, backend_id, realm_info)
 
             # /canister_ids.js and .ic-assets.json5 are the sheet's business:
             # the frontend template declares the file and the realm dist ships
@@ -754,6 +756,12 @@ def schedule_registration(job_id_val: str):
                         raise RuntimeError(f"setup_step realm (name) failed: {name_error[:500]}")
                     jlog(job_id_val).info(f"setup_step realm: name={identity.get('name')}")
                     realm_name = identity.get("name") or realm_name
+                    unlisted = realm_unlisted_payload(realm_info)
+                    if unlisted:
+                        yield from _realm_setup_step_logged(
+                            job_id_val, backend_id, unlisted,
+                            "unlisted (if this release refuses it, the registry still leaves the realm out)",
+                        )
 
                 tokens = tokens_payload(configured_nft_canister_id(), configured_shared_tokens())
                 if tokens:

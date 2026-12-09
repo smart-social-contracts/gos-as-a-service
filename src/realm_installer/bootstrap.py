@@ -7,6 +7,8 @@ or ``read(name, json_args)`` for a query, and answers ``{"ok": true, ...}`` or
 launches the realm (``setup_launch``) themselves.
 """
 
+import json
+
 from deploy_resume import coerce_realm_json
 from installer_config import (
     configured_file_registry_id,
@@ -234,6 +236,29 @@ def realm_identity_payload(realm_info: dict) -> dict:
     if not realm_info.get("codex"):
         payload["open_registration"] = bool(realm_info.get("open_registration", False))
     return payload
+
+
+def is_unlisted(realm_info: dict) -> bool:
+    """Whether the creator asked for the realm to stay out of the directory and the globe (``realm.unlisted`` in the
+    deploy manifest: the wizard's "Unlisted" box). Only ``true`` is; anything else is listed, the default."""
+    return (realm_info or {}).get("unlisted") is True
+
+
+def realm_unlisted_payload(realm_info: dict) -> dict:
+    """``setup_step`` realm with ``unlisted``, or {} for a listed realm, which needs nothing. A step of its own, so
+    that a release whose realm does not know the setting refuses only this step: the registry was told at registration
+    (``registration_ids``) and keeps the realm out of the directory anyway."""
+    return {"step": "realm", "unlisted": True} if is_unlisted(realm_info) else {}
+
+
+def registration_ids(frontend_id: str, backend_id: str, realm_info: dict) -> str:
+    """``register_realm``'s last argument: the realm's frontend and backend, and ``unlisted`` when the creator asked for
+    it, so the directory leaves the realm out from its registration on (a registry that does not know ``unlisted``
+    reads the ids as before and lists it)."""
+    ids = {"frontend_canister_id": frontend_id or "", "backend_canister_id": backend_id or ""}
+    if is_unlisted(realm_info):
+        ids["unlisted"] = True
+    return json.dumps(ids)
 
 
 def tokens_payload(nft_canister_id: str, shared_tokens: dict) -> dict:

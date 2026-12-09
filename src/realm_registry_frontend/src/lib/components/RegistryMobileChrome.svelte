@@ -1,7 +1,7 @@
 <script>
   import { createEventDispatcher } from 'svelte';
   import { _, locale } from 'svelte-i18n';
-  import { REALM_STAGES } from '$lib/realm-stages.js';
+  import { kpiStageParts } from '$lib/realm-stages.js';
   import { formatCount } from '$lib/realm-utils.js';
   import { assistantChrome } from '$lib/assistant-chrome.js';
   import { requestAssistantToggle } from '$lib/assistant-open.js';
@@ -11,17 +11,16 @@
   export let panelOpen = false;
   export let realms = [];
   export let realmZoneData = {};
+  /** How many realms the registry left out as unlisted; 0 while a search or stage filter is on. */
+  export let unlisted = 0;
   export let version = '';
   export let commitHash = '';
 
   const dispatch = createEventDispatcher();
 
   $: assistantOpen = $assistantChrome.open;
-  $: kpis = computeKpis(realms, realmZoneData);
-  $: stageParts = REALM_STAGES.filter((stage) => kpis.stageCounts[stage.id] > 0).map((stage) => ({
-    ...stage,
-    count: kpis.stageCounts[stage.id],
-  }));
+  $: kpis = computeKpis(realms, realmZoneData, unlisted);
+  $: stageParts = kpiStageParts(kpis);
 
   $: isLocal =
     typeof window !== 'undefined' &&
@@ -75,7 +74,7 @@
         </span>
         {#if stageParts.length}
           <span class="kpi-stages">
-            {#each stageParts as stage, i (stage.id)}{#if i > 0}<span aria-hidden="true"> · </span>{/if}<span class="stage-part"><span class="stage-dot" style="background-color: {stage.marker}" aria-hidden="true"></span>{stage.count} {$_(`stages.${stage.id}.label`, { default: stage.label })}</span>{/each}
+            {#each stageParts as stage, i (stage.id)}{#if i > 0}<span aria-hidden="true"> · </span>{/if}<span class="stage-part"><span class="stage-dot" style="background-color: {stage.marker}" aria-hidden="true"></span>{stage.count} {$_(stage.labelKey, { default: stage.label })}</span>{/each}
           </span>
         {/if}
       </div>

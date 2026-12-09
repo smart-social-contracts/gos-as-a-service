@@ -47,9 +47,24 @@ test('fetchListings follows the cursor to the last page', async () => {
       return JSON.stringify({ success: true, listings: [{ ...SUMMARY, id: `x-${from}` }], next });
     },
   };
-  const realms = await fetchListings(backend);
+  const { realms, unlisted } = await fetchListings(backend);
   assert.deepEqual(calls, [[1n, 50n], [51n, 50n]]);
   assert.deepEqual(realms.map((r) => r.id), ['x-1', 'x-51']);
+  assert.equal(unlisted, 0); // a registry that does not count them
+});
+
+test('fetchListings adds up the unlisted realms each page left out, through an empty page', async () => {
+  const pages = {
+    1: { listings: [{ ...SUMMARY, id: 'a' }], next: 51, unlisted: 2 },
+    51: { listings: [], next: 101, unlisted: 50 },
+    101: { listings: [{ ...SUMMARY, id: 'b' }], next: null, unlisted: 1 },
+  };
+  const backend = {
+    list_listings: async (from) => JSON.stringify({ success: true, ...pages[Number(from)] }),
+  };
+  const { realms, unlisted } = await fetchListings(backend);
+  assert.deepEqual(realms.map((r) => r.id), ['a', 'b']);
+  assert.equal(unlisted, 53);
 });
 
 test('fetchListings surfaces a registry error', async () => {
