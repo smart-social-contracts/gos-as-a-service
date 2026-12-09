@@ -31,8 +31,7 @@
     "back": "返回",
     "body_before": "本网站由 ",
     "body_after": " 构建并维护。通过该链接即可联系。",
-    "link": "realmsgos.org",
-    "footer": "由 realmsgos.org 构建并维护"
+    "link": "realmsgos.org"
   },
   "modal": {
     "title": "创建领域",
