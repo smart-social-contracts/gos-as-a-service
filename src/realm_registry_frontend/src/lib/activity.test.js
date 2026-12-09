@@ -10,11 +10,15 @@ import {
   dayLabel,
   describeCounts,
   describeEntry,
+  entryIcon,
+  entryParts,
+  entryRealm,
   entryTime,
   fetchActivityPage,
   groupByDay,
   opensRealm,
 } from './activity.js';
+import { HOST_SPLASH_MARK_PATH, realmInitial, resolvedRealmLogoUrl } from './realm-utils.js';
 
 const LOCALES = ['en', 'es', 'de', 'fr', 'it', 'zh-CN'];
 const messages = Object.fromEntries(
@@ -168,9 +172,130 @@ test('every language words every kind and count', async () => {
 });
 
 test('an entry opens its realm only while the directory shows it', () => {
-  const shown = new Set(['q5b2e-vqaaa-aaaas-qhbrq-cai']);
+  const shown = new Map([['q5b2e-vqaaa-aaaas-qhbrq-cai', { id: 'q5b2e-vqaaa-aaaas-qhbrq-cai', name: 'València' }]]);
   assert.equal(opensRealm(entry(1, 'stage_changed'), shown), true);
-  assert.equal(opensRealm(entry(1, 'stage_changed'), new Set()), false);
+  assert.equal(opensRealm(entry(1, 'stage_changed'), new Map()), false);
   assert.equal(opensRealm(entry(1, 'realm_removed'), shown), false);
   assert.equal(opensRealm(entry(1, 'version_released', {}, at(0, 9), null), shown), false);
+});
+
+const NORTH = 'aaaaa-aaaaa-aaaaa-aaaaa-cai';
+const LAKE = 'bbbbb-bbbbb-bbbbb-bbbbb-cai';
+const directory = new Map([
+  [NORTH, { id: NORTH, name: 'Northbridge', logo: 'https://north.example/logo.png' }],
+  [LAKE, { id: LAKE, name: 'Lakeside Commons', frontend_canister_id: 'ccccc-cc' }],
+]);
+const about = (realmId, realmName, kind = 'stage_changed') => ({ ...entry(1, kind, { stage: 'beta' }), realm_id: realmId, realm_name: realmName });
+
+test('an entry shows the logo of the realm with its id', () => {
+  assert.equal(resolvedRealmLogoUrl(entryRealm(about(NORTH, 'Northbridge'), directory)), 'https://north.example/logo.png');
+  assert.equal(resolvedRealmLogoUrl(entryRealm(about(LAKE, 'Lakeside Commons'), directory)), 'https://ccccc-cc.icp0.io/custom/logo.png');
+  // An entry from before a rename carries the old name; the id still finds the realm, and its logo.
+  const renamed = entryRealm(about(LAKE, 'Lakeside'), directory);
+  assert.equal(renamed, directory.get(LAKE));
+  assert.equal(realmInitial(renamed.name), 'L');
+});
+
+test('a realm the directory does not show has the first letter of the name the entry carries', () => {
+  for (const gone of [about('ddddd-dd', 'eastwick', 'realm_removed'), about('ddddd-dd', 'eastwick')]) {
+    const realm = entryRealm(gone, directory);
+    assert.equal(resolvedRealmLogoUrl(realm), null);
+    assert.equal(realmInitial(realm.name), 'E');
+  }
+  assert.equal(realmInitial(entryRealm(about('ddddd-dd', ''), directory).name), '?');
+});
+
+test("a realm's name is set apart in its sentence, wherever the language puts it", async () => {
+  const t = await wordsIn('en');
+  const parts = (kind, values, realm) => entryParts(entry(1, kind, values, at(0, 9), realm), t);
+
+  assert.deepEqual(parts('department_created', { department: 'Health' }, 'Northbridge'), [
+    { text: 'Northbridge', name: true },
+    { text: ' created the Health department', name: false },
+  ]);
+  assert.deepEqual(parts('realm_renamed', { previous: 'Lakeside', name: 'Lakeside Commons' }, 'Lakeside Commons'), [
+    { text: 'Lakeside', name: true },
+    { text: ' is now called ', name: false },
+    { text: 'Lakeside Commons', name: true },
+  ]);
+  assert.deepEqual(parts('version_released', { version: 'v0.8.1' }, null), [{ text: 'Realms GOS v0.8.1 released', name: false }]);
+  // A name holding the mark itself is still one name.
+  assert.deepEqual(parts('realm_listed', {}, 'Odd\u0001Name').filter((p) => p.name), [{ text: 'OddName', name: true }]);
+
+  // A language that puts the name last keeps it there.
+  const last = (key, { values }) => `Abteilung ${values.department} gegründet von ${values.realm}`;
+  assert.deepEqual(entryParts(entry(1, 'department_created', { department: 'Gesundheit' }, at(0, 9), 'Nordbrück'), last), [
+    { text: 'Abteilung Gesundheit gegründet von ', name: false },
+    { text: 'Nordbrück', name: true },
+  ]);
+
+  // Every language: the parts are the whole sentence, and the realm's name is the one bold part.
+  const values = { version: '0.9.2', stage: 'beta', name: 'València Nord', previous: 'València', department: 'D', votes: 2 };
+  for (const l of LOCALES) {
+    const words = await wordsIn(l);
+    for (const kind of Object.keys(messages.en.activity.kind)) {
+      const one = entry(1, kind, values, at(0, 9), kind === 'version_released' ? null : 'València');
+      const split = entryParts(one, words);
+      assert.equal(split.map((p) => p.text).join(''), describeEntry(one, words), `${l} ${kind}`);
+      const names = split.filter((p) => p.name).map((p) => p.text);
+      const expected = { version_released: [], realm_renamed: ['València', 'València Nord'] }[kind] ?? ['València'];
+      assert.deepEqual(names, expected, `${l} ${kind}`);
+    }
+  }
+  await locale.set('en');
+});
+
+test('a department, version or stage holding the mark moves the bold onto no other words', async () => {
+  const t = await wordsIn('en');
+  const parts = (kind, values, realm) => entryParts(entry(1, kind, values, at(0, 9), realm), t);
+
+  assert.deepEqual(parts('department_created', { department: 'Health\u0001Care' }, 'Northbridge'), [
+    { text: 'Northbridge', name: true },
+    { text: ' created the HealthCare department', name: false },
+  ]);
+  assert.deepEqual(parts('version_released', { version: 'v0.8.\u00011' }, null), [{ text: 'Realms GOS v0.8.1 released', name: false }]);
+  assert.deepEqual(parts('realm_upgraded', { version: '0.9\u0001.2' }, 'Northbridge').filter((p) => p.name), [
+    { text: 'Northbridge', name: true },
+  ]);
+  // A stage the portal has no word for is shown as the registry gives it.
+  assert.deepEqual(parts('stage_changed', { stage: 'gam\u0001ma' }, 'Northbridge'), [
+    { text: 'Northbridge', name: true },
+    { text: ' moved to gamma', name: false },
+  ]);
+  assert.deepEqual(parts('realm_renamed', { previous: 'Lake\u0001side', name: 'Lakeside Commons' }, 'Lakeside Commons')
+    .filter((p) => p.name).map((p) => p.text), ['Lakeside', 'Lakeside Commons']);
+});
+
+test('a release starts with the GOS mark, every other entry with its realm, and the network line with a globe', () => {
+  for (const kind of Object.keys(messages.en.activity.kind)) {
+    assert.equal(entryIcon(entry(1, kind)), kind === 'version_released' ? 'gos' : 'realm', kind);
+  }
+  const panel = readFileSync(new URL('./components/ActivityPanel.svelte', import.meta.url), 'utf8');
+  const network = panel.match(/<p class="activity-network">[\s\S]*?<\/p>/)?.[0] ?? '';
+  assert.match(network, /<svg class="activity-icon"[^>]*>\s*<circle/);
+  const gos = panel.match(/\{#if entryIcon\(entry\) === 'gos'\}([\s\S]*?)\{:else\}/)?.[1] ?? '';
+  assert.match(gos, /<img class="activity-icon activity-mark" src=\{HOST_SPLASH_MARK_PATH\}/);
+  assert.equal(HOST_SPLASH_MARK_PATH, '/images/logo.png');
+  assert.ok(readFileSync(new URL(`../../static${HOST_SPLASH_MARK_PATH}`, import.meta.url)).length);
+});
+
+test("the release's mark is drawn in the network globe's gray, not the mark's own light one", () => {
+  const panel = readFileSync(new URL('./components/ActivityPanel.svelte', import.meta.url), 'utf8');
+  // brightness(0) makes the mark black; invert(p) then gives it the gray p × 255.
+  const invert = Number(panel.match(/\.activity-mark\s*\{\s*filter:\s*brightness\(0\)\s+invert\((\d+)%\);\s*\}/)?.[1]);
+  const tokens = readFileSync(new URL('./theme/tokens.css', import.meta.url), 'utf8');
+  const tertiary = tokens.match(/--text-tertiary:\s*#([0-9a-f]{6});/i)?.[1] ?? '';
+  assert.match(panel, /\.activity-icon\s*\{[^}]*color:\s*var\(--text-tertiary\)/);
+  assert.equal(Math.round((invert / 100) * 255), parseInt(tertiary.slice(0, 2), 16));
+  assert.equal(tertiary.toLowerCase(), tertiary.slice(0, 2).repeat(3).toLowerCase(), 'the tint is a gray');
+});
+
+test('in the panel a realm without a logo is a round letter like the logos; the cards keep their rounded squares', () => {
+  const logo = readFileSync(new URL('./components/RealmLogo.svelte', import.meta.url), 'utf8');
+  const rule = (selector) => logo.match(new RegExp(`${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  assert.match(rule('\\.realm-logo,\\s*\\.realm-logo-fallback'), /border-radius:\s*8px;/);
+  assert.match(rule('\\.small \\.realm-logo,\\s*\\.small \\.realm-logo-fallback'), /border-radius:\s*50%;/);
+  const smallRadii = [...logo.matchAll(/([^{}]*\.small[^{}]*)\{([^}]*)\}/g)]
+    .flatMap(([, , body]) => [...body.matchAll(/border-radius:\s*([^;]+);/g)].map((m) => m[1]));
+  assert.deepEqual(smallRadii, ['50%'], 'no small rule rounds the logo or the letter differently');
 });

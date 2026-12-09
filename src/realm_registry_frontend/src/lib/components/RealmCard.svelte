@@ -3,7 +3,6 @@
   import { slide } from 'svelte/transition';
   import { _, locale } from 'svelte-i18n';
   import {
-    acceptBrandingAssetUrl,
     acceptedRealmBackgroundUrl,
     ensureProtocol,
     formatCount,
@@ -11,9 +10,9 @@
     formatLastActivity,
     realmFrontendAssetBase,
     realmPhotoCredit,
-    resolvedRealmLogoUrl,
   } from '$lib/realm-utils.js';
   import { stageLabel } from '$lib/realm-stages.js';
+  import RealmLogo from './RealmLogo.svelte';
 
   export let realm;
   export let selected = false;
@@ -21,9 +20,6 @@
 
   const dispatch = createEventDispatcher();
 
-  let logoFailed = false;
-  let logoSrc = null;
-  let logoKey = '';
   let bannerSrc = '';
   let bannerKey = '';
   let onScreen = false;
@@ -32,10 +28,8 @@
     realm?.id,
     realm?.frontend_canister_id,
     realmFrontendAssetBase(realm || {}),
-    realm?.logo,
     realm?.background,
   ].join('|');
-  $: probeLogo(assetKey);
   // The background is the heaviest asset on the card: only fetch it once the card nears the screen.
   $: if (onScreen || expanded) probeBanner(assetKey);
 
@@ -50,23 +44,6 @@
   $: detailsId = `realm-details-${realm.id}`;
   $: photoCredit = realmPhotoCredit(realm, bannerSrc);
   $: photoSource = String(realm.background_source || '').startsWith('https://') ? realm.background_source : '';
-
-  async function accepted(url) {
-    try {
-      return Boolean(url) && (await acceptBrandingAssetUrl(url));
-    } catch {
-      return false;
-    }
-  }
-
-  async function probeLogo(key) {
-    if (key === logoKey) return;
-    logoKey = key;
-    logoFailed = false;
-    logoSrc = null;
-    const url = resolvedRealmLogoUrl(realm || {});
-    if ((await accepted(url)) && key === logoKey) logoSrc = url;
-  }
 
   async function probeBanner(key) {
     if (key === bannerKey) return;
@@ -112,13 +89,7 @@
     on:click={() => dispatch('toggle', { realm })}
   >
     <span class="realm-lead">
-      <span class="realm-logo-container">
-        {#if logoSrc && !logoFailed}
-          <img src={logoSrc} alt="" class="realm-logo" on:error={() => (logoFailed = true)} />
-        {:else}
-          <span class="realm-logo-fallback">{(name || '?').charAt(0).toUpperCase()}</span>
-        {/if}
-      </span>
+      <RealmLogo {realm} />
 
       <span class="realm-main">
         <span class="realm-name">{name}</span>
@@ -302,34 +273,6 @@
     outline: 2px solid var(--text-secondary);
     outline-offset: -2px;
     border-radius: 12px;
-  }
-
-  .realm-logo-container {
-    flex-shrink: 0;
-    display: flex;
-  }
-
-  .realm-logo,
-  .realm-logo-fallback {
-    width: 36px;
-    height: 36px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-  }
-
-  .realm-logo {
-    object-fit: contain;
-    background: var(--surface);
-  }
-
-  .realm-logo-fallback {
-    background: var(--surface-2);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 600;
-    color: var(--text-secondary);
-    font-size: 1rem;
   }
 
   .realm-main {

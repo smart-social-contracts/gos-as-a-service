@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
   acceptBrandingAssetUrl,
   acceptedRealmBackgroundUrl,
+  acceptedRealmImageUrl,
   acceptSplashLogoUrl,
   brandingLogoUrls,
   BRANDING_LOGO_PATHS,
@@ -297,6 +298,23 @@ test('a realm background whose fetch fails is checked again next time', async ()
   assert.equal(knownRealmBackgroundUrl(realm), undefined);
   const photo = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 5, 6]);
   assert.equal(await acceptedRealmBackgroundUrl(realm, okPngFetch(photo)), realm.background);
+});
+
+test('a realm logo is downloaded and checked once, however many entries show it', async () => {
+  const logo = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7]);
+  const fetched = [];
+  const fetchLogo = async (url, ...rest) => {
+    fetched.push(url);
+    return okPngFetch(logo)(url, ...rest);
+  };
+  const north = { id: 'n', name: 'Northbridge', logo: 'https://north.example/once/logo.png' };
+  const lake = { id: 'l', name: 'Lakeside', frontend_canister_id: 'eeeee-ee' };
+  const shown = [north, north, lake, north, { id: 'gone', name: 'Eastwick' }];
+
+  const urls = await Promise.all(shown.map((realm) => acceptedRealmImageUrl(resolvedRealmLogoUrl(realm), fetchLogo)));
+
+  assert.deepEqual(urls, [north.logo, north.logo, 'https://eeeee-ee.icp0.io/custom/logo.png', north.logo, '']);
+  assert.deepEqual(fetched, [north.logo, 'https://eeeee-ee.icp0.io/custom/logo.png']);
 });
 
 test('only the listing\'s own photo carries its credit', () => {

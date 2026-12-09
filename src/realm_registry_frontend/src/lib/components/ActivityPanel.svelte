@@ -2,16 +2,31 @@
   /**
    * The Activity panel: what changed in the listed realms, from the registry's feed (`list_activity`), grouped by
    * day. Opened by the button beside the top-left menu button; an entry whose realm the directory shows opens it.
+   * Each line starts with the realm's logo (its letter when it has none or is gone), a globe for the network's day
+   * line, or the GOS mark for a release; realm names are in bold.
    */
   import { createEventDispatcher } from 'svelte';
   import { _, locale } from 'svelte-i18n';
-  import { addPage, dayLabel, describeCounts, describeEntry, entryTime, fetchActivityPage, groupByDay, opensRealm } from '$lib/activity.js';
+  import {
+    addPage,
+    dayLabel,
+    describeCounts,
+    entryIcon,
+    entryParts,
+    entryRealm,
+    entryTime,
+    fetchActivityPage,
+    groupByDay,
+    opensRealm,
+  } from '$lib/activity.js';
+  import { HOST_SPLASH_MARK_PATH } from '$lib/realm-utils.js';
+  import RealmLogo from './RealmLogo.svelte';
 
   export let open = false;
   /** The registry backend actor; the panel reads nothing until it is set and the panel is open. */
   export let backend = null;
-  /** Ids of the realms the directory shows now: only their entries open a realm. */
-  export let realmIds = new Set();
+  /** The realms the directory shows now: their entries show their logo and open them. */
+  export let realms = [];
 
   const dispatch = createEventDispatcher();
 
@@ -25,6 +40,7 @@
   $: if (open && backend) loadNewest();
 
   $: groups = groupByDay(entries, now);
+  $: realmsById = new Map(realms.map((realm) => [realm.id, realm]));
 
   async function loadNewest() {
     await load(0, true);
@@ -52,7 +68,7 @@
   }
 
   function choose(entry) {
-    if (opensRealm(entry, realmIds)) dispatch('select', { realmId: entry.realm_id });
+    if (opensRealm(entry, realmsById)) dispatch('select', { realmId: entry.realm_id });
   }
 
   function onKeydown(e) {
@@ -79,20 +95,37 @@
         <section class="activity-day">
           <h3>{dayLabel(group, $_, $locale)}</h3>
           {#if group.network}
-            <p class="activity-network">{$_('activity.network', { values: { counts: describeCounts(group.network, $_) } })}</p>
+            <p class="activity-network">
+              <span class="activity-lead">
+                <svg class="activity-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <line x1="3" y1="12" x2="21" y2="12"></line>
+                  <path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"></path>
+                </svg>
+              </span>
+              <span>{$_('activity.network', { values: { counts: describeCounts(group.network, $_) } })}</span>
+            </p>
           {/if}
           <ul>
             {#each group.entries as entry (entry.id)}
               <li>
-                {#if opensRealm(entry, realmIds)}
+                {#if opensRealm(entry, realmsById)}
                   <button type="button" class="activity-entry" on:click={() => choose(entry)}>
-                    <span class="activity-text">{describeEntry(entry, $_)}</span>
+                    <span class="activity-lead"><RealmLogo realm={entryRealm(entry, realmsById)} small /></span>
+                    <span class="activity-text">{#each entryParts(entry, $_) as part}{#if part.name}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}</span>
                     <time datetime={new Date(entry.at * 1000).toISOString()}>{entryTime(entry, group, $_, $locale, now)}</time>
                   </button>
                 {:else}
                   <div class="activity-entry">
+                    <span class="activity-lead">
+                      {#if entryIcon(entry) === 'gos'}
+                        <img class="activity-icon activity-mark" src={HOST_SPLASH_MARK_PATH} alt="" />
+                      {:else}
+                        <RealmLogo realm={entryRealm(entry, realmsById)} small />
+                      {/if}
+                    </span>
                     <span class="activity-text">
-                      {describeEntry(entry, $_)}
+                      {#each entryParts(entry, $_) as part}{#if part.name}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}
                       {#if entry.kind === 'version_released' && entry.values?.notes}
                         · <a href={entry.values.notes} target="_blank" rel="noopener noreferrer">{$_('activity.notes')}</a>
                       {/if}
@@ -211,9 +244,36 @@
   }
 
   .activity-network {
-    margin: 0 0.5rem 0.35rem;
+    display: flex;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0.2rem 0.5rem 0.4rem;
     font-size: 0.8125rem;
+    line-height: 1.35;
     color: var(--text-secondary);
+  }
+
+  /* One text line tall, so the logo or icon sits centred on the sentence's first line however far it wraps. */
+  .activity-lead {
+    flex-shrink: 0;
+    display: flex;
+    align-self: flex-start;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 1.35em;
+  }
+
+  .activity-icon {
+    width: 20px;
+    height: 20px;
+    color: var(--text-tertiary);
+    object-fit: contain;
+  }
+
+  /* The portal's mark is light gray; drawn in the globe's own --text-tertiary (#737373: black, then 45% inverted). */
+  .activity-mark {
+    filter: brightness(0) invert(45%);
   }
 
   ul {
@@ -250,8 +310,13 @@
   }
 
   .activity-text {
+    flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  .activity-text strong {
+    font-weight: 600;
   }
 
   .activity-text a {

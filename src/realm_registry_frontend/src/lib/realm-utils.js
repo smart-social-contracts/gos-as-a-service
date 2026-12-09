@@ -372,35 +372,45 @@ export async function acceptBrandingAssetUrl(url, fetchImpl = globalThis.fetch) 
 }
 
 /** @type {Map<string, Promise<string>>} */
-const backgroundChecks = new Map();
+const imageChecks = new Map();
 /** @type {Map<string, string>} */
-const backgroundResults = new Map();
+const imageResults = new Map();
+
+/**
+ * A realm's logo or background URL once it is known to be a real image (`acceptBrandingAssetUrl`), else ''.
+ * Each URL is downloaded and checked once per page, however many cards and Activity entries show it; a failed
+ * fetch is retried next time.
+ * @param {string | null} url
+ * @param {typeof fetch} [fetchImpl]
+ * @returns {Promise<string>}
+ */
+export function acceptedRealmImageUrl(url, fetchImpl = globalThis.fetch) {
+  if (!url) return Promise.resolve('');
+  let check = imageChecks.get(url);
+  if (!check) {
+    check = acceptBrandingAssetUrl(url, fetchImpl).then(
+      (ok) => {
+        imageResults.set(url, ok ? url : '');
+        return ok ? url : '';
+      },
+      () => {
+        imageChecks.delete(url);
+        return '';
+      }
+    );
+    imageChecks.set(url, check);
+  }
+  return check;
+}
 
 /**
  * The realm's background photo URL once it is known to be a real image, else ''.
- * Each URL is downloaded and checked once per page; a failed fetch is retried next time.
  * @param {object} realm
  * @param {typeof fetch} [fetchImpl]
  * @returns {Promise<string>}
  */
 export function acceptedRealmBackgroundUrl(realm, fetchImpl = globalThis.fetch) {
-  const url = resolvedRealmBackgroundUrl(realm || {});
-  if (!url) return Promise.resolve('');
-  let check = backgroundChecks.get(url);
-  if (!check) {
-    check = acceptBrandingAssetUrl(url, fetchImpl).then(
-      (ok) => {
-        backgroundResults.set(url, ok ? url : '');
-        return ok ? url : '';
-      },
-      () => {
-        backgroundChecks.delete(url);
-        return '';
-      }
-    );
-    backgroundChecks.set(url, check);
-  }
-  return check;
+  return acceptedRealmImageUrl(resolvedRealmBackgroundUrl(realm || {}), fetchImpl);
 }
 
 /**
@@ -410,7 +420,12 @@ export function acceptedRealmBackgroundUrl(realm, fetchImpl = globalThis.fetch) 
  */
 export function knownRealmBackgroundUrl(realm) {
   const url = resolvedRealmBackgroundUrl(realm || {});
-  return url ? backgroundResults.get(url) : '';
+  return url ? imageResults.get(url) : '';
+}
+
+/** What a realm without a logo shows instead: the first letter of its name, or '?' when it has none. */
+export function realmInitial(name) {
+  return (name || '?').charAt(0).toUpperCase();
 }
 
 /** The photo credit to show beside this URL: only the listing's own photo carries one. */
