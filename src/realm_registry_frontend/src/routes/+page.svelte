@@ -12,6 +12,7 @@
   import RegistryHeader from '$lib/components/RegistryHeader.svelte';
   import RegistryEdgeTabs from '$lib/components/RegistryEdgeTabs.svelte';
   import RegistryKpiLine from '$lib/components/RegistryKpiLine.svelte';
+  import ActivityPanel from '$lib/components/ActivityPanel.svelte';
   import RealmPanel from '$lib/components/RealmPanel.svelte';
   import RegistryFooter from '$lib/components/RegistryFooter.svelte';
   import RegistryMobileChrome from '$lib/components/RegistryMobileChrome.svelte';
@@ -38,6 +39,7 @@
   let filterStage = '';
   let sortBy = 'users_desc';
   let panelOpen = false;
+  let activityOpen = false;
   let selectedRealmId = null;
   let activeManifestoRealm = null;
 
@@ -159,6 +161,21 @@
   function handleMapSelect(event) {
     selectRealm(event.detail.realmId);
   }
+
+  // The Activity panel and the realm panel share the left side: one opens, the other closes.
+  $: if (panelOpen) activityOpen = false;
+
+  function toggleActivity() {
+    activityOpen = !activityOpen;
+    if (activityOpen) panelOpen = false;
+  }
+
+  function handleActivitySelect(event) {
+    activityOpen = false;
+    selectRealm(event.detail.realmId);
+  }
+
+  $: shownRealmIds = new Set(realms.map((r) => r.id));
 
   function handlePanelSelect(event) {
     selectRealm(event.detail.realm.id);
@@ -297,6 +314,8 @@
     {userPrincipal}
     {authLoading}
     {casalsUrl}
+    {activityOpen}
+    on:toggleActivity={toggleActivity}
     on:login={handleLogin}
     on:logout={handleLogout}
   />
@@ -341,6 +360,14 @@
       </div>
     {/if}
   </main>
+
+  <ActivityPanel
+    open={activityOpen}
+    {backend}
+    realmIds={shownRealmIds}
+    on:close={() => (activityOpen = false)}
+    on:select={handleActivitySelect}
+  />
 
   <RealmPanel
     open={panelOpen}

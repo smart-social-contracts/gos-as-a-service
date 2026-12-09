@@ -352,5 +352,37 @@
   },
   "mcpConsent": {
     "prepare_desc": "It can also prepare a new realm for you to approve and pay for."
+  },
+  "activity": {
+    "open": "Show activity",
+    "close": "Hide activity",
+    "title": "Activity",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "network": "Across the network: {counts}",
+    "empty": "Nothing yet. What changes in the listed realms shows here.",
+    "error": "The activity could not be loaded.",
+    "retry": "Try again",
+    "older": "Show older",
+    "loading": "Loading…",
+    "notes": "Release notes",
+    "kind": {
+      "realm_listed": "{realm} joined the directory",
+      "realm_removed": "{realm} left the directory",
+      "version_released": "Realms GOS {version} released",
+      "realm_upgraded": "{realm} upgraded to {version}",
+      "stage_changed": "{realm} moved to {stage}",
+      "realm_renamed": "{previous} is now called {name}",
+      "department_created": "{realm} created the {department} department",
+      "department_removed": "{realm} closed the {department} department",
+      "realm_day": "{realm}: {counts}"
+    },
+    "counts": {
+      "realms": "{count, plural, one {# realm listed} other {# realms listed}}",
+      "members": "{count, plural, one {# new member} other {# new members}}",
+      "proposals": "{count, plural, one {# new proposal} other {# new proposals}}",
+      "votes": "{count, plural, one {# vote} other {# votes}}",
+      "tenders": "{count, plural, one {# new tender} other {# new tenders}}"
+    }
   }
 }

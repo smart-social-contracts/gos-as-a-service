@@ -10,6 +10,8 @@
   export let userPrincipal = null;
   export let authLoading = false;
   export let casalsUrl = '';
+  /** Whether the Activity panel (ActivityPanel.svelte) is open; its button asks the page with `toggleActivity`. */
+  export let activityOpen = false;
 
   const dispatch = createEventDispatcher();
 
@@ -50,6 +52,11 @@
     } else {
       showLanguagePicker = false;
     }
+  }
+
+  function toggleActivity() {
+    closePopovers();
+    dispatch('toggleActivity');
   }
 
   function openTour() {
@@ -96,6 +103,21 @@
           <rect x="14" y="3" width="7" height="7" rx="1"></rect>
           <rect x="3" y="14" width="7" height="7" rx="1"></rect>
           <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        class="corner-btn"
+        class:active={activityOpen}
+        on:click|stopPropagation={toggleActivity}
+        title={activityOpen ? $_('activity.close') : $_('activity.open')}
+        aria-label={activityOpen ? $_('activity.close') : $_('activity.open')}
+        aria-pressed={activityOpen}
+        data-activity-toggle
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
         </svg>
       </button>
 

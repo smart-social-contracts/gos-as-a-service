@@ -1,0 +1,110 @@
+/**
+ * The Activity panel's data: pages of the registry's activity feed (`list_activity`), grouped by day and worded in
+ * the visitor's language. An entry is data (kind, realm, values, at); the words are the locale's `activity.*`.
+ */
+
+export const PAGE_SIZE = 50;
+
+/** The counts a day line can hold, in the order the panel says them. */
+const COUNTS = ['realms', 'members', 'proposals', 'votes', 'tenders'];
+
+/** One page of the feed, newest first: `{ entries, next }`, `next` null on the last page. */
+export async function fetchActivityPage(backend, fromId = 0, count = PAGE_SIZE) {
+  const reply = JSON.parse(await backend.list_activity(BigInt(fromId || 0), BigInt(count)));
+  if (!reply.success) throw new Error(reply.error || 'list_activity failed');
+  return { entries: reply.entries || [], next: reply.next ?? null };
+}
+
+/** The non-zero counts of a day line, in panel order: `[{ name, count }]`. */
+export function countParts(values = {}) {
+  return COUNTS.filter((name) => Number(values[name]) > 0).map((name) => ({ name, count: Number(values[name]) }));
+}
+
+function localDay(seconds) {
+  const d = new Date(seconds * 1000);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+/**
+ * The entries grouped by the visitor's day, newest day first and newest entry first within a day. A day's network
+ * line (`network_day`) becomes the group's `network` summary instead of an entry.
+ * `daysAgo` is 0 for today, 1 for yesterday.
+ */
+export function groupByDay(entries, now = Date.now()) {
+  const today = localDay(now / 1000).getTime();
+  const groups = new Map();
+  const sorted = [...entries].sort((a, b) => b.at - a.at || b.id - a.id);
+  for (const entry of sorted) {
+    const day = localDay(entry.at);
+    const key = day.getTime();
+    if (!groups.has(key)) {
+      groups.set(key, {
+        day,
+        daysAgo: Math.round((today - key) / 86_400_000),
+        network: null,
+        entries: [],
+      });
+    }
+    const group = groups.get(key);
+    if (entry.kind === 'network_day') {
+      group.network = mergeCounts(group.network, entry.values);
+    } else {
+      group.entries.push(entry);
+    }
+  }
+  return [...groups.values()];
+}
+
+// A visitor's day can hold two of the registry's (UTC) network lines.
+function mergeCounts(a, b) {
+  if (!a) return { ...b };
+  const merged = { ...a };
+  for (const [name, n] of Object.entries(b)) merged[name] = (merged[name] || 0) + n;
+  return merged;
+}
+
+/** The heading of a day group: today, yesterday, or the date. */
+export function dayLabel(group, t, locale) {
+  if (group.daysAgo === 0) return t('activity.today');
+  if (group.daysAgo === 1) return t('activity.yesterday');
+  return group.day.toLocaleDateString(locale || 'en', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+/** The counts of a day line as words: "3 new proposals · 41 votes". */
+export function describeCounts(values, t) {
+  return countParts(values)
+    .map(({ name, count }) => t(`activity.counts.${name}`, { values: { count } }))
+    .join(' · ');
+}
+
+/** The entry as a sentence in the visitor's language: "València moved to Beta". */
+export function describeEntry(entry, t) {
+  const v = entry.values || {};
+  const realm = entry.realm_name;
+  switch (entry.kind) {
+    case 'realm_day':
+      return t('activity.kind.realm_day', { values: { realm, counts: describeCounts(v, t) } });
+    case 'stage_changed':
+      return t('activity.kind.stage_changed', {
+        values: { realm, stage: t(`stages.${v.stage}.label`, { default: v.stage }) },
+      });
+    case 'realm_upgraded':
+    case 'version_released':
+      return t(`activity.kind.${entry.kind}`, { values: { realm, version: v.version } });
+    case 'realm_renamed':
+      return t('activity.kind.realm_renamed', { values: { previous: v.previous, name: v.name } });
+    case 'department_created':
+    case 'department_removed':
+      return t(`activity.kind.${entry.kind}`, { values: { realm, department: v.department } });
+    case 'realm_listed':
+    case 'realm_removed':
+      return t(`activity.kind.${entry.kind}`, { values: { realm } });
+    default:
+      return '';
+  }
+}
+
+/** Whether clicking the entry opens its realm: one the directory shows now. */
+export function opensRealm(entry, realmIds) {
+  return Boolean(entry.realm_id) && entry.kind !== 'realm_removed' && realmIds.has(entry.realm_id);
+}
