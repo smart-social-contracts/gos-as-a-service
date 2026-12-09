@@ -48,9 +48,10 @@ function shown(text, pattern, max) {
 }
 
 function readSpec(raw) {
-  const { name, slug, platform, subnet, manifesto, welcome_message } = raw || {};
+  const { name, slug, platform, subnet, manifesto, welcome_message, unlisted } = raw || {};
   const valid =
     [name, slug, manifesto, welcome_message, platform?.gos, platform?.version].every(isText) &&
+    (unlisted === undefined || typeof unlisted === 'boolean') &&
     getGosImplementation(platform.gos)?.available === true &&
     SUBNET_CHOICES.includes(subnet?.choice) &&
     (subnet.choice !== 'other' || isText(subnet.subnet_id));
@@ -62,6 +63,8 @@ function readSpec(raw) {
     subnet: subnet.choice === 'other' ? { choice: 'other', subnet_id: subnet.subnet_id } : { choice: subnet.choice },
     manifesto,
     welcome_message,
+    // Only when true, as ggg-mcp normalizes it: a listed realm's spec, and so its hash, is what it was before.
+    ...(unlisted === true ? { unlisted: true } : {}),
   };
 }
 
@@ -121,6 +124,7 @@ export function formDataFromSpec(spec) {
     subnet_id: spec.subnet.choice === 'other' ? spec.subnet.subnet_id : '',
     manifesto: spec.manifesto,
     welcome_message: spec.welcome_message,
+    unlisted: spec.unlisted === true,
   };
 }
 
@@ -141,6 +145,7 @@ export function specFromFormData(formData, original) {
     platform: { gos: formData.gos_implementation, version },
     subnet: choice === 'other' ? { choice, subnet_id: (formData.subnet_id || '').trim() } : { choice },
     ...realmTexts(formData),
+    ...(formData.unlisted === true ? { unlisted: true } : {}),
   };
 }
 

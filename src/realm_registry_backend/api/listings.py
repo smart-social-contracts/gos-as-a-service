@@ -7,6 +7,11 @@ A listing with no canister behind it is published by a principal named in the
 A listing's summary lives on its ``RealmRecord``; its details (manifesto and
 zones) live in a separate stable map keyed by listing id, read one listing at
 a time, and carry a revision so readers only fetch them again when it changes.
+
+An unlisted listing (``unlisted``, which its publisher sets) is left out of the
+pages and the details: the directory and the globe never show it, and a page
+says only how many it left out. Unlisted is not private: the realm itself, its
+``get_realm`` and its slug still answer anyone who has its address.
 """
 
 import json
@@ -214,6 +219,8 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
                 details["revision"] = int(stored.get("revision") or 0) + 1
         users_count = max(0, int(payload.get("users_count") or 0))
         last_activity_at = max(0, int(payload.get("last_activity_at") or 0))
+        if "unlisted" in payload and not isinstance(payload["unlisted"], bool):
+            raise ValueError("unlisted must be true or false")
     except (TypeError, ValueError) as e:
         return {"success": False, "error": str(e)}
 
@@ -233,6 +240,8 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
         record.users_count = users_count
     if "last_activity_at" in payload:
         record.last_activity_at = last_activity_at
+    if "unlisted" in payload:
+        record.unlisted = payload["unlisted"]
     if details is not None:
         _details.insert(listing_id, json.dumps(details, separators=(",", ":")))
         record.revision = details["revision"]
@@ -269,7 +278,9 @@ def listing_summary(record) -> dict:
 
 
 def list_listings(from_id: int, count: int) -> dict:
-    """One page of listing summaries in id order; ``next`` is the cursor for the following page."""
+    """One page of listing summaries in id order; ``next`` is the cursor for the following page. An unlisted listing
+    is left out, so a page can be short, or empty, while ``next`` is set; ``unlisted`` counts those this page left
+    out, and the sum over the pages is how many the registry holds."""
     count = max(1, min(int(count or PAGE_MAX), PAGE_MAX))
     from_id = max(1, int(from_id or 1))
     page = RealmRecord.load_some(from_id, count)
@@ -278,20 +289,23 @@ def list_listings(from_id: int, count: int) -> dict:
         candidate = int(page[-1]._id) + 1
         if candidate <= RealmRecord.max_id():
             next_id = candidate
+    hidden = sum(1 for r in page if r.unlisted)
     return {
         "success": True,
-        "listings": [listing_summary(r) for r in page],
+        "listings": [listing_summary(r) for r in page if not r.unlisted],
         "next": next_id,
+        "unlisted": hidden,
     }
 
 
 def get_listing_details(ids: list) -> dict:
-    """Manifesto and zones for up to DETAILS_BATCH_MAX listings."""
+    """Manifesto and zones for up to DETAILS_BATCH_MAX listings. An unlisted one is left out, as if unknown."""
     if not isinstance(ids, list) or len(ids) > DETAILS_BATCH_MAX:
         return {"success": False, "error": f"Pass a list of at most {DETAILS_BATCH_MAX} ids"}
     found = {}
     for listing_id in ids:
         listing_id = str(listing_id)
-        if RealmRecord[listing_id] is not None:
+        record = RealmRecord[listing_id]
+        if record is not None and not record.unlisted:
             found[listing_id] = _load_details(listing_id)
     return {"success": True, "listings": found}

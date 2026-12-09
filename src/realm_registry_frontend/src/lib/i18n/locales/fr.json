@@ -68,6 +68,7 @@
     "kpi_realms": "{count} royaumes",
     "kpi_users": "{count} utilisateurs",
     "kpi_locations": "{count} emplacements",
+    "unlisted": "Non répertoriés",
     "zone_users": "{count} utilisateurs dans cette zone",
     "realm_influence": "{count} royaume avec influence",
     "realms_influence": "{count} royaumes avec influence",

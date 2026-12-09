@@ -165,6 +165,14 @@ Flow in `main.py`:
 
 Returns JSON with `job_id`, `credits_held`, `status`.
 
+**Unlisted realms.** The wizard's "Unlisted" box sets `realm.unlisted: true` in the manifest (absent is listed). The
+installer passes it to `register_realm` (the JSON form of its last argument), so the registry keeps the realm off
+`list_listings`, `get_listings` and `list_realms` from its registration on, and to the realm as a `setup_step` realm
+of its own, which an older release may refuse without failing the deployment. From then on the realm publishes the
+setting with its listing (`listing_publish` `unlisted`), so its admins, or its members by vote, as its codex says, can
+change it. Unlisted is not private: `get_realm`, `resolve_slug` and the realm itself answer anyone with its address. A
+`list_listings` page counts the rows it left out (`unlisted`); the globe's counts line shows their sum in gray.
+
 **Settlement callbacks** (installer → registry, accepted only from the configured `installer_id`):
 
 - `deployment_succeeded(job_id, caller_principal)` → `capture_deployment_hold`

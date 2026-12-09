@@ -307,3 +307,12 @@ test('a long manifesto in a non-Latin script goes over the cap, in Latin script 
   assert.ok(escapedManifestSize(chinese) > MAX_MANIFEST_ESCAPED_CHARS);
   assert.ok(escapedManifestSize(english) < MAX_MANIFEST_ESCAPED_CHARS);
 });
+
+test('the manifest says realm.unlisted only when the box is ticked', () => {
+  const listed = buildRealmDeploymentManifest({ name: 'River' }, 'staging', TEST_CONFIG);
+  assert.equal('unlisted' in listed.realm, false);
+  const unticked = buildRealmDeploymentManifest({ name: 'River', unlisted: false }, 'staging', TEST_CONFIG);
+  assert.equal('unlisted' in unticked.realm, false);
+  const unlisted = buildRealmDeploymentManifest({ name: 'River', unlisted: true }, 'staging', TEST_CONFIG);
+  assert.equal(unlisted.realm.unlisted, true);
+});

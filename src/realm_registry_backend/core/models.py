@@ -100,6 +100,10 @@ class RealmRecord(Entity, TimestampedMixin):
     # Attribution for a background someone else made (photographer, licence) and where it comes from.
     background_credit = String(max_length=200, default="")
     background_source = String(max_length=512, default="")
+    # Unlisted: the realm keeps out of the directory, the globe and list_realms. It is not private: get_realm, its
+    # slug and its own canister still answer anyone who has its address. Set by whoever registers it (the installer,
+    # from the deploy manifest's realm.unlisted) and then by the realm itself, when it publishes its listing.
+    unlisted = Boolean(default=False)
 
     def effective_listing_status(self) -> str:
         status = (self.listing_status or "").strip()

@@ -68,6 +68,7 @@
     "kpi_realms": "{count} reami",
     "kpi_users": "{count} utenti",
     "kpi_locations": "{count} posizioni",
+    "unlisted": "Non elencati",
     "zone_users": "{count} utenti in questa zona",
     "realm_influence": "{count} reame con influenza",
     "realms_influence": "{count} reami con influenza",

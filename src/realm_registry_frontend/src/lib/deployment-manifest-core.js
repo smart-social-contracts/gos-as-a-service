@@ -125,6 +125,9 @@ export function buildRealmDeploymentManifest(formData, network, config = {}, opt
     ...realmTexts(formData),
     open_registration: false,
     extensions: [],
+    // The "Unlisted" box: the registry keeps the realm off the directory and the globe from its
+    // registration on, and the realm keeps the setting, which it can change later. Absent is listed.
+    ...(formData.unlisted === true ? { unlisted: true } : {}),
   };
 
   const gosImplId = formData.gos_implementation || 'realms-gos';

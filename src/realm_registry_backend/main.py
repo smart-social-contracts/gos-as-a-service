@@ -191,7 +191,7 @@ from api.credits import (
 )
 from api.registry import (
     complete_realm_setup, count_registered_realms, get_registered_realm,
-    list_registered_realms, register_realm_by_caller, remove_registered_realm,
+    list_registered_realms, register_realm_by_caller, registration_ids, remove_registered_realm,
 )
 from api.slugs import (
     claim_slug_by_caller,
@@ -454,19 +454,10 @@ def list_realms() -> Vec[RealmRecord]:
 def register_realm(name: text, url: text, logo: text,
                    backend_url: text = "", canister_ids_json: text = "{}") -> AddRealmResult:
     try:
-        frontend_id = ""
-        realm_id_override = ""
-        if canister_ids_json and "|" in canister_ids_json:
-            parts = canister_ids_json.split("|")
-            frontend_id = parts[0] if len(parts) > 0 else ""
-            realm_id_override = parts[3].strip() if len(parts) > 3 else ""
-        elif canister_ids_json and canister_ids_json.startswith("{"):
-            ids = json.loads(canister_ids_json)
-            frontend_id = ids.get("frontend_canister_id", "")
-            realm_id_override = ids.get("backend_canister_id", "")
+        frontend_id, realm_id_override, unlisted = registration_ids(canister_ids_json)
         result = register_realm_by_caller(
             name, url, logo, backend_url,
-            frontend_canister_id=frontend_id, realm_id_override=realm_id_override,
+            frontend_canister_id=frontend_id, realm_id_override=realm_id_override, unlisted=unlisted,
         )
         return {"Ok": result["message"]} if result["success"] else {"Err": result["error"]}
     except Exception as e:
@@ -504,8 +495,9 @@ def listing_publish(args: text) -> text:
 
     args JSON: {id?, name?, logo?, stage?, users_count?, last_activity_at?,
     manifesto?, zones?: [{h3_index, user_count, name?, location_name?, zone_type?}],
-    zones_append?}. Fields left out keep their value; ``zones`` replaces the
-    zone list unless ``zones_append`` is true.
+    zones_append?, unlisted?}. Fields left out keep their value; ``zones`` replaces the
+    zone list unless ``zones_append`` is true; ``unlisted`` (true or false) keeps the
+    listing out of the directory and the globe, or puts it back.
     """
     try:
         payload = json.loads(args) if args else {}
@@ -521,7 +513,9 @@ def listing_publish(args: text) -> text:
 @query
 def list_listings(from_id: nat, count: nat) -> text:
     """A page of listing summaries (at most 50). Pass ``next`` back as from_id;
-    it is null on the last page. ``revision`` changes when the details do."""
+    it is null on the last page. ``revision`` changes when the details do.
+    Unlisted listings are left out (a page can be short while ``next`` is set);
+    ``unlisted`` counts the ones this page left out."""
     try:
         return json.dumps(list_listings_impl(int(from_id), int(count)))
     except Exception as e:

@@ -1,3 +1,5 @@
+import json
+
 from api.listings import caller_may_manage, remove_listing_details
 from core.env_config import is_installer
 from core.models import RealmRecord, SlugRecord
@@ -8,8 +10,9 @@ logger = get_logger("registry")
 
 
 def list_registered_realms() -> list:
+    """Every listed realm, newest first: an unlisted one is left out (``RealmRecord.unlisted``)."""
     try:
-        realms = [r.to_dict() for r in RealmRecord.instances()]
+        realms = [r.to_dict() for r in RealmRecord.instances() if not r.unlisted]
         realms.sort(key=lambda r: r.get("created_at", 0), reverse=True)
         return realms
     except Exception as e:
@@ -17,10 +20,29 @@ def list_registered_realms() -> list:
         return []
 
 
+def registration_ids(canister_ids_json: str) -> tuple:
+    """``(frontend_canister_id, realm_id_override, unlisted)`` from ``register_realm``'s last argument: either
+    ``frontend|token|nft|backend`` (a realm registering itself names no backend) or a JSON object with
+    ``frontend_canister_id``, ``backend_canister_id`` and ``unlisted`` (true or false, the installer's word from the deploy
+    manifest). ``unlisted`` is None when the argument does not say."""
+    text = (canister_ids_json or "").strip()
+    if "|" in text:
+        parts = text.split("|")
+        return parts[0], (parts[3].strip() if len(parts) > 3 else ""), None
+    if text.startswith("{"):
+        ids = json.loads(text)
+        unlisted = ids.get("unlisted")
+        return (ids.get("frontend_canister_id", ""), ids.get("backend_canister_id", ""),
+                unlisted if isinstance(unlisted, bool) else None)
+    return "", "", None
+
+
 def register_realm_by_caller(
     name: str, url: str = "", logo: str = "", backend_url: str = "",
-    frontend_canister_id: str = "", realm_id_override: str = "",
+    frontend_canister_id: str = "", realm_id_override: str = "", unlisted=None,
 ) -> dict:
+    """Register a realm, or update the one registered. ``unlisted`` (True or False) sets whether the directory leaves
+    it out; None keeps what the record says, listed for a new one."""
     caller = str(ic.caller())
     realm_id = realm_id_override.strip() if realm_id_override else caller
     if not name or not name.strip():
@@ -41,6 +63,8 @@ def register_realm_by_caller(
                 existing.logo = logo.strip()
             if frontend_canister_id:
                 existing.frontend_canister_id = frontend_canister_id.strip()
+            if unlisted is not None:
+                existing.unlisted = bool(unlisted)
             return {"success": True, "message": f"Realm '{realm_id}' updated"}
 
         RealmRecord(
@@ -50,6 +74,7 @@ def register_realm_by_caller(
             created_at=float(ic.time() / 1_000_000_000),
             frontend_canister_id=frontend_canister_id.strip(),
             listing_status="setup",
+            unlisted=bool(unlisted),
         )
         return {"success": True, "message": f"Realm '{realm_id}' registered"}
     except Exception as e:
@@ -86,6 +111,7 @@ def remove_registered_realm(realm_id: str) -> dict:
 
 
 def count_registered_realms() -> int:
+    """Every realm the registry holds, the unlisted ones too: their number is public, as the directory shows it."""
     try:
         return RealmRecord.count()
     except Exception:

@@ -686,6 +686,8 @@
     // Empty: the manifest uses "Welcome to <name>." (an assistant's request fills them in).
     manifesto: '',
     welcome_message: '',
+    // Listed by default; the creator may keep the realm off the directory and the globe.
+    unlisted: false,
   };
 
   let slugTouched = false;
@@ -1065,6 +1067,18 @@
             <span class="error-message">{errors.slug}</span>
           {/if}
         </div>
+
+        <div class="form-group">
+          <label class="toggle-label" for="unlisted">
+            <input type="checkbox" id="unlisted" bind:checked={formData.unlisted} data-testid="deploy-unlisted" />
+            <span class="toggle-switch" aria-hidden="true"></span>
+            <span>Unlisted</span>
+          </label>
+          <p class="hint">
+            An unlisted realm stays off this site's directory and globe. It is not private: anyone with its address can
+            still open it. The realm can change this later in its settings.
+          </p>
+        </div>
       </div>
 
     {:else if currentStepId === 'platform'}
@@ -1299,6 +1313,10 @@
           <div class="codex-detail-row">
             <span class="codex-detail-label">Subnet</span>
             <span class="codex-detail-value">{subnetSummaryLabel()}</span>
+          </div>
+          <div class="codex-detail-row">
+            <span class="codex-detail-label">Directory</span>
+            <span class="codex-detail-value" data-testid="review-directory">{formData.unlisted ? 'Unlisted' : 'Listed'}</span>
           </div>
           <p class="codex-details-note">After launch you will finish codex, token, and branding setup inside the realm.</p>
         </div>

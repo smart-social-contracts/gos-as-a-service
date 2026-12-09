@@ -28,6 +28,8 @@
   let realms = [];
   let filteredRealms = [];
   let realmZoneData = {};
+  // Realms the registry leaves out of the directory: only their number, which a filter cannot reach.
+  let unlistedCount = 0;
   let loading = true;
   let globeLoading = true;
   let error = null;
@@ -90,6 +92,7 @@
   }
 
   $: debouncedSearchQuery, filterStage, sortBy, realms, applyFilters();
+  $: shownUnlisted = debouncedSearchQuery.trim() || filterStage ? 0 : unlistedCount;
 
   let searchDebounceTimer;
   $: {
@@ -103,7 +106,7 @@
     try {
       loading = true;
       error = null;
-      realms = await fetchListings(backend);
+      ({ realms, unlisted: unlistedCount } = await fetchListings(backend));
       filteredRealms = realms;
       // Paint the globe as soon as the directory is back; manifestos and zone
       // hexes fill in afterwards.
@@ -329,7 +332,7 @@
       </div>
     {/if}
     {#if !loading}
-      <RegistryKpiLine realms={filteredRealms} {realmZoneData} />
+      <RegistryKpiLine realms={filteredRealms} {realmZoneData} unlisted={shownUnlisted} />
     {/if}
     {#if invitationMode && !authLoading && !isLoggedIn && !alphaNoticeDismissed}
       <div class="alpha-notice-slot">
@@ -359,6 +362,7 @@
     {panelOpen}
     realms={filteredRealms}
     {realmZoneData}
+    unlisted={shownUnlisted}
     {version}
     {commitHash}
     on:togglePanel={() => (panelOpen = !panelOpen)}
