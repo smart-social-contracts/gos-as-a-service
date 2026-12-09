@@ -3,7 +3,6 @@
   import { realmPanelOpen } from '$lib/realm-panel-chrome.js';
   import { testMode } from '$lib/stores/registryRuntimeFlags.js';
   import TestFlagsModal from '$lib/components/TestFlagsModal.svelte';
-  import { MAINTAINER_CONTACT_URL } from '$lib/maintainer.js';
 
   export let version = '';
   export let commitHash = '';
@@ -14,11 +13,6 @@
 
 {#if !$realmPanelOpen}
 <footer class="registry-footer registry-desktop-only">
-  <div class="footer-meta">
-    <a class="about-link" href={MAINTAINER_CONTACT_URL} rel="noopener noreferrer">{$_('about.footer')}</a>
-    <a class="about-link" href="/terms">{$_('footer.terms')}</a>
-    <a class="about-link" href="/privacy">{$_('footer.privacy')}</a>
-  </div>
   <div class="footer-meta">
     <a href="https://github.com/smart-social-contracts/gos-as-a-service" target="_blank" rel="noopener noreferrer" class="github-link" aria-label="GitHub">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
@@ -36,6 +30,8 @@
   </div>
 
   <div class="footer-ic">
+    <a class="about-link" href="/terms">{$_('footer.terms')}</a>
+    <a class="about-link" href="/privacy">{$_('footer.privacy')}</a>
     <a href="https://internetcomputer.org" target="_blank" rel="noopener noreferrer" class="ic-link">
       <span>{$_('footer.built_on_ic')}</span>
     </a>
