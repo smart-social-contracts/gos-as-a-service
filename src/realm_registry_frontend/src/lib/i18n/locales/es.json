@@ -314,5 +314,37 @@
   },
   "mcpConsent": {
     "prepare_desc": "También puede preparar un reino nuevo para que lo apruebes y lo pagues tú."
+  },
+  "activity": {
+    "open": "Mostrar actividad",
+    "close": "Ocultar actividad",
+    "title": "Actividad",
+    "today": "Hoy",
+    "yesterday": "Ayer",
+    "network": "En toda la red: {counts}",
+    "empty": "Aún nada. Aquí aparece lo que cambia en los realms listados.",
+    "error": "No se pudo cargar la actividad.",
+    "retry": "Reintentar",
+    "older": "Ver anteriores",
+    "loading": "Cargando…",
+    "notes": "Notas de la versión",
+    "kind": {
+      "realm_listed": "{realm} se unió al directorio",
+      "realm_removed": "{realm} salió del directorio",
+      "version_released": "Publicado Realms GOS {version}",
+      "realm_upgraded": "{realm} se actualizó a {version}",
+      "stage_changed": "{realm} pasó a {stage}",
+      "realm_renamed": "{previous} ahora se llama {name}",
+      "department_created": "{realm} creó el departamento {department}",
+      "department_removed": "{realm} cerró el departamento {department}",
+      "realm_day": "{realm}: {counts}"
+    },
+    "counts": {
+      "realms": "{count, plural, one {# realm listado} other {# realms listados}}",
+      "members": "{count, plural, one {# miembro nuevo} other {# miembros nuevos}}",
+      "proposals": "{count, plural, one {# propuesta nueva} other {# propuestas nuevas}}",
+      "votes": "{count, plural, one {# voto} other {# votos}}",
+      "tenders": "{count, plural, one {# licitación nueva} other {# licitaciones nuevas}}"
+    }
   }
 }

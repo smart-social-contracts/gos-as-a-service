@@ -300,5 +300,37 @@
   },
   "mcpConsent": {
     "prepare_desc": "它还可以准备一个新领域，由您批准并付费。"
+  },
+  "activity": {
+    "open": "显示动态",
+    "close": "隐藏动态",
+    "title": "动态",
+    "today": "今天",
+    "yesterday": "昨天",
+    "network": "全网：{counts}",
+    "empty": "暂无动态。已列出领域的变化会显示在这里。",
+    "error": "无法加载动态。",
+    "retry": "重试",
+    "older": "查看更早",
+    "loading": "加载中…",
+    "notes": "版本说明",
+    "kind": {
+      "realm_listed": "{realm} 加入了目录",
+      "realm_removed": "{realm} 离开了目录",
+      "version_released": "Realms GOS {version} 已发布",
+      "realm_upgraded": "{realm} 已升级到 {version}",
+      "stage_changed": "{realm} 进入{stage}阶段",
+      "realm_renamed": "{previous} 现名为 {name}",
+      "department_created": "{realm} 设立了 {department} 部门",
+      "department_removed": "{realm} 撤销了 {department} 部门",
+      "realm_day": "{realm}：{counts}"
+    },
+    "counts": {
+      "realms": "{count, plural, one {新列出 # 个领域} other {新列出 # 个领域}}",
+      "members": "{count, plural, one {# 名新成员} other {# 名新成员}}",
+      "proposals": "{count, plural, one {# 项新提案} other {# 项新提案}}",
+      "votes": "{count, plural, one {# 张投票} other {# 张投票}}",
+      "tenders": "{count, plural, one {# 项新招标} other {# 项新招标}}"
+    }
   }
 }

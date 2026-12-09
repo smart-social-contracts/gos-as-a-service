@@ -249,3 +249,17 @@ class VersionInfo(Entity, TimestampedMixin):
             "is_latest": bool(self.is_latest),
             "published_at": self.published_at or 0.0,
         }
+
+
+class ActivityEntry(Entity):
+    """One line of the activity feed (api.activity): data, never text, which the portal words in its visitor's language.
+
+    ``key`` names the lines updated in place, one per day (a realm's counts, the network's sums); the other entries
+    have none."""
+    __alias__ = "key"
+    key = String(max_length=128)
+    kind = String(max_length=32)
+    realm_id = String(max_length=64)
+    realm_name = String(max_length=128)
+    at = Integer()  # unix seconds
+    values = String(max_length=1024)  # JSON object

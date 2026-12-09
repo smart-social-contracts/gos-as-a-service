@@ -562,6 +562,8 @@ export interface _SERVICE {
   'list_activated_principals' : ActorMethod<[], string>,
   'list_invitation_codes' : ActorMethod<[], string>,
   'list_listings' : ActorMethod<[bigint, bigint], string>,
+  'list_activity' : ActorMethod<[bigint, bigint], string>,
+  'configure_activity' : ActorMethod<[string], string>,
   'list_pending_pretty_hostnames' : ActorMethod<[], string>,
   'list_realms' : ActorMethod<[], Array<RealmRecord>>,
   'list_versions' : ActorMethod<[], string>,

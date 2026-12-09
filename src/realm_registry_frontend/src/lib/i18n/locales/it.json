@@ -300,5 +300,37 @@
   },
   "mcpConsent": {
     "prepare_desc": "Può anche preparare un nuovo reame che tu approvi e paghi."
+  },
+  "activity": {
+    "open": "Mostra attività",
+    "close": "Nascondi attività",
+    "title": "Attività",
+    "today": "Oggi",
+    "yesterday": "Ieri",
+    "network": "In tutta la rete: {counts}",
+    "empty": "Ancora niente. Qui compare ciò che cambia nei realm elencati.",
+    "error": "Impossibile caricare l’attività.",
+    "retry": "Riprova",
+    "older": "Mostra precedenti",
+    "loading": "Caricamento…",
+    "notes": "Note di rilascio",
+    "kind": {
+      "realm_listed": "{realm} è entrato nell’elenco",
+      "realm_removed": "{realm} è uscito dall’elenco",
+      "version_released": "Pubblicato Realms GOS {version}",
+      "realm_upgraded": "{realm} è passato alla versione {version}",
+      "stage_changed": "{realm} è passato a {stage}",
+      "realm_renamed": "{previous} ora si chiama {name}",
+      "department_created": "{realm} ha creato il dipartimento {department}",
+      "department_removed": "{realm} ha chiuso il dipartimento {department}",
+      "realm_day": "{realm}: {counts}"
+    },
+    "counts": {
+      "realms": "{count, plural, one {# realm elencato} other {# realm elencati}}",
+      "members": "{count, plural, one {# nuovo membro} other {# nuovi membri}}",
+      "proposals": "{count, plural, one {# nuova proposta} other {# nuove proposte}}",
+      "votes": "{count, plural, one {# voto} other {# voti}}",
+      "tenders": "{count, plural, one {# nuova gara} other {# nuove gare}}"
+    }
   }
 }

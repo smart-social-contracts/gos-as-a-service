@@ -160,6 +160,8 @@ service : (text) -> {
   "realm_count" : () -> (nat64) query;
   "listing_publish" : (text) -> (text);
   "list_listings" : (nat, nat) -> (text) query;
+  "list_activity" : (nat, nat) -> (text) query;
+  "configure_activity" : (text) -> (text);
   "get_listings" : (text) -> (text) query;
   "realm_setup_completed" : (text) -> (text);
   "claim_slug" : (text, text, text, text, text, opt text, opt text, opt text, opt text) -> (GenericResult);

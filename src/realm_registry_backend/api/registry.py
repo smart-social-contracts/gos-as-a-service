@@ -1,5 +1,6 @@
 import json
 
+from api import activity, activity_poll
 from api.listings import caller_may_manage, remove_listing_details
 from core.env_config import is_installer
 from core.models import RealmRecord, SlugRecord
@@ -64,10 +65,12 @@ def register_realm_by_caller(
             if frontend_canister_id:
                 existing.frontend_canister_id = frontend_canister_id.strip()
             if unlisted is not None:
+                was_shown = activity.shows(existing)
                 existing.unlisted = bool(unlisted)
+                activity_poll.listing_changed(existing, was_shown, int(ic.time() / 1_000_000_000))
             return {"success": True, "message": f"Realm '{realm_id}' updated"}
 
-        RealmRecord(
+        record = RealmRecord(
             id=realm_id, name=name.strip(),
             url=url.strip(), backend_url=backend_url.strip(),
             logo=logo.strip(),
@@ -76,6 +79,7 @@ def register_realm_by_caller(
             listing_status="setup",
             unlisted=bool(unlisted),
         )
+        activity_poll.listing_changed(record, False, int(ic.time() / 1_000_000_000))
         return {"success": True, "message": f"Realm '{realm_id}' registered"}
     except Exception as e:
         logger.error(f"Error registering realm {realm_id}: {e}")
@@ -104,6 +108,7 @@ def remove_registered_realm(realm_id: str) -> dict:
                 if (slug_rec.realm_id or "") == realm_id:
                     slug_rec.delete()
         remove_listing_details(realm_id)
+        activity_poll.realm_gone(realm, int(ic.time() / 1_000_000_000))
         realm.delete()
         return {"success": True, "message": f"Realm '{realm_id}' removed"}
     except Exception as e:

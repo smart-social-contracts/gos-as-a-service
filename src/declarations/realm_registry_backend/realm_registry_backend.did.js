@@ -140,6 +140,8 @@ export const idlFactory = ({ IDL }) => {
     'list_activated_principals' : IDL.Func([], [IDL.Text], ['query']),
     'list_invitation_codes' : IDL.Func([], [IDL.Text], ['query']),
     'list_listings' : IDL.Func([IDL.Nat, IDL.Nat], [IDL.Text], ['query']),
+    'list_activity' : IDL.Func([IDL.Nat, IDL.Nat], [IDL.Text], ['query']),
+    'configure_activity' : IDL.Func([IDL.Text], [IDL.Text], []),
     'list_pending_pretty_hostnames' : IDL.Func([], [IDL.Text], ['query']),
     'list_realms' : IDL.Func([], [IDL.Vec(RealmRecord)], ['query']),
     'list_versions' : IDL.Func([], [IDL.Text], ['query']),
