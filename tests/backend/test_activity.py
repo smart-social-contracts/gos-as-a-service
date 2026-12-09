@@ -17,6 +17,7 @@ from core.models import ActivityEntry, RealmRecord, RegistryConfig
 mock_ic = basilisk.ic
 
 NOW = 1_791_939_600  # 2026-10-14 01:00 UTC, so that the ticks of a test up to 12 h later fall on one day
+HOUR = 3600
 PUBLISHER = "62e75-t5hl5-jtm6x-nkw6a-jcykv-zr4pr-eohoq-mg53n-7meud-v7op3-fqe"
 BERLIN = "q5b2e-vqaaa-aaaas-qhbrq-cai"
 TOKYO = "rrkah-fqaaa-aaaaa-aaaaq-cai"
@@ -159,7 +160,8 @@ def test_a_realm_is_read_again_only_when_due():
     realm = FakeRealm("Berlin")
     assert _tick(NOW, {BERLIN: realm}) == [(BERLIN, "status"), (BERLIN, "realm_numbers")]
     assert _tick(NOW + 60, {BERLIN: realm}) == []
-    assert _tick(NOW + 15 * 60, {BERLIN: realm}) == [(BERLIN, "status")]
+    assert _tick(NOW + 15 * 60, {BERLIN: realm}) == []  # status is read hourly
+    assert _tick(NOW + HOUR, {BERLIN: realm}) == [(BERLIN, "status")]
     assert _tick(NOW + 6 * 3600, {BERLIN: realm}) == [(BERLIN, "status"), (BERLIN, "realm_numbers")]
 
 
@@ -173,14 +175,14 @@ def test_a_realm_that_fails_does_not_stop_the_batch(berlin):
         realm.stage = "beta"
     tokyo.fails = True
 
-    calls = _tick(NOW + 15 * 60, realms)  # Tokyo, in the middle of the batch, traps
+    calls = _tick(NOW + HOUR, realms)  # Tokyo, in the middle of the batch, traps
 
     assert [realm_id for realm_id, _ in calls] == [BERLIN, TOKYO, NAIROBI]
     assert ("stage_changed", "Berlin", {"stage": "beta", "previous": "alpha"}) in _feed()
     assert ("stage_changed", "Nairobi", {"stage": "beta", "previous": "alpha"}) in _feed()
-    assert _tick(NOW + 20 * 60, realms) == []  # Tokyo waits for its next due time
+    assert _tick(NOW + HOUR + 5 * 60, realms) == []  # Tokyo waits for its next due time
     tokyo.fails = False
-    assert _tick(NOW + 30 * 60, realms) == [(BERLIN, "status"), (TOKYO, "status"), (NAIROBI, "status")]
+    assert _tick(NOW + 2 * HOUR, realms) == [(BERLIN, "status"), (TOKYO, "status"), (NAIROBI, "status")]
     assert ("stage_changed", "Tokyo", {"stage": "beta", "previous": "alpha"}) in _feed()
 
 
@@ -205,7 +207,7 @@ def test_the_first_answer_is_only_kept(berlin):
 
 def test_status_changes_are_entries(berlin):
     berlin.version, berlin.stage, berlin.name = "0.9.2", "beta", "Berlin-Mitte"
-    _tick(NOW + 15 * 60, {BERLIN: berlin})
+    _tick(NOW + HOUR, {BERLIN: berlin})
 
     feed = _feed()
     assert ("realm_upgraded", "Berlin", {"version": "0.9.2", "previous": "0.9.1"}) in feed
@@ -218,7 +220,7 @@ def test_a_name_given_in_setup_is_not_a_rename():
     realm = FakeRealm("")
     _tick(NOW, {BERLIN: realm})
     realm.name = "Berlin"
-    _tick(NOW + 15 * 60, {BERLIN: realm})
+    _tick(NOW + HOUR, {BERLIN: realm})
 
     assert "realm_renamed" not in _kinds()
 
@@ -327,21 +329,21 @@ def test_an_unlisted_realm_is_never_read_nor_shown():
 
 def test_a_realm_that_becomes_unlisted_leaves_the_feed(berlin):
     berlin.stage = "beta"
-    _tick(NOW + 15 * 60, {BERLIN: berlin})
+    _tick(NOW + HOUR, {BERLIN: berlin})
     assert _feed()
 
-    assert publish_listing({"unlisted": True}, BERLIN, False, float(NOW + 16 * 60))["success"]
-    assert _tick(NOW + 30 * 60, {BERLIN: berlin}) == []
+    assert publish_listing({"unlisted": True}, BERLIN, False, float(NOW + HOUR + 60))["success"]
+    assert _tick(NOW + 2 * HOUR, {BERLIN: berlin}) == []
     assert _feed() == [("network_day", "", {"realms": 1})]  # a sum, which names no realm
 
 
 def test_a_realm_listed_again_starts_from_a_new_baseline(berlin):
     publish_listing({"unlisted": True}, BERLIN, False, float(NOW + 60))
-    _tick(NOW + 15 * 60, {BERLIN: berlin})
+    _tick(NOW + HOUR, {BERLIN: berlin})
     berlin.departments = ["Finance", "Housing"]
-    publish_listing({"unlisted": False}, BERLIN, False, float(NOW + 20 * 60))
-    _tick(NOW + 30 * 60, {BERLIN: berlin})
-    _tick(NOW + 7 * 3600, {BERLIN: berlin})
+    publish_listing({"unlisted": False}, BERLIN, False, float(NOW + HOUR + 5 * 60))
+    _tick(NOW + HOUR + 15 * 60, {BERLIN: berlin})
+    _tick(NOW + 8 * HOUR, {BERLIN: berlin})
 
     assert _kinds() == ["realm_listed", "realm_listed"]
 
@@ -368,7 +370,7 @@ def test_realms_that_predate_the_feed_are_watched_after_an_upgrade():
 
 def test_entries_past_thirty_days_are_dropped(berlin):
     berlin.stage = "beta"
-    _tick(NOW + 15 * 60, {BERLIN: berlin})
+    _tick(NOW + HOUR, {BERLIN: berlin})
     later = NOW + (KEEP_DAYS + 1) * DAY
     berlin.stage = "production"
     _tick(later, {BERLIN: berlin})

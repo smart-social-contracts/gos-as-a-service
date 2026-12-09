@@ -3,6 +3,8 @@
  * the visitor's language. An entry is data (kind, realm, values, at); the words are the locale's `activity.*`.
  */
 
+import { formatTimeAgo } from './realm-utils.js';
+
 export const PAGE_SIZE = 50;
 
 /** The counts a day line can hold, in the order the panel says them. */
@@ -68,6 +70,12 @@ export function dayLabel(group, t, locale) {
   if (group.daysAgo === 0) return t('activity.today');
   if (group.daysAgo === 1) return t('activity.yesterday');
   return group.day.toLocaleDateString(locale || 'en', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+/** An entry's time: how long ago today; on an earlier day, whose heading names it, the clock time. */
+export function entryTime(entry, group, t, locale, now = Date.now()) {
+  if (group.daysAgo === 0) return formatTimeAgo(entry.at, t, locale, now);
+  return new Date(entry.at * 1000).toLocaleTimeString(locale || 'en', { hour: 'numeric', minute: '2-digit' });
 }
 
 /** The counts of a day line as words: "3 new proposals · 41 votes". */

@@ -24,7 +24,7 @@ from ic_python_logging import get_logger
 logger = get_logger("activity_poll")
 
 READS = ("status", "realm_numbers")
-DEFAULTS = {"tick_seconds": 60, "batch": 10, "status_every": 15 * 60, "numbers_every": 6 * 3600}
+DEFAULTS = {"tick_seconds": 60, "batch": 10, "status_every": 3600, "numbers_every": 6 * 3600}
 LIMITS = {
     "tick_seconds": (10, 3600),
     "batch": (1, 50),

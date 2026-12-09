@@ -321,7 +321,7 @@
   />
 
   <RegistryEdgeTabs
-    {panelOpen}
+    panelOpen={panelOpen || activityOpen}
     on:togglePanel={() => (panelOpen = !panelOpen)}
   />
 

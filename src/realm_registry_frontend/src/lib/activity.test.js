@@ -9,6 +9,7 @@ import {
   dayLabel,
   describeCounts,
   describeEntry,
+  entryTime,
   fetchActivityPage,
   groupByDay,
   opensRealm,
@@ -98,6 +99,14 @@ test('a day is today, yesterday or its date', async () => {
   assert.equal(dayLabel(today, t, 'en'), 'Today');
   assert.equal(dayLabel(yesterday, t, 'en'), 'Yesterday');
   assert.equal(dayLabel(older, t, 'en'), 'Sunday, December 6');
+});
+
+test('an entry says how long ago today, and its clock time on an earlier day', async () => {
+  const t = await wordsIn('en');
+  const [today, monday] = groupByDay([entry(1, 'realm_listed', {}, at(0, 10)), entry(2, 'realm_listed', {}, at(2, 14))], NOON);
+  assert.equal(entryTime(today.entries[0], today, t, 'en', NOON), '2h ago');
+  assert.match(entryTime(monday.entries[0], monday, t, 'en', NOON), /^2:00\sPM$/);
+  assert.equal(entryTime(monday.entries[0], monday, t, 'de', NOON), '14:00');
 });
 
 test('a day line names only the counts that grew, in a fixed order', async () => {

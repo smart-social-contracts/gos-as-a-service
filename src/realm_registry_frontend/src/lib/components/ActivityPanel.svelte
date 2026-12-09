@@ -5,8 +5,7 @@
    */
   import { createEventDispatcher } from 'svelte';
   import { _, locale } from 'svelte-i18n';
-  import { dayLabel, describeCounts, describeEntry, fetchActivityPage, groupByDay, opensRealm } from '$lib/activity.js';
-  import { formatTimeAgo } from '$lib/realm-utils.js';
+  import { dayLabel, describeCounts, describeEntry, entryTime, fetchActivityPage, groupByDay, opensRealm } from '$lib/activity.js';
 
   export let open = false;
   /** The registry backend actor; the panel reads nothing until it is set and the panel is open. */
@@ -88,7 +87,7 @@
                 {#if opensRealm(entry, realmIds)}
                   <button type="button" class="activity-entry" on:click={() => choose(entry)}>
                     <span class="activity-text">{describeEntry(entry, $_)}</span>
-                    <time datetime={new Date(entry.at * 1000).toISOString()}>{formatTimeAgo(entry.at, $_, $locale, now)}</time>
+                    <time datetime={new Date(entry.at * 1000).toISOString()}>{entryTime(entry, group, $_, $locale, now)}</time>
                   </button>
                 {:else}
                   <div class="activity-entry">
@@ -98,7 +97,7 @@
                         · <a href={entry.values.notes} target="_blank" rel="noopener noreferrer">{$_('activity.notes')}</a>
                       {/if}
                     </span>
-                    <time datetime={new Date(entry.at * 1000).toISOString()}>{formatTimeAgo(entry.at, $_, $locale, now)}</time>
+                    <time datetime={new Date(entry.at * 1000).toISOString()}>{entryTime(entry, group, $_, $locale, now)}</time>
                   </div>
                 {/if}
               </li>
@@ -225,6 +224,7 @@
 
   .activity-entry {
     display: flex;
+    box-sizing: border-box;
     width: 100%;
     align-items: baseline;
     justify-content: space-between;
