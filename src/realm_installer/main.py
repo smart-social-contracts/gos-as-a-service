@@ -85,7 +85,7 @@ from bootstrap import (
     package_needs_version,
     realm_identity_payload,
     realm_unlisted_payload,
-    registration_ids,
+    registration_ids_json,
     realm_reply,
     resolve_legacy_install_lists,
     setup_entry_kind,
@@ -725,7 +725,7 @@ def schedule_registration(job_id_val: str):
             url = f"https://{frontend_id}.icp0.io" if frontend_id else ""
             backend_url = f"https://{backend_id}.icp0.io" if backend_id else ""
             logo = "logo.png"
-            canister_ids = registration_ids(frontend_id, backend_id, realm_info)
+            canister_ids = registration_ids_json(frontend_id, backend_id, realm_info)
 
             # /canister_ids.js and .ic-assets.json5 are the sheet's business:
             # the frontend template declares the file and the realm dist ships

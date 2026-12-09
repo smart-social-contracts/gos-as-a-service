@@ -214,13 +214,18 @@ def resolve_slug(slug: str) -> dict:
     }
 
 
-def list_pending_pretty_hostnames() -> list:
+def list_pending_pretty_hostnames(is_controller: bool) -> dict:
+    """Every slug still waiting for its pretty hostname, oldest claim first. For controllers only, like
+    ``mark_pretty_hostname_status``: the list names unlisted realms and their backends too, which the directory
+    hides."""
+    if not is_controller:
+        return {"success": False, "error": "Only controllers can list pending pretty hostnames"}
     out = []
     for rec in SlugRecord.instances():
         if (rec.pretty_hostname_status or "") == "pending" and rec.pretty_hostname:
             out.append(rec.to_dict())
     out.sort(key=lambda r: r.get("claimed_at", 0))
-    return out
+    return {"success": True, "slugs": out}
 
 
 def mark_pretty_hostname_status(slug: str, status: str, is_controller: bool) -> dict:

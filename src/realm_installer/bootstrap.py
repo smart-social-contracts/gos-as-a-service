@@ -247,11 +247,11 @@ def is_unlisted(realm_info: dict) -> bool:
 def realm_unlisted_payload(realm_info: dict) -> dict:
     """``setup_step`` realm with ``unlisted``, or {} for a listed realm, which needs nothing. A step of its own, so
     that a release whose realm does not know the setting refuses only this step: the registry was told at registration
-    (``registration_ids``) and keeps the realm out of the directory anyway."""
+    (``registration_ids_json``) and keeps the realm out of the directory anyway."""
     return {"step": "realm", "unlisted": True} if is_unlisted(realm_info) else {}
 
 
-def registration_ids(frontend_id: str, backend_id: str, realm_info: dict) -> str:
+def registration_ids_json(frontend_id: str, backend_id: str, realm_info: dict) -> str:
     """``register_realm``'s last argument: the realm's frontend and backend, and ``unlisted`` when the creator asked for
     it, so the directory leaves the realm out from its registration on (a registry that does not know ``unlisted``
     reads the ids as before and lists it)."""

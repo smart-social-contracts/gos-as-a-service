@@ -592,7 +592,7 @@ def resolve_slug(slug: text) -> GenericResult:
 @query
 def list_pending_pretty_hostnames() -> text:
     try:
-        return json.dumps({"success": True, "slugs": list_pending_pretty_hostnames_impl()})
+        return json.dumps(list_pending_pretty_hostnames_impl(ic.is_controller(ic.caller())))
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)})
 

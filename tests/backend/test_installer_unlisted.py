@@ -12,8 +12,10 @@ import sys
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
 
-from bootstrap import is_unlisted, realm_unlisted_payload, registration_ids  # noqa: E402
-from installer_sim import simulate  # noqa: E402
+from bootstrap import is_unlisted, realm_unlisted_payload, registration_ids_json  # noqa: E402
+from core.env_config import apply_env_config  # noqa: E402
+from core.models import RealmRecord  # noqa: E402
+from installer_sim import INSTALLER_ID, simulate  # noqa: E402
 
 UNLISTED_STEP = {"step": "realm", "unlisted": True}
 
@@ -30,9 +32,26 @@ def test_a_listed_realm_needs_no_step():
 
 
 def test_registration_names_the_canisters_and_says_unlisted_only_when_asked():
-    assert json.loads(registration_ids("fe", "be", {})) == {"frontend_canister_id": "fe", "backend_canister_id": "be"}
-    assert json.loads(registration_ids("fe", "be", {"unlisted": True})) == {
+    assert json.loads(registration_ids_json("fe", "be", {})) == {
+        "frontend_canister_id": "fe", "backend_canister_id": "be"}
+    assert json.loads(registration_ids_json("fe", "be", {"unlisted": True})) == {
         "frontend_canister_id": "fe", "backend_canister_id": "be", "unlisted": True}
+
+
+def test_the_registry_keeps_a_realm_the_installer_registers_unlisted_out_of_its_list(registry):
+    """The installer's argument, given to the registry's real ``register_realm``: the simulations below fake the
+    registry, so only this shows that the endpoint passes ``unlisted`` on."""
+    apply_env_config({"installer_id": INSTALLER_ID})
+    registry.ic.caller.return_value = INSTALLER_ID
+    backend_id = "quiet-cove-backend"
+    ids = registration_ids_json("fe", backend_id, {"unlisted": True})
+
+    reply = registry.register_realm("Quiet Cove", "", "", "", ids)
+
+    assert "Ok" in reply, reply
+    assert RealmRecord[backend_id].unlisted is True
+    assert backend_id not in [realm["id"] for realm in registry.list_realms()]
+    RealmRecord[backend_id].delete()
 
 
 def _registrations(sim):
