@@ -1,5 +1,6 @@
 /** Persist create-realm wizard drafts on the registry canister. */
 
+import { deployVersionOptions } from './deploy-versions.js';
 import {
   stripWizardMeta,
   withWizardMeta,
@@ -154,33 +155,15 @@ export async function clearDraftDeploymentLink({
   });
 }
 
-/** Fetch semver versions from registry catalog + always include `main`. */
+/** The wizard's version options: `main`, the registry's catalog and the build default (deploy-versions.js). */
 export async function fetchDeployVersionOptions() {
-  const options = [{ value: 'main', label: 'main (latest from file registry)' }];
+  let catalog = null;
   try {
     const { backend } = await import('$lib/canisters.js');
-    const raw = await backend.list_versions();
-    const data = parseJson(raw);
-    if (data?.success && Array.isArray(data.versions)) {
-      for (const v of data.versions) {
-        const ver = (v.version || '').trim();
-        if (ver && !options.some((o) => o.value === ver)) {
-          options.push({
-            value: ver,
-            label: ver + (v.is_latest ? ' (latest release)' : ''),
-          });
-        }
-      }
-    }
+    catalog = parseJson(await backend.list_versions());
   } catch (e) {
     console.warn('Could not load version catalog:', e);
   }
   const tag = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_DEPLOY_RELEASE_TAG) || '';
-  if (tag) {
-    const ver = tag.replace(/^v/, '');
-    if (ver && !options.some((o) => o.value === ver)) {
-      options.push({ value: ver, label: `${ver} (build default)` });
-    }
-  }
-  return options;
+  return deployVersionOptions(catalog, tag);
 }
