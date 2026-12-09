@@ -14,6 +14,7 @@ import json
 
 from core import build_variant
 from core.models import RegistryConfig
+from core.release_versions import release_key
 
 _PORTAL_URL_KEY = "env:portal_url"
 _BILLING_URL_KEY = "env:billing_url"
@@ -23,6 +24,11 @@ _OPEN_MODE_KEY = "env:open_mode"
 _INSTALLER_ID_KEY = "env:installer_id"
 _CASALS_FRONTEND_KEY = "env:casals_frontend"
 _LISTING_PUBLISHERS_KEY = "env:listing_publishers"
+_MIN_REALMS_GOS_VERSION_KEY = "env:min_realms_gos_version"
+
+# The oldest Realms GOS release a new realm may be deployed on until a controller sets another
+# (core/release_versions.py).
+DEFAULT_MIN_REALMS_GOS_VERSION = "0.8.1"
 
 
 def _truthy(val: str) -> bool:
@@ -100,11 +106,22 @@ def get_listing_publishers() -> list:
     return [p for p in (cfg.value if cfg else "").split(",") if p]
 
 
+def get_min_realms_gos_version() -> str:
+    """The oldest Realms GOS release a new realm may be deployed on."""
+    cfg = RegistryConfig[_MIN_REALMS_GOS_VERSION_KEY]
+    return (cfg.value if cfg else "").strip() or DEFAULT_MIN_REALMS_GOS_VERSION
+
+
 def apply_env_config(params: dict) -> None:
     """Persist env config fields present in *params* (all optional)."""
     wants_test_mode = bool(params.get("can_test_mode")) or bool(params.get("open_mode"))
     if wants_test_mode and not build_variant.honours_test_settings():
         raise ValueError("can_test_mode needs the test build of the registry; this is the production build")
+    min_version = None
+    if "min_realms_gos_version" in params:
+        min_version = str(params.get("min_realms_gos_version") or "").strip()
+        if release_key(min_version) is None:
+            raise ValueError("min_realms_gos_version must be a Realms GOS release, like 0.8.1")
     publishers = None
     if "listing_publishers" in params:
         val = params.get("listing_publishers") or []
@@ -148,6 +165,8 @@ def apply_env_config(params: dict) -> None:
         _set_key(_CASALS_FRONTEND_KEY, val)
     if publishers is not None:
         _set_key(_LISTING_PUBLISHERS_KEY, publishers)
+    if min_version is not None:
+        _set_key(_MIN_REALMS_GOS_VERSION_KEY, min_version)
 
 
 def apply_env_config_from_json(args: str) -> dict:
@@ -169,6 +188,7 @@ def get_env_config_payload() -> dict:
         "installer_id": get_installer_id(),
         "casals_frontend_canister_id": get_casals_frontend_canister_id(),
         "listing_publishers": get_listing_publishers(),
+        "min_realms_gos_version": get_min_realms_gos_version(),
     }
 
 

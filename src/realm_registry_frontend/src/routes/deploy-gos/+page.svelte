@@ -34,6 +34,7 @@
     specHash,
   } from '$lib/assistant-deploy-request.js';
   import { rememberFinalSpecHash, resumeClaimedRequest } from '$lib/assistant-deploy-resume.js';
+  import { resumedDeployVersion } from '$lib/deploy-versions.js';
   import { getAuthenticatedRegistryActor } from '$lib/canisters.js';
   import { deploymentJobUrl } from '$lib/deployment-url.js';
   import { friendlyNetworkError, retryOnTransientNetworkError } from '$lib/network-retry.js';
@@ -181,6 +182,7 @@
           draftId = loaded.id;
           formData = { ...formData, ...loaded.formData };
           if (loaded.deployVersion) formData.deploy_version = loaded.deployVersion;
+          formData.deploy_version = resumedDeployVersion(deployVersionOptions, formData.deploy_version);
           if (urlStep != null && urlStep !== '') {
             const stepNum = parseInt(urlStep, 10);
             if (Number.isFinite(stepNum)) {

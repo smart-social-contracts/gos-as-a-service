@@ -160,13 +160,24 @@ Entry point for the wizard. Accepts a JSON manifest (realm name, network, artifa
 Flow in `main.py`:
 
 1. Optional invitation-mode gate (`ActivatedPrincipal`).
-2. Credit check (≥ 5).
-3. Resolve installer canister ID for the target network (`_INSTALLER_IDS` or manifest override).
-4. Inter-canister call: `installer.enqueue_deployment(manifest_json)`.
-5. On success: `create_deployment_hold(caller, job_id, 5)`.
-6. If job status is `provisioning`: schedule async `installer.provision_via_casals(job_id)`.
+2. Version gate: a Realms GOS release below the minimum is refused (below).
+3. Credit check (≥ 5).
+4. Resolve installer canister ID for the target network (`_INSTALLER_IDS` or manifest override).
+5. Inter-canister call: `installer.enqueue_deployment(manifest_json)`.
+6. On success: `create_deployment_hold(caller, job_id, 5)`.
+7. If job status is `provisioning`: schedule async `installer.provision_via_casals(job_id)`.
 
 Returns JSON with `job_id`, `credits_held`, `status`.
+
+**Minimum Realms GOS version.** New realms are deployed only on `main` or a release at or above the registry's
+minimum, 0.8.1 until a controller sets another: `configure('{"min_realms_gos_version": "0.8.2"}')`, or that key in the
+registry's `configure` row of the sheet, then `casals up` (also an init field; `get_env_config` reads it).
+`list_versions` leaves out the releases below it and names it (`min_version`), so the wizard and ggg-mcp offer only
+those; `request_deployment` refuses a manifest whose `deploy_version` or `gos.version` is below it, before any credit
+or installer call. Releases order as semver, `v` or not, a pre-release below its release (`core/release_versions.py`).
+It governs new deployments only, not upgrades, and Realms GOS only. The manifest's version does not pick the wasm on
+the Casals path: the sheet's `stand_template` pin does (`realm-backend@…` in `casals*.json`), so keep that pin at or
+above the minimum.
 
 **Unlisted realms.** The wizard's "Unlisted" box sets `realm.unlisted: true` in the manifest (absent is listed). The
 installer passes it to `register_realm` (the JSON form of its last argument), so the registry keeps the realm off
