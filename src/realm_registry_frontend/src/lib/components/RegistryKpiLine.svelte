@@ -26,7 +26,7 @@
   </span>
   {#if stageParts.length}
     <span class="stage-line">
-      {#each stageParts as stage, i (stage.id)}{#if i > 0}<span aria-hidden="true"> · </span>{/if}<span class="stage-part"><span class="stage-dot" style="background-color: {stage.marker}" aria-hidden="true"></span>{stage.count} {$_(stage.labelKey, { default: stage.label })}</span>{/each}
+      {#each stageParts as stage, i (stage.id)}{#if i > 0}<span aria-hidden="true">{' · '}</span>{/if}<span class="stage-part"><span class="stage-dot" style="background-color: {stage.marker}" aria-hidden="true"></span>{stage.count} {$_(stage.labelKey, { default: stage.label })}</span>{/each}
     </span>
   {/if}
 </div>
