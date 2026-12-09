@@ -16,7 +16,10 @@ USED = "already used"
 
 
 def _now() -> float:
-    """Seconds since 1970 on the IC's clock: basilisk's frozen ``time`` (up to v0.17) returns 0."""
+    """Seconds since 1970 on the IC's clock.
+
+    Basilisk's frozen ``time`` (up to v0.17) returns 0.
+    """
     return ic.time() / 1_000_000_000
 
 

@@ -1,8 +1,9 @@
 """Every time the registry stores comes from the IC's clock.
 
-Basilisk's frozen ``time`` module (up to v0.17) returns 0 inside the canister, so a version, a credit transaction, a
-hold or a voucher dated with ``time.time()`` showed 1 January 1970. These tests pin ``time.time()`` to 0, as the canister
-has it, and give the IC a clock of its own.
+Basilisk's frozen ``time`` module (up to v0.17) returns 0 inside the canister, so a
+version, a credit transaction, a hold or a voucher dated with ``time.time()`` showed
+1 January 1970. These tests pin ``time.time()`` to 0, as the canister has it, and give
+the IC a clock of its own.
 """
 
 import ast
@@ -89,7 +90,8 @@ def test_a_voucher_is_dated_now_and_each_redemption_has_its_own_transaction():
     for code in ("first", "second"):
         issue_voucher(checksum_for_code(code), 10, is_controller=True)
 
-    # Two messages in one round share ic.time(), so the clock cannot tell their transactions apart either.
+    # Two messages in one round share ic.time(): the clock cannot tell their
+    # transactions apart.
     assert redeem_voucher("first", OWNER)["success"]
     assert redeem_voucher("second", OWNER)["success"]
     assert Voucher[checksum_for_code("first")].redeemed_at == NOW
@@ -100,7 +102,10 @@ def test_a_voucher_is_dated_now_and_each_redemption_has_its_own_transaction():
 
 
 def wall_clock_imports(source: str) -> list:
-    """The lines that import ``time`` or ``datetime``, under any name: both read 0 in the canister."""
+    """The lines that import ``time`` or ``datetime``, under any name.
+
+    Neither reads the IC's clock in the canister (basilisk up to v0.17).
+    """
     modules = {"time", "datetime"}
     return [
         node.lineno
