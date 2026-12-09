@@ -957,7 +957,7 @@ def publish_version(args_json: text) -> UpgradeResult:
         if not version:
             return {"Err": "version is required"}
 
-        import time
+        now = float(ic.time() / 1_000_000_000)  # time.time() reads 0 in this canister
         for vi in VersionInfo.instances():
             if vi.is_latest:
                 vi.is_latest = False
@@ -970,7 +970,7 @@ def publish_version(args_json: text) -> UpgradeResult:
             existing.backend_wasm_hash = params.get("backend_wasm_hash", "")
             existing.frontend_tar_hash = params.get("frontend_tar_hash", "")
             existing.is_latest = True
-            existing.published_at = time.time()
+            existing.published_at = now
         else:
             VersionInfo(
                 id=version, version=version,
@@ -978,7 +978,7 @@ def publish_version(args_json: text) -> UpgradeResult:
                 frontend_tar_url=params.get("frontend_tar_url", ""),
                 backend_wasm_hash=params.get("backend_wasm_hash", ""),
                 frontend_tar_hash=params.get("frontend_tar_hash", ""),
-                is_latest=True, published_at=time.time(),
+                is_latest=True, published_at=now,
             )
         logger.info(f"Published version {version}")
         return {"Ok": json.dumps({"success": True, "version": version})}
