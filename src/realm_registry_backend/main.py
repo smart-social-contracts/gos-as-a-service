@@ -469,7 +469,9 @@ def list_activity(from_id: nat, count: nat) -> text:
 @update
 def configure_activity(args: text) -> text:
     """Controller-only. The activity poller's settings, each optional: {tick_seconds, batch, status_every,
-    numbers_every} (seconds; batch is the most realms a tick reads). Returns them all; ``{}`` changes nothing."""
+    numbers_every} (seconds; batch is the most realms a tick reads, 0 pauses polling). Returns them all and
+    ``calls_out``, the realms whose call has not returned; ``{}`` changes nothing. See api/activity_poll.py on
+    upgrading the registry."""
     try:
         if not ic.is_controller(ic.caller()):
             return json.dumps({"success": False, "error": "Only controllers can configure the activity feed"})

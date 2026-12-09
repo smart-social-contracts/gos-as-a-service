@@ -15,13 +15,25 @@ The last answers live in another (``snapshots``), read only for the realms polle
 controller (``set_config``).
 
 Any canister can register itself as a realm, so what one realm can make the registry hold is bounded: one call at a
-time (``_in_flight``), a reply of at most REPLY_MAX characters, and a kept answer of short texts (``_short``) and at
-most DEPARTMENTS_MAX department names, which fits the snapshot map's rows.
+time (``_in_flight``), a reply of at most REPLY_MAX characters, and a kept answer of short texts (``_short``), counts
+from 0 to COUNT_MAX, and the department names of a realm with at most DEPARTMENTS_MAX departments, which fits the
+snapshot map's rows. A realm with more departments has them neither kept nor compared: a cut list would show the
+names cut off as removed.
 
 Limit: a realm's call has no deadline (basilisk has no bounded-wait calls yet). A realm that never answers holds one
 call context open until the registry is next upgraded, which empties ``_in_flight``; and a canister with an open call
-context never reaches Stopped. Until basilisk has bounded-wait calls, upgrade the registry without stopping it, as the
-Casals conductor's ``canister_upgrade`` does.
+context never reaches Stopped. A reply that lands after an upgrade finds its call gone: the callback traps (on
+PocketIC, "fatal runtime error: rwlock locked for reading"), the reply is dropped, and the realm's next poll reads
+what it carried.
+
+To upgrade the registry, either upgrade it without stopping it, as the Casals conductor's ``canister_upgrade`` does,
+and accept that a reply may be dropped; or pause polling first:
+
+1. ``configure_activity('{"batch": 0}')``: ticks make no new calls.
+2. ``configure_activity('{}')`` until ``calls_out`` is 0, normally within seconds. A realm that never answers keeps
+   it above 0: then upgrade without stopping.
+3. Stop, upgrade and start the registry.
+4. ``configure_activity('{"batch": 10}')``: polling resumes, most overdue realms first.
 """
 
 import json
@@ -38,10 +50,11 @@ READS = ("status", "realm_numbers")
 REPLY_MAX = 600_000
 # 53 texts of 128 characters (status, departments) at 4 bytes each fit a snapshot row (32,000 bytes) with room.
 DEPARTMENTS_MAX = 50
+COUNT_MAX = 10**9
 DEFAULTS = {"tick_seconds": 60, "batch": 10, "status_every": 3600, "numbers_every": 6 * 3600}
 LIMITS = {
     "tick_seconds": (10, 3600),
-    "batch": (1, 50),
+    "batch": (0, 50),  # 0 pauses polling
     "status_every": (60, 7 * 86_400),
     "numbers_every": (600, 7 * 86_400),
 }
@@ -88,7 +101,7 @@ def set_config(params: dict) -> dict:
             RegistryConfig(key=key, value=str(value))
         else:
             stored.value = str(value)
-    return {"success": True, "config": config()}
+    return {"success": True, "config": config(), "calls_out": len(_in_flight)}
 
 
 # ── Which realms are watched ───────────────────────────────────────────
@@ -242,7 +255,8 @@ def parse_answer(name: str, result):
     members = reply.get("members_counted") if reply.get("members_simulated") else reply.get("members")
     departments = reply.get("departments")
     if departments is not None:
-        departments = sorted({_short(d["name"]) for d in departments})[:DEPARTMENTS_MAX]
+        names = {_short(d["name"]) for d in departments}
+        departments = sorted(names) if len(names) <= DEPARTMENTS_MAX else None
     return {
         "members": _count(members),
         "proposals": _count(reply.get("proposals")),
@@ -253,13 +267,19 @@ def parse_answer(name: str, result):
 
 
 def _count(value):
-    return None if value is None else int(value)
+    """A count from 0 to COUNT_MAX, or None (not compared) when the realm left it out or answered one out of range."""
+    if value is None:
+        return None
+    count = int(value)
+    return count if 0 <= count <= COUNT_MAX else None
 
 
 def _short(value) -> str:
-    """A realm's text as the feed keeps it: without control characters, at most NAME_MAX characters. Whatever a realm
-    answers, an entry about it then fits its 1,024 characters (two names, each escaped to at most twice its length)."""
-    return "".join(c for c in str(value) if c >= " " and not "\x7f" <= c <= "\x9f")[: activity.NAME_MAX]
+    """A realm's text as the feed keeps it: without control characters or lone surrogates (which no stable map can
+    store), at most NAME_MAX characters. Whatever a realm answers, an entry about it then fits its 1,024 characters
+    (two names, each escaped to at most twice its length)."""
+    kept = (c for c in str(value) if c >= " " and not "\x7f" <= c <= "\x9f" and not "\ud800" <= c <= "\udfff")
+    return "".join(kept)[: activity.NAME_MAX]
 
 
 def _due_times(row: str) -> dict:

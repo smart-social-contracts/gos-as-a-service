@@ -233,6 +233,18 @@ def test_a_tick_that_overlaps_a_slow_one_picks_other_realms():
     assert {realm_id for realm_id, _ in _tick(NOW + 60, realms)} == {"realm-0", "realm-1", "realm-2"}
 
 
+def test_batch_zero_pauses_polling_while_the_calls_out_drain(berlin):
+    slow, call = _start(NOW + HOUR)
+    assert activity_poll.set_config({})["calls_out"] == 1
+    assert activity_poll.set_config({"batch": 0})["success"]
+    assert _tick(NOW + 2 * HOUR, {BERLIN: berlin}) == []
+    _finish(slow, call, {BERLIN: berlin})
+    assert activity_poll.set_config({})["calls_out"] == 0
+
+    assert activity_poll.set_config({"batch": 10})["success"]
+    assert _tick(NOW + 3 * HOUR, {BERLIN: berlin}) == [(BERLIN, "status")]
+
+
 def test_a_realm_whose_call_is_out_is_not_called_again(berlin):
     slow, call = _start(NOW + HOUR)
     assert call == (BERLIN, "status")
@@ -325,12 +337,50 @@ def test_whatever_a_realm_answers_is_kept_within_a_snapshot_row():
     _register(BERLIN, "Berlin")
     realm = FakeRealm("🏛" * 600)
     realm.version = realm.stage = "🏛" * 600
-    realm.departments = [f"{i:03d}" + "🏛" * 600 for i in range(80)]
+    realm.departments = [f"{i:03d}" + "🏛" * 600 for i in range(activity_poll.DEPARTMENTS_MAX)]
     _tick(NOW, {BERLIN: realm})
 
     kept = activity_poll._snapshots.get(BERLIN)
     assert len(kept.encode()) <= 32_000  # the map's max_value_size (main.py)
     assert len(json.loads(kept)["realm_numbers"]["departments"]) == activity_poll.DEPARTMENTS_MAX
+
+
+def test_a_realm_with_more_departments_than_kept_has_them_compared_no_more(berlin):
+    names = [f"Dept {i:02d}" for i in range(activity_poll.DEPARTMENTS_MAX)]
+    berlin.departments = names
+    _tick(NOW + 6 * HOUR, {BERLIN: berlin})  # at the cap: compared
+    assert ("department_removed", "Berlin", {"department": "Finance"}) in _feed()
+    before = len(_feed())
+
+    for step, departments in enumerate([names + ["Arts"], names + ["Arts", "Zoo"], names[:-1], names[:-2]], 2):
+        berlin.departments = departments
+        _tick(NOW + 6 * step * HOUR, {BERLIN: berlin})
+
+    # Past the cap nothing is compared, so no name cut off the list shows as removed; back at it, comparing resumes.
+    assert _feed()[: len(_feed()) - before] == [("department_removed", "Berlin", {"department": "Dept 48"})]
+
+
+def test_a_count_out_of_range_is_not_compared(berlin):
+    berlin.members, berlin.proposals = activity_poll.COUNT_MAX + 1, -1
+    _tick(NOW + 6 * HOUR, {BERLIN: berlin})
+    berlin.members, berlin.proposals = 20, 2
+    _tick(NOW + 12 * HOUR, {BERLIN: berlin})
+    assert [values for kind, _, values in _feed() if kind == "realm_day"] == []
+
+    berlin.members, berlin.proposals = 26, 3
+    _tick(NOW + 18 * HOUR, {BERLIN: berlin})
+    assert [values for kind, _, values in _feed() if kind == "realm_day"] == [{"members": 6, "proposals": 1}]
+
+
+def test_a_lone_surrogate_is_dropped_before_it_is_stored(berlin):
+    berlin.name = "Ber\ud800lin"
+    berlin.departments = ["Finance", "Arts\udfff"]
+    _tick(NOW + 6 * HOUR, {BERLIN: berlin})
+
+    activity_poll._snapshots.get(BERLIN).encode()  # a stable map stores UTF-8, which has no lone surrogate
+    assert all(entry.values.encode() for entry in ActivityEntry.instances())
+    assert _kinds() == ["department_created", "realm_listed"]  # "Berlin" again: no rename
+    assert ("department_created", "Berlin", {"department": "Arts"}) in _feed()
 
 
 def test_departments_created_and_removed_are_one_entry_each(berlin):
@@ -592,7 +642,8 @@ def test_the_feed_is_read_a_page_at_a_time_newest_first():
 
 
 def test_settings_are_checked():
-    assert not activity_poll.set_config({"batch": 0})["success"]
+    assert not activity_poll.set_config({"batch": -1})["success"]
+    assert not activity_poll.set_config({"batch": 51})["success"]
     assert not activity_poll.set_config({"tick_seconds": "60"})["success"]
     assert not activity_poll.set_config({"every": 60})["success"]
     result = activity_poll.set_config({"batch": 20, "status_every": 600})
