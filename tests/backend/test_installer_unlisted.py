@@ -9,11 +9,13 @@ import json
 import os
 import sys
 
+import pytest
+
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
 
 from bootstrap import is_unlisted, realm_unlisted_payload, registration_ids_json  # noqa: E402
-from core.env_config import apply_env_config  # noqa: E402
+from core.env_config import apply_env_config, get_installer_id  # noqa: E402
 from core.models import RealmRecord  # noqa: E402
 from installer_sim import INSTALLER_ID, simulate  # noqa: E402
 
@@ -38,20 +40,34 @@ def test_registration_names_the_canisters_and_says_unlisted_only_when_asked():
         "frontend_canister_id": "fe", "backend_canister_id": "be", "unlisted": True}
 
 
-def test_the_registry_keeps_a_realm_the_installer_registers_unlisted_out_of_its_list(registry):
-    """The installer's argument, given to the registry's real ``register_realm``: the simulations below fake the
-    registry, so only this shows that the endpoint passes ``unlisted`` on."""
+QUIET_COVE = "quiet-cove-backend"
+
+
+@pytest.fixture
+def registry_called_by_installer(registry):
+    """The registry's real main.py, called by the installer. The installer id, the caller and Quiet Cove's record are
+    put back afterwards, even when the test fails, so later tests start as before."""
+    previous_installer, previous_caller = get_installer_id(), registry.ic.caller.return_value
     apply_env_config({"installer_id": INSTALLER_ID})
     registry.ic.caller.return_value = INSTALLER_ID
-    backend_id = "quiet-cove-backend"
-    ids = registration_ids_json("fe", backend_id, {"unlisted": True})
+    yield registry
+    if RealmRecord[QUIET_COVE]:
+        RealmRecord[QUIET_COVE].delete()
+    apply_env_config({"installer_id": previous_installer})
+    registry.ic.caller.return_value = previous_caller
+
+
+def test_the_registry_keeps_a_realm_the_installer_registers_unlisted_out_of_its_list(registry_called_by_installer):
+    """The installer's argument, given to the registry's real ``register_realm``: the simulations below fake the
+    registry, so only this shows that the endpoint passes ``unlisted`` on."""
+    registry = registry_called_by_installer
+    ids = registration_ids_json("fe", QUIET_COVE, {"unlisted": True})
 
     reply = registry.register_realm("Quiet Cove", "", "", "", ids)
 
     assert "Ok" in reply, reply
-    assert RealmRecord[backend_id].unlisted is True
-    assert backend_id not in [realm["id"] for realm in registry.list_realms()]
-    RealmRecord[backend_id].delete()
+    assert RealmRecord[QUIET_COVE].unlisted is True
+    assert QUIET_COVE not in [realm["id"] for realm in registry.list_realms()]
 
 
 def _registrations(sim):
