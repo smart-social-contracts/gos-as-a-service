@@ -1,0 +1,184 @@
+"""The activity feed: what changed in the listed realms, for the portal's Activity panel.
+
+An entry is data, never text: its ``kind``, the realm it is about, its ``values`` and ``at`` (unix seconds). The
+panel words it in the visitor's language. Two kinds are one line a day, updated in place: a realm's counts
+(``realm_day``: new proposals, votes, tenders and members) and the network's sums (``network_day``).
+
+Entries come from the registry's own records (a realm listed or removed, a GOS version published) and from the
+poller (api.activity_poll), which hands over each realm answer with the one it kept before.
+
+The feed never shows an unlisted realm or a listing with no canister: nothing is written for them, and an entry about
+a realm shows only while the registry lists that realm. The one exception is ``realm_removed``, which is written only
+for a listed realm.
+
+It keeps KEEP_DAYS days and at most KEEP_MAX entries. Entries are deleted oldest first and only there (``_prune``), so
+the live ones are the ids from ``_oldest_id()`` to ``ActivityEntry.max_id()``.
+"""
+
+import json
+
+from core.models import ActivityEntry, RealmRecord
+from ic_python_logging import get_logger
+
+logger = get_logger("activity")
+
+DAY = 86_400
+KEEP_DAYS = 30
+KEEP_MAX = 1_000
+PAGE_MAX = 50
+# A realm's own line names its new members from this many a day; fewer count towards the network line only.
+MEMBERS_MIN = 5
+NAME_MAX = 128
+
+# realm_numbers field -> the count a day line adds up
+_COUNTS = (("proposals", "proposals"), ("votes", "votes"), ("tenders_open", "tenders"), ("members", "members"))
+# status field -> the kind of entry its change writes
+_STATUS_CHANGES = (("version", "realm_upgraded"), ("stage", "stage_changed"), ("name", "realm_renamed"))
+
+
+def shows(record) -> bool:
+    """Whether the feed may show this realm: one the registry lists, with a canister behind it."""
+    return record is not None and not record.publisher and not record.unlisted
+
+
+# ── What the registry knows itself ─────────────────────────────────────
+
+
+def realm_listed(record, at: int) -> None:
+    """A realm joined the directory: registered listed, or listed again after it was unlisted."""
+    if shows(record):
+        _add("realm_listed", record.id, record.name, at, {})
+        _add_counts(f"network_day/{at // DAY}", "network_day", "", "", at, {"realms": 1})
+
+
+def realm_removed(record, at: int) -> None:
+    """A realm left the registry."""
+    if shows(record):
+        _add("realm_removed", record.id, record.name, at, {})
+
+
+def version_released(version: str, notes_url: str, at: int) -> None:
+    """A GOS version was published. Called from that update, which the feed must never fail."""
+    try:
+        _add("version_released", "", "", at, {"version": version, "notes": notes_url})
+    except Exception as e:
+        logger.error(f"activity: version {version}: {e}")
+
+
+def release_notes_url(asset_url: str) -> str:
+    """The GitHub release page of a release asset (``…/releases/download/<tag>/<file>``), or "" for another URL."""
+    repo, marker, rest = (asset_url or "").partition("/releases/download/")
+    tag = rest.split("/", 1)[0]
+    if not (marker and tag and repo.startswith("https://github.com/")):
+        return ""
+    return f"{repo}/releases/tag/{tag}"
+
+
+# ── What a realm answered (api.activity_poll) ──────────────────────────
+
+
+def status_changed(record, before: dict, after: dict, at: int) -> None:
+    """Entries for what changed between two answers to the realm's ``status`` read."""
+    for field, kind in _STATUS_CHANGES:
+        if after[field] and after[field] != before[field]:
+            _add(kind, record.id, record.name, at, {field: after[field], "previous": before[field]})
+
+
+def numbers_changed(record, before: dict, after: dict, at: int) -> None:
+    """Entries for what changed between two answers to the realm's ``realm_numbers`` read: departments created or
+    removed, one entry each, and what its counts grew by, added to the realm's line and the network's for the day."""
+    for department in sorted(set(after["departments"]) - set(before["departments"])):
+        _add("department_created", record.id, record.name, at, {"department": department[:NAME_MAX]})
+    for department in sorted(set(before["departments"]) - set(after["departments"])):
+        _add("department_removed", record.id, record.name, at, {"department": department[:NAME_MAX]})
+    counts = {}
+    for field, count in _COUNTS:
+        grown = after[field] - before[field]
+        if grown > 0:
+            counts[count] = grown
+    if counts:
+        day = at // DAY
+        _add_counts(f"realm_day/{record.id}/{day}", "realm_day", record.id, record.name, at, counts)
+        _add_counts(f"network_day/{day}", "network_day", "", "", at, counts)
+
+
+# ── Reading the feed ───────────────────────────────────────────────────
+
+
+def list_activity(from_id: int, count: int) -> dict:
+    """A page of entries, newest first: ``from_id`` and the ``count`` - 1 before it (0 is the newest). Pass ``next``
+    back as from_id; it is null on the last page. An entry the feed does not show is left out, so a page can be short
+    while ``next`` is set."""
+    count = max(1, min(int(count or PAGE_MAX), PAGE_MAX))
+    newest = ActivityEntry.max_id()
+    oldest = _oldest_id()
+    start = min(int(from_id or newest), newest)
+    stop = max(oldest, start - count + 1)
+    shown_realms = {}
+    entries = []
+    for entry_id in range(start, stop - 1, -1):
+        entry = ActivityEntry.load(str(entry_id))
+        view = _view(entry, shown_realms) if entry is not None else None
+        if view is not None:
+            entries.append(view)
+    return {"success": True, "entries": entries, "next": stop - 1 if stop - 1 >= oldest else None}
+
+
+def _view(entry, shown_realms: dict):
+    """The entry as the panel reads it, or None when the feed does not show it."""
+    realm_id = entry.realm_id or ""
+    if realm_id and entry.kind != "realm_removed":
+        if realm_id not in shown_realms:
+            shown_realms[realm_id] = shows(RealmRecord[realm_id])
+        if not shown_realms[realm_id]:
+            return None
+    values = json.loads(entry.values or "{}")
+    if entry.kind == "realm_day":
+        if values.get("members", 0) < MEMBERS_MIN:
+            values.pop("members", None)
+        if not any(values.values()):
+            return None
+    return {
+        "id": int(entry._id),
+        "kind": entry.kind,
+        "realm_id": realm_id,
+        "realm_name": entry.realm_name or "",
+        "at": entry.at or 0,
+        "values": values,
+    }
+
+
+# ── Storage ────────────────────────────────────────────────────────────
+
+
+def _add(kind: str, realm_id: str, realm_name: str, at: int, values: dict, key=None) -> None:
+    ActivityEntry(key=key, kind=kind, realm_id=realm_id, realm_name=(realm_name or "")[:NAME_MAX], at=int(at),
+                  values=json.dumps(values))
+    _prune(at)
+
+
+def _add_counts(key: str, kind: str, realm_id: str, realm_name: str, at: int, counts: dict) -> None:
+    """Add ``counts`` to the line ``key`` (one a day), which its first count creates."""
+    entry = ActivityEntry["key", key]
+    if entry is None:
+        _add(kind, realm_id, realm_name, at, counts, key=key)
+        return
+    values = json.loads(entry.values or "{}")
+    for name, n in counts.items():
+        values[name] = values.get(name, 0) + n
+    entry.values = json.dumps(values)
+    entry.at = int(at)
+
+
+def _oldest_id() -> int:
+    return ActivityEntry.max_id() - ActivityEntry.count() + 1
+
+
+def _prune(now: int) -> None:
+    """Drop the oldest entries while there are more than KEEP_MAX or they are older than KEEP_DAYS days."""
+    cutoff = now - KEEP_DAYS * DAY
+    while ActivityEntry.count() > 0:
+        oldest = ActivityEntry.load(str(_oldest_id()))
+        if oldest is None or (ActivityEntry.count() <= KEEP_MAX and (oldest.at or 0) >= cutoff):
+            return
+        oldest.delete()

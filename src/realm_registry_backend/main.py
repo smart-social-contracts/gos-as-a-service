@@ -200,6 +200,7 @@ from api.slugs import (
     resolve_slug_json,
 )
 from api.status import get_status
+from api import activity, activity_poll
 from api.listings import (
     get_listing_details,
     init_details as init_listing_details,
@@ -209,7 +210,7 @@ from api.listings import (
 from _cdk import (
     Async, CallResult, Duration, Func, Opt, Principal, Query, Record, Service,
     StableBTreeMap, Variant, Vec, blob, float64, ic, init, match, nat,
-    nat16, nat64, post_upgrade, query, service_update, text, update, void,
+    nat16, nat64, post_upgrade, query, service_query, service_update, text, update, void,
 )
 from ic_python_db import Database
 from ic_python_logging import get_logger
@@ -249,6 +250,14 @@ class RealmInstallerService(Service):
     def cancel_deployment(self, job_id: text) -> text: ...
     @service_update
     def provision_via_casals(self, job_id: text) -> RResultProvision: ...
+
+# ── Inter-canister: a realm's public reads (activity feed) ─────────────
+
+class RealmReadService(Service):
+    """A Realms GOS backend's generic query: a read operation by name, JSON text in and out."""
+    _arg_types = {"read": "text"}
+    @service_query
+    def read(self, name: text, args: text) -> text: ...
 
 # ── Candid types (must be in main.py for basilisk .did generator) ──────
 
@@ -364,6 +373,10 @@ storage = StableBTreeMap[str, str](memory_id=1, max_key_size=200, max_value_size
 Database.init(db_storage=storage, audit_enabled=True)
 listing_details = StableBTreeMap[str, str](memory_id=2, max_key_size=64, max_value_size=400_000)
 init_listing_details(listing_details)
+# The activity poller's due times (one short row per realm) and the realm answers it keeps (api.activity_poll).
+activity_due = StableBTreeMap[str, str](memory_id=3, max_key_size=64, max_value_size=64)
+activity_snapshots = StableBTreeMap[str, str](memory_id=4, max_key_size=64, max_value_size=32_000)
+activity_poll.init_poll(activity_due, activity_snapshots)
 logger = get_logger("main")
 
 DEPLOYMENT_COST_CREDITS = 5
@@ -406,7 +419,69 @@ def init_canister(config_json: text = "") -> void:
 
         result = apply_env_config_from_json(config_json)
         logger.info(f"init env config: {result}")
+    _arm_activity_timer()
     logger.info("Realm Registry canister initialized")
+
+
+@post_upgrade
+def post_upgrade_canister() -> void:
+    activity_poll.watch_every_realm(_now_s())
+    _arm_activity_timer()  # timers do not survive an upgrade
+
+# ── Activity feed (api.activity) ───────────────────────────────────────
+
+_activity_timer = None
+
+
+def _now_s() -> int:
+    return int(ic.time() / 1_000_000_000)
+
+
+def _arm_activity_timer() -> None:
+    global _activity_timer
+    if _activity_timer is not None:
+        ic.clear_timer(_activity_timer)
+    _activity_timer = ic.set_timer_interval(Duration(activity_poll.config()["tick_seconds"]), _activity_tick)
+
+
+def _activity_tick():
+    try:
+        yield from activity_poll.poll_tick(_now_s(), _read_realm)
+    except Exception as e:
+        logger.error(f"activity tick: {e}\n{traceback.format_exc()}")
+
+
+def _read_realm(realm_id: str, name: str):
+    return RealmReadService(Principal.from_str(realm_id)).read(name, "{}")
+
+
+@query
+def list_activity(from_id: nat, count: nat) -> text:
+    """A page of the activity feed, newest first (at most 50 entries): ``from_id`` 0 for the newest, then ``next``,
+    which is null on the last page. Each entry is data: ``kind``, ``realm_id``, ``realm_name``, ``at`` (unix
+    seconds) and ``values``. Unlisted realms are left out, so a page can be short while ``next`` is set."""
+    try:
+        return json.dumps(activity.list_activity(int(from_id), int(count)))
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)})
+
+
+@update
+def configure_activity(args: text) -> text:
+    """Controller-only. The activity poller's settings, each optional: {tick_seconds, batch, status_every,
+    numbers_every} (seconds; batch is the most realms a tick reads). Returns them all; ``{}`` changes nothing."""
+    try:
+        if not ic.is_controller(ic.caller()):
+            return json.dumps({"success": False, "error": "Only controllers can configure the activity feed"})
+        params = json.loads(args) if args else {}
+        if not isinstance(params, dict):
+            return json.dumps({"success": False, "error": "Expected a JSON object"})
+        result = activity_poll.set_config(params)
+        if result["success"] and "tick_seconds" in params:
+            _arm_activity_timer()
+        return json.dumps(result)
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)})
 
 # ── Registry endpoints ─────────────────────────────────────────────────
 
@@ -881,6 +956,9 @@ def publish_version(args_json: text) -> UpgradeResult:
                 vi.is_latest = False
 
         existing = VersionInfo[version]
+        if not existing:
+            activity.version_released(
+                version, activity.release_notes_url(params.get("backend_wasm_url", "")), int(time.time()))
         if existing:
             existing.backend_wasm_url = params.get("backend_wasm_url", "")
             existing.frontend_tar_url = params.get("frontend_tar_url", "")

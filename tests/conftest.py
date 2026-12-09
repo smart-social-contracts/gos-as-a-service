@@ -47,6 +47,9 @@ def _mock_database():
         Database.init(db_storage=MockStorage(), audit_enabled=False)
     except RuntimeError:
         pass
+    from api import activity_poll
+
+    activity_poll.init_poll(MockStorage(), MockStorage())
     yield
 
 

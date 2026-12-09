@@ -16,6 +16,7 @@ says only how many it left out. Unlisted is not private: the realm itself, its
 
 import json
 
+from api import activity, activity_poll
 from core.env_config import get_installer_id, get_listing_publishers, is_can_test_mode
 from core.models import RealmRecord
 
@@ -224,6 +225,7 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
     except (TypeError, ValueError) as e:
         return {"success": False, "error": str(e)}
 
+    was_shown = activity.shows(record)
     if record is None:
         record = RealmRecord(
             id=listing_id, name=texts["name"], url="", backend_url="", logo="",
@@ -242,6 +244,7 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
         record.last_activity_at = last_activity_at
     if "unlisted" in payload:
         record.unlisted = payload["unlisted"]
+        activity_poll.listing_changed(record, was_shown, int(now))
     if details is not None:
         _details.insert(listing_id, json.dumps(details, separators=(",", ":")))
         record.revision = details["revision"]
