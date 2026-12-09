@@ -148,6 +148,9 @@ Portal URL pattern: `{portal_base}/r/{slug}` (e.g. `https://gos.earth/r/my-realm
 
 **`resolve_slug`** returns slug → realm_id, frontend_canister_id, GOS metadata for the portal router.
 
+**`list_pending_pretty_hostnames`** and **`set_pretty_hostname_status`** are for controllers only: the pending list
+names every claimed slug with its backend, an unlisted realm's too.
+
 ## Deploy pipeline API surface
 
 ### Registry backend (`request_deployment`)
@@ -172,6 +175,9 @@ of its own, which an older release may refuse without failing the deployment. Fr
 setting with its listing (`listing_publish` `unlisted`), so its admins, or its members by vote, as its codex says, can
 change it. Unlisted is not private: `get_realm`, `resolve_slug` and the realm itself answer anyone with its address. A
 `list_listings` page counts the rows it left out (`unlisted`); the globe's counts line shows their sum in gray.
+Because `list_realms` and `list_listings` leave unlisted realms out, ops tools that need every realm do not see them
+either: realms-gos `scripts/cycleops/generate_csv.py` (the CycleOps CSV) and the platform dashboard's
+`realms/[realmId]` page both read `list_realms`.
 
 **Settlement callbacks** (installer → registry, accepted only from the configured `installer_id`):
 
