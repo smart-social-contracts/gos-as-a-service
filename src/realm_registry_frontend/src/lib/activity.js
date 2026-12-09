@@ -123,15 +123,20 @@ export function describeEntry(entry, t, markName = (name) => name) {
 }
 
 // Set around each realm name while the sentence is worded, then split on: the name stays wherever the language puts
-// it. A control character, so no translation holds it; it is taken out of the names themselves.
+// it. A control character, so no translation holds it; it is taken out of everything the entry puts in the sentence
+// (names, department, version, stage), or a value holding it would move the bold onto other words.
 const NAME_MARK = '\u0001';
+
+const unmarked = (value) => (typeof value === 'string' ? value.replaceAll(NAME_MARK, '') : value);
 
 /**
  * The entry's sentence in parts, `[{ text, name }]`: `name` is true on a realm's name, which the panel sets in bold.
  */
 export function entryParts(entry, t) {
-  const mark = (name) => NAME_MARK + String(name ?? '').replaceAll(NAME_MARK, '') + NAME_MARK;
-  return describeEntry(entry, t, mark)
+  const values = Object.fromEntries(Object.entries(entry.values || {}).map(([key, value]) => [key, unmarked(value)]));
+  const clean = { ...entry, realm_name: unmarked(entry.realm_name), values };
+  const mark = (name) => NAME_MARK + String(name ?? '') + NAME_MARK;
+  return describeEntry(clean, t, mark)
     .split(NAME_MARK)
     .map((text, i) => ({ text, name: i % 2 === 1 }))
     .filter((part) => part.text);

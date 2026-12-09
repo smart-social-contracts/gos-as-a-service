@@ -245,6 +245,27 @@ test("a realm's name is set apart in its sentence, wherever the language puts it
   await locale.set('en');
 });
 
+test('a department, version or stage holding the mark moves the bold onto no other words', async () => {
+  const t = await wordsIn('en');
+  const parts = (kind, values, realm) => entryParts(entry(1, kind, values, at(0, 9), realm), t);
+
+  assert.deepEqual(parts('department_created', { department: 'Health\u0001Care' }, 'Northbridge'), [
+    { text: 'Northbridge', name: true },
+    { text: ' created the HealthCare department', name: false },
+  ]);
+  assert.deepEqual(parts('version_released', { version: 'v0.8.\u00011' }, null), [{ text: 'Realms GOS v0.8.1 released', name: false }]);
+  assert.deepEqual(parts('realm_upgraded', { version: '0.9\u0001.2' }, 'Northbridge').filter((p) => p.name), [
+    { text: 'Northbridge', name: true },
+  ]);
+  // A stage the portal has no word for is shown as the registry gives it.
+  assert.deepEqual(parts('stage_changed', { stage: 'gam\u0001ma' }, 'Northbridge'), [
+    { text: 'Northbridge', name: true },
+    { text: ' moved to gamma', name: false },
+  ]);
+  assert.deepEqual(parts('realm_renamed', { previous: 'Lake\u0001side', name: 'Lakeside Commons' }, 'Lakeside Commons')
+    .filter((p) => p.name).map((p) => p.text), ['Lakeside', 'Lakeside Commons']);
+});
+
 test('a release starts with the GOS mark, every other entry with its realm, and the network line with a globe', () => {
   for (const kind of Object.keys(messages.en.activity.kind)) {
     assert.equal(entryIcon(entry(1, kind)), kind === 'version_released' ? 'gos' : 'realm', kind);
