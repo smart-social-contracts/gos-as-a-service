@@ -175,8 +175,6 @@
     selectRealm(event.detail.realmId);
   }
 
-  $: shownRealmIds = new Set(realms.map((r) => r.id));
-
   function handlePanelSelect(event) {
     selectRealm(event.detail.realm.id);
   }
@@ -364,7 +362,7 @@
   <ActivityPanel
     open={activityOpen}
     {backend}
-    realmIds={shownRealmIds}
+    {realms}
     on:close={() => (activityOpen = false)}
     on:select={handleActivitySelect}
   />

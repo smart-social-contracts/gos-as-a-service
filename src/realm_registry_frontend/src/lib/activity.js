@@ -92,10 +92,13 @@ export function describeCounts(values, t) {
     .join(' · ');
 }
 
-/** The entry as a sentence in the visitor's language: "València moved to Beta". */
-export function describeEntry(entry, t) {
+/**
+ * The entry as a sentence in the visitor's language: "València moved to Beta". `markName` wraps each realm name the
+ * sentence holds (both names of a rename).
+ */
+export function describeEntry(entry, t, markName = (name) => name) {
   const v = entry.values || {};
-  const realm = entry.realm_name;
+  const realm = markName(entry.realm_name);
   switch (entry.kind) {
     case 'realm_day':
       return t('activity.kind.realm_day', { values: { realm, counts: describeCounts(v, t) } });
@@ -107,7 +110,7 @@ export function describeEntry(entry, t) {
     case 'version_released':
       return t(`activity.kind.${entry.kind}`, { values: { realm, version: v.version } });
     case 'realm_renamed':
-      return t('activity.kind.realm_renamed', { values: { previous: v.previous, name: v.name } });
+      return t('activity.kind.realm_renamed', { values: { previous: markName(v.previous), name: markName(v.name) } });
     case 'department_created':
     case 'department_removed':
       return t(`activity.kind.${entry.kind}`, { values: { realm, department: v.department } });
@@ -119,7 +122,35 @@ export function describeEntry(entry, t) {
   }
 }
 
+// Set around each realm name while the sentence is worded, then split on: the name stays wherever the language puts
+// it. A control character, so no translation holds it; it is taken out of the names themselves.
+const NAME_MARK = '\u0001';
+
+/**
+ * The entry's sentence in parts, `[{ text, name }]`: `name` is true on a realm's name, which the panel sets in bold.
+ */
+export function entryParts(entry, t) {
+  const mark = (name) => NAME_MARK + String(name ?? '').replaceAll(NAME_MARK, '') + NAME_MARK;
+  return describeEntry(entry, t, mark)
+    .split(NAME_MARK)
+    .map((text, i) => ({ text, name: i % 2 === 1 }))
+    .filter((part) => part.text);
+}
+
+/** What an entry starts with: its realm's logo, or the GOS mark for a release, which is about no one realm. */
+export function entryIcon(entry) {
+  return entry.kind === 'version_released' ? 'gos' : 'realm';
+}
+
+/**
+ * The realm whose logo an entry shows: the directory's realm with the entry's id (its logo, its name now), or, for one
+ * the directory no longer shows, just the name the entry carries, which gives its first letter.
+ */
+export function entryRealm(entry, realmsById) {
+  return realmsById.get(entry.realm_id) || { id: entry.realm_id, name: entry.realm_name };
+}
+
 /** Whether clicking the entry opens its realm: one the directory shows now. */
-export function opensRealm(entry, realmIds) {
-  return Boolean(entry.realm_id) && entry.kind !== 'realm_removed' && realmIds.has(entry.realm_id);
+export function opensRealm(entry, realmsById) {
+  return Boolean(entry.realm_id) && entry.kind !== 'realm_removed' && realmsById.has(entry.realm_id);
 }
