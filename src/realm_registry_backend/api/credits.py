@@ -1,10 +1,19 @@
-import time
 import uuid
 
+from _cdk import ic
 from core.models import CreditTransaction, DeploymentCreditHold, UserCredits
 from ic_python_logging import get_logger
 
 logger = get_logger("credits")
+
+
+def _now() -> float:
+    """Seconds since 1970 on the IC's clock.
+
+    Basilisk's frozen ``time`` (up to v0.17) returns 0, which dated every
+    transaction and hold 1 January 1970.
+    """
+    return ic.time() / 1_000_000_000
 
 
 def get_user_credits(principal_id: str) -> dict:
@@ -37,7 +46,7 @@ def add_user_credits(principal_id: str, amount: int,
         CreditTransaction(
             id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=principal_id,
             amount=amount, transaction_type="topup", description=description,
-            stripe_session_id=stripe_session_id, timestamp=time.time(),
+            stripe_session_id=stripe_session_id, timestamp=_now(),
         )
         return {"success": True, "credits": uc.to_dict()}
     except Exception as e:
@@ -60,7 +69,7 @@ def deduct_user_credits(principal_id: str, amount: int,
         CreditTransaction(
             id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=principal_id,
             amount=-amount, transaction_type="spend", description=description,
-            stripe_session_id="", timestamp=time.time(),
+            stripe_session_id="", timestamp=_now(),
         )
         return {"success": True, "credits": uc.to_dict()}
     except Exception as e:
@@ -107,13 +116,13 @@ def create_deployment_hold(principal_id: str, job_id: str, amount: int,
         uc.balance = bal - amount
         hold = DeploymentCreditHold(
             job_id=job_id, principal_id=principal_id, amount=amount,
-            status="held", reason=description, created_at=time.time(), settled_at=0.0,
+            status="held", reason=description, created_at=_now(), settled_at=0.0,
         )
         CreditTransaction(
             id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=principal_id,
             amount=-amount, transaction_type="hold",
             description=f"{description} (job={job_id})",
-            stripe_session_id="", timestamp=time.time(),
+            stripe_session_id="", timestamp=_now(),
         )
         return {"success": True, "hold": hold.to_dict()}
     except Exception as e:
@@ -138,7 +147,7 @@ def capture_deployment_hold(job_id: str, description: str = "Deployment captured
         uc.total_spent = (uc.total_spent or 0) + (hold.amount or 0)
         hold.status = "captured"
         hold.reason = description
-        hold.settled_at = time.time()
+        hold.settled_at = _now()
         return {"success": True, "hold": hold.to_dict()}
     except Exception as e:
         return {"success": False, "error": str(e)}
@@ -163,7 +172,7 @@ def release_deployment_hold(job_id: str, description: str = "Deployment released
                              total_purchased=0, total_spent=0)
         hold.status = "released"
         hold.reason = description
-        hold.settled_at = time.time()
+        hold.settled_at = _now()
         _log_hold_transaction(hold, "release", hold.amount or 0, description)
         return {"success": True, "hold": hold.to_dict()}
     except Exception as e:
@@ -209,5 +218,5 @@ def _log_hold_transaction(hold, transaction_type: str, amount: int, description:
         id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=hold.principal_id,
         amount=amount, transaction_type=transaction_type,
         description=f"{description} (job={hold.job_id})",
-        stripe_session_id="", timestamp=time.time(),
+        stripe_session_id="", timestamp=_now(),
     )

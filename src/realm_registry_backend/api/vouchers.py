@@ -1,8 +1,9 @@
 """Single-use credit vouchers. The canister stores sha256 checksums only."""
 
 import hashlib
-import time
+import uuid
 
+from _cdk import ic
 from core.models import CreditTransaction, UserCredits, Voucher
 from ic_python_logging import get_logger
 
@@ -12,6 +13,14 @@ MIN_CREDITS = 1
 MAX_CREDITS = 10_000
 INVALID = "invalid voucher code"
 USED = "already used"
+
+
+def _now() -> float:
+    """Seconds since 1970 on the IC's clock.
+
+    Basilisk's frozen ``time`` (up to v0.17) returns 0.
+    """
+    return ic.time() / 1_000_000_000
 
 
 def normalize_code(code: str) -> str:
@@ -76,13 +85,13 @@ def credit_caller(principal_id: str, amount: int, description: str) -> dict:
             total_purchased=amount, total_spent=0,
         )
     CreditTransaction(
-        id=f"tx_v_{hashlib.sha256(f'{principal_id}:{time.time_ns()}'.encode()).hexdigest()[:16]}",
+        id=f"tx_v_{uuid.uuid4().hex[:16]}",
         principal_id=principal_id,
         amount=amount,
         transaction_type="topup",
         description=description,
         stripe_session_id="",
-        timestamp=time.time(),
+        timestamp=_now(),
     )
     return uc.to_dict()
 
@@ -105,7 +114,7 @@ def redeem_voucher(code: str, caller: str) -> dict:
         return {"success": False, "error": INVALID}
     credits = credit_caller(caller, amount, "Voucher")
     voucher.redeemer = caller
-    voucher.redeemed_at = time.time()
+    voucher.redeemed_at = _now()
     logger.info(f"redeemed voucher {stored[:16]} by {caller}")
     return {
         "success": True,
