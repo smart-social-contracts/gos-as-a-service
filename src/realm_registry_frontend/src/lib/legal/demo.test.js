@@ -40,7 +40,7 @@ test('the demo privacy policy names no subnet or node country, since the demo ca
   for (const named of ['Belgium', 'Isle of Man', 'Lithuania', '4utr6', 'c4isl']) {
     assert.ok(!section.includes(named), `${named} is not named`);
   }
-  assert.ok(section.includes('dashboard.internetcomputer.org'), 'points to where the nodes are');
+  assert.match(section, /the Internet Computer dashboard \(dashboard\.internetcomputer\.org\) shows where the nodes/, 'points to where the nodes are');
   assert.ok(section.includes('can change whenever we redeploy the demo'));
   assert.ok(section.includes('GDPR Art. 49(1)(b)'), 'the transfer basis stays');
 });
