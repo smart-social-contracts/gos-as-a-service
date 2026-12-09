@@ -957,7 +957,7 @@ def publish_version(args_json: text) -> UpgradeResult:
         if not version:
             return {"Err": "version is required"}
 
-        now = float(ic.time() / 1_000_000_000)  # time.time() reads 0 in this canister
+        now = float(ic.time() / 1_000_000_000)  # basilisk's frozen time.time() (up to v0.17) returns 0
         for vi in VersionInfo.instances():
             if vi.is_latest:
                 vi.is_latest = False

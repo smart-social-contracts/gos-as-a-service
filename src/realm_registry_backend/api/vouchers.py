@@ -1,6 +1,7 @@
 """Single-use credit vouchers. The canister stores sha256 checksums only."""
 
 import hashlib
+import uuid
 
 from _cdk import ic
 from core.models import CreditTransaction, UserCredits, Voucher
@@ -8,15 +9,15 @@ from ic_python_logging import get_logger
 
 logger = get_logger("vouchers")
 
-
-def _now() -> float:
-    """Seconds since 1970 on the IC's clock. ``time.time()`` reads 0 in this canister."""
-    return ic.time() / 1_000_000_000
-
 MIN_CREDITS = 1
 MAX_CREDITS = 10_000
 INVALID = "invalid voucher code"
 USED = "already used"
+
+
+def _now() -> float:
+    """Seconds since 1970 on the IC's clock: basilisk's frozen ``time`` (up to v0.17) returns 0."""
+    return ic.time() / 1_000_000_000
 
 
 def normalize_code(code: str) -> str:
@@ -81,7 +82,7 @@ def credit_caller(principal_id: str, amount: int, description: str) -> dict:
             total_purchased=amount, total_spent=0,
         )
     CreditTransaction(
-        id=f"tx_v_{hashlib.sha256(f'{principal_id}:{ic.time()}'.encode()).hexdigest()[:16]}",
+        id=f"tx_v_{uuid.uuid4().hex[:16]}",
         principal_id=principal_id,
         amount=amount,
         transaction_type="topup",

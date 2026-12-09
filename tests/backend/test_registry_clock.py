@@ -1,7 +1,8 @@
 """Every time the registry stores comes from the IC's clock.
 
-``time.time()`` reads 0 inside the canister, so a version, a credit transaction, a hold or a voucher dated with it
-showed 1 January 1970. These tests pin ``time.time()`` to 0, as the canister has it, and give the IC a clock of its own.
+Basilisk's frozen ``time`` module (up to v0.17) returns 0 inside the canister, so a version, a credit transaction, a
+hold or a voucher dated with ``time.time()`` showed 1 January 1970. These tests pin ``time.time()`` to 0, as the canister
+has it, and give the IC a clock of its own.
 """
 
 import ast
@@ -15,6 +16,7 @@ from realm_registry_backend.api.credits import (
     add_user_credits,
     capture_deployment_hold,
     create_deployment_hold,
+    deduct_user_credits,
     release_deployment_hold,
 )
 from realm_registry_backend.api.vouchers import (
@@ -30,7 +32,7 @@ from realm_registry_backend.core.models import (
     Voucher,
 )
 
-NOW = 1_796_000_000  # 2026-11-29 UTC
+NOW = 1_796_000_000  # 2026-11-30 00:53:20 UTC
 OWNER = "kpbof-gom7k-b4gsj-sfmka-fvbac-y72nv-sb7f2-b4v4e-4557j-erlzq-2qe"
 BACKEND = Path(__file__).resolve().parents[2] / "src" / "realm_registry_backend"
 
@@ -78,50 +80,50 @@ def test_credits_and_holds_are_dated_now():
     release_deployment_hold("job-2")
     assert DeploymentCreditHold["job-2"].settled_at == NOW
 
-    assert (
-        stamps() == [NOW] * len(stamps()) and len(stamps()) == 4
-    )  # topup, hold, hold, release
+    deduct_user_credits(OWNER, 1)
+
+    assert stamps() == [NOW] * 5  # topup, hold, hold, release, spend
 
 
 def test_a_voucher_is_dated_now_and_each_redemption_has_its_own_transaction():
     for code in ("first", "second"):
         issue_voucher(checksum_for_code(code), 10, is_controller=True)
 
+    # Two messages in one round share ic.time(), so the clock cannot tell their transactions apart either.
     assert redeem_voucher("first", OWNER)["success"]
+    assert redeem_voucher("second", OWNER)["success"]
     assert Voucher[checksum_for_code("first")].redeemed_at == NOW
 
-    basilisk.ic.time.return_value = (NOW + 60) * 1_000_000_000  # a later message
-    assert redeem_voucher("second", OWNER)["success"]
-
     ids = [tx.id for tx in CreditTransaction.instances()]
-    assert (
-        len(ids) == 2 and len(set(ids)) == 2
-    )  # with time.time_ns() both were tx_v_<sha256(principal:0)>
-    assert stamps() == [NOW, NOW + 60]
+    assert len(set(ids)) == len(ids) == 2
+    assert stamps() == [NOW, NOW]
 
 
-def wall_clock_calls(source: str) -> list:
-    """The lines that call time.time() or time.time_ns()."""
+def wall_clock_imports(source: str) -> list:
+    """The lines that import ``time`` or ``datetime``, under any name: both read 0 in the canister."""
+    modules = {"time", "datetime"}
     return [
         node.lineno
         for node in ast.walk(ast.parse(source))
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr in ("time", "time_ns")
-        and isinstance(node.func.value, ast.Name)
-        and node.func.value.id == "time"
+        if (
+            isinstance(node, ast.Import)
+            and any(alias.name in modules for alias in node.names)
+        )
+        or (isinstance(node, ast.ImportFrom) and node.module in modules)
     ]
 
 
-def test_wall_clock_calls_finds_a_call():
-    assert wall_clock_calls("import time\nx = 1\nstamp = time.time()\n") == [3]
-    assert wall_clock_calls('"""time.time() reads 0"""\n') == []
+def test_wall_clock_imports_finds_every_form():
+    assert wall_clock_imports("import time as t\n") == [1]
+    assert wall_clock_imports("x = 1\nfrom time import time\n") == [2]
+    assert wall_clock_imports("import os, datetime\n") == [1]
+    assert wall_clock_imports('"""time.time() reads 0"""\nimport timeit\n') == []
 
 
-def test_the_registry_never_reads_the_wall_clock():
+def test_the_registry_never_imports_the_wall_clock():
     found = {
         str(path.relative_to(BACKEND)): lines
         for path in sorted(BACKEND.rglob("*.py"))
-        if (lines := wall_clock_calls(path.read_text()))
+        if (lines := wall_clock_imports(path.read_text()))
     }
-    assert found == {}, "time.time() reads 0 in the canister: use ic.time()"
+    assert found == {}, "time and datetime read 0 in the canister: use ic.time()"

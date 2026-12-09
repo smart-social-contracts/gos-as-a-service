@@ -8,8 +8,8 @@ logger = get_logger("credits")
 
 
 def _now() -> float:
-    """Seconds since 1970 on the IC's clock. ``time.time()`` reads 0 in this canister, so it dated every
-    transaction and hold 1 January 1970."""
+    """Seconds since 1970 on the IC's clock: basilisk's frozen ``time`` (up to v0.17) returns 0, which dated every transaction and hold
+    1 January 1970."""
     return ic.time() / 1_000_000_000
 
 
