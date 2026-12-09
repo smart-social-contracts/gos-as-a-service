@@ -94,9 +94,16 @@ def test_releases_sort_as_semver_with_or_without_a_v():
 
 @pytest.mark.parametrize("not_a_release", [
     "main", "latest", "", None, "0.8", "0.8.1.2", "0.8.1-", "0.8.1-rc_1", "vv0.8.1", "0.x.1",
+    # Semver numbers have no leading zero: a typo such as 08.1.0 is refused, not read as 8.1.0.
+    "08.1.0", "0.08.1", "0.8.01", "0.8.1-rc.01", "0.8.1-rc..1", "0.8.1-rc.",
 ])
 def test_only_major_minor_patch_is_a_release(not_a_release):
     assert release_key(not_a_release) is None
+
+
+@pytest.mark.parametrize("release", ["0.0.0", "0.10.0", "10.0.0", "0.8.1-rc.0", "0.8.1-0a", "0.8.1-rc-1"])
+def test_a_zero_alone_and_a_zero_inside_a_word_are_allowed(release):
+    assert release_key(release) is not None
 
 
 # ── The setting ────────────────────────────────────────────────────────
@@ -117,7 +124,7 @@ def test_only_a_controller_changes_the_minimum(registry_with_catalog):
     assert _catalog(registry)["min_version"] == "0.8.2"
 
 
-@pytest.mark.parametrize("not_a_release", ["main", "", "0.8"])
+@pytest.mark.parametrize("not_a_release", ["main", "", "0.8", "08.1.0"])
 def test_the_minimum_must_be_a_release(registry_with_catalog, not_a_release):
     registry = registry_with_catalog
     reply = _set_minimum(registry, not_a_release)
@@ -164,9 +171,20 @@ def test_the_minimum_a_later_release_and_main_are_deployed(registry_with_catalog
     assert DeploymentCreditHold["job_1"].principal_id == FOUNDER
 
 
-def test_another_gos_is_not_held_to_the_realms_gos_minimum(registry_with_catalog):
-    reply, _ = _request_deployment(registry_with_catalog, _manifest("0.1.0", gos="monad-gos"))
+@pytest.mark.parametrize("implementation", ["monad-gos", " monad-gos "])
+def test_monad_gos_is_not_held_to_the_realms_gos_minimum(registry_with_catalog, implementation):
+    """The installer strips the implementation before it takes the Monad GOS path, and so does the check."""
+    reply, _ = _request_deployment(registry_with_catalog, _manifest("0.1.0", gos=implementation))
     assert reply["success"] is True, reply
+
+
+@pytest.mark.parametrize("implementation", ["realms-gos", "realms-gos ", " ", "", None, "Realms-GOS", "Monad-GOS",
+                                            "some-other-gos"])
+def test_every_other_implementation_is_held_to_the_minimum(registry_with_catalog, implementation):
+    """Everything but Monad GOS is installed from the Realms GOS stand template, so no spelling escapes the check."""
+    reply, installer_calls = _request_deployment(registry_with_catalog, _manifest("0.8.0", gos=implementation))
+    assert reply["success"] is False and "0.8.1" in reply["error"]
+    assert installer_calls == 0
 
 
 def test_raising_the_minimum_to_0_8_2_hides_and_refuses_0_8_1(registry_with_catalog):

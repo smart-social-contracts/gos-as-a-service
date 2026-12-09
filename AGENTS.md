@@ -174,8 +174,11 @@ minimum, 0.8.1 until a controller sets another: `configure('{"min_realms_gos_ver
 registry's `configure` row of the sheet, then `casals up` (also an init field; `get_env_config` reads it).
 `list_versions` leaves out the releases below it and names it (`min_version`), so the wizard and ggg-mcp offer only
 those; `request_deployment` refuses a manifest whose `deploy_version` or `gos.version` is below it, before any credit
-or installer call. Releases order as semver, `v` or not, a pre-release below its release (`core/release_versions.py`).
-It governs new deployments only, not upgrades, and Realms GOS only. The manifest's version does not pick the wasm on
+or installer call. Releases are written and ordered as semver, `v` or not, a pre-release below its release, no
+leading zeros (`08.1.0` is refused, as a minimum too) (`core/release_versions.py`). It governs new deployments only,
+not upgrades, and every manifest but Monad GOS's (`gos.implementation` exactly `monad-gos` once stripped, as the
+installer matches it): any other spelling is installed from the Realms GOS stand template, so it is held to the
+minimum too. The manifest's version does not pick the wasm on
 the Casals path: the sheet's `stand_template` pin does (`realm-backend@…` in `casals*.json`), so keep that pin at or
 above the minimum.
 

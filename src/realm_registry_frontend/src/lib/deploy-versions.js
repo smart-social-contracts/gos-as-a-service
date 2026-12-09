@@ -2,13 +2,18 @@
  * The Realms GOS versions the create-realm wizard offers: `main`, the file registry's latest build, then the
  * releases in the registry's catalog (`list_versions`). The catalog already leaves out the releases below the
  * registry's minimum (`min_version`), which `request_deployment` refuses; the wizard holds its own build default
- * to the same minimum.
+ * to the same rule as the registry (core/release_versions.py): a release, at or above the minimum.
  */
 import { matchDeployVersion } from './assistant-deploy-request.js';
 
 export const BRANCH_VERSION = 'main';
 
-const RELEASE = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/;
+// Semver without build metadata: numbers without a leading zero, pre-release identifiers non-empty.
+const NUMBER = '(?:0|[1-9]\\d*)';
+const PRE_RELEASE_ID = `(?:${NUMBER}|\\d*[A-Za-z-][0-9A-Za-z-]*)`;
+const RELEASE = new RegExp(
+  `^v?(${NUMBER})\\.(${NUMBER})\\.(${NUMBER})(?:-(${PRE_RELEASE_ID}(?:\\.${PRE_RELEASE_ID})*))?$`,
+);
 
 function parseRelease(version) {
   const m = RELEASE.exec((version || '').trim());
@@ -39,11 +44,14 @@ function compareReleases(a, b) {
   return a.preRelease.length - b.preRelease.length;
 }
 
-/** True when `version` is a release below the release `minimum` ("0.8.0-rc3" is below "0.8.0"). */
-export function isReleaseBelow(version, minimum) {
+/**
+ * True when `version` is a release at or above the release `minimum` ("0.8.0-rc3" is below "0.8.0"), as the
+ * registry's `is_offered_release`. A registry from before the minimum sends none: then any release is.
+ */
+export function isOfferedRelease(version, minimum) {
   const release = parseRelease(version);
   const floor = parseRelease(minimum);
-  return Boolean(release && floor) && compareReleases(release, floor) < 0;
+  return Boolean(release) && (!floor || compareReleases(release, floor) >= 0);
 }
 
 /**
@@ -61,20 +69,34 @@ export function deployVersionOptions(catalog, buildTag) {
       offer(ver, ver + (v.is_latest ? ' (latest release)' : ''));
     }
   }
-  const buildDefault = (buildTag || '').replace(/^v/, '');
-  // A registry from before the minimum sends none, and holds the build default to nothing.
-  if (!isReleaseBelow(buildDefault, catalog?.min_version)) {
+  const buildDefault = (buildTag || '').trim().replace(/^v/, '');
+  if (isOfferedRelease(buildDefault, catalog?.min_version)) {
     offer(buildDefault, `${buildDefault} (build default)`);
   }
   return options;
 }
 
+/** The highest release among `options`: a final release before any pre-release, then by semver. */
+function highestRelease(options) {
+  let best = null;
+  for (const { value } of options) {
+    const release = parseRelease(value);
+    if (!release) continue;
+    const final = !release.preRelease.length;
+    if (!best || final > best.final || (final === best.final && compareReleases(release, best.release) > 0)) {
+      best = { value, release, final };
+    }
+  }
+  return best?.value;
+}
+
 /**
- * The version a resumed wizard draft deploys: the option it names, else the latest release offered, else `main`.
+ * The version a resumed wizard draft deploys: the option it names, else the highest release offered, else `main`.
  * A draft saved before the registry's minimum was raised names a release the catalog no longer offers; the draft
- * falls back here rather than being refused at the last step.
+ * falls back here rather than being refused at the last step. The catalog lists by publication date, so its first
+ * entry is not always the highest release (a patch to an older line is published after the newer line), and a
+ * draft that named a final release is not moved onto a release candidate while a final one is offered.
  */
 export function resumedDeployVersion(options, version) {
-  const latestRelease = options.find((o) => o.value !== BRANCH_VERSION);
-  return matchDeployVersion(options, version) || latestRelease?.value || BRANCH_VERSION;
+  return matchDeployVersion(options, version) || highestRelease(options) || BRANCH_VERSION;
 }
