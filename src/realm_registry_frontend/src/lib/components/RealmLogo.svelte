@@ -1,7 +1,7 @@
 <script>
   /**
    * A realm's logo, or the first letter of its name in a gray square when it has none (or the logo fails to load).
-   * The realm cards show it at 36 px; the Activity panel `small`, with the logo round.
+   * The realm cards show it at 36 px with rounded corners; the Activity panel `small` and round, letter included.
    */
   import { acceptedRealmImageUrl, realmInitial, resolvedRealmLogoUrl } from '$lib/realm-utils.js';
 
@@ -67,10 +67,6 @@
   .small .realm-logo-fallback {
     width: 22px;
     height: 22px;
-    border-radius: 5px;
-  }
-
-  .small .realm-logo {
     border-radius: 50%;
   }
 

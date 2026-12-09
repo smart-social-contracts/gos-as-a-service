@@ -119,7 +119,7 @@
                   <div class="activity-entry">
                     <span class="activity-lead">
                       {#if entryIcon(entry) === 'gos'}
-                        <img class="activity-icon" src={HOST_SPLASH_MARK_PATH} alt="" />
+                        <img class="activity-icon activity-mark" src={HOST_SPLASH_MARK_PATH} alt="" />
                       {:else}
                         <RealmLogo realm={entryRealm(entry, realmsById)} small />
                       {/if}
@@ -269,6 +269,11 @@
     height: 20px;
     color: var(--text-tertiary);
     object-fit: contain;
+  }
+
+  /* The portal's mark is light gray; drawn in the globe's own --text-tertiary (#737373: black, then 45% inverted). */
+  .activity-mark {
+    filter: brightness(0) invert(45%);
   }
 
   ul {

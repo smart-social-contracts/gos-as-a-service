@@ -253,7 +253,28 @@ test('a release starts with the GOS mark, every other entry with its realm, and 
   const network = panel.match(/<p class="activity-network">[\s\S]*?<\/p>/)?.[0] ?? '';
   assert.match(network, /<svg class="activity-icon"[^>]*>\s*<circle/);
   const gos = panel.match(/\{#if entryIcon\(entry\) === 'gos'\}([\s\S]*?)\{:else\}/)?.[1] ?? '';
-  assert.match(gos, /<img class="activity-icon" src=\{HOST_SPLASH_MARK_PATH\}/);
+  assert.match(gos, /<img class="activity-icon activity-mark" src=\{HOST_SPLASH_MARK_PATH\}/);
   assert.equal(HOST_SPLASH_MARK_PATH, '/images/logo.png');
   assert.ok(readFileSync(new URL(`../../static${HOST_SPLASH_MARK_PATH}`, import.meta.url)).length);
+});
+
+test("the release's mark is drawn in the network globe's gray, not the mark's own light one", () => {
+  const panel = readFileSync(new URL('./components/ActivityPanel.svelte', import.meta.url), 'utf8');
+  // brightness(0) makes the mark black; invert(p) then gives it the gray p × 255.
+  const invert = Number(panel.match(/\.activity-mark\s*\{\s*filter:\s*brightness\(0\)\s+invert\((\d+)%\);\s*\}/)?.[1]);
+  const tokens = readFileSync(new URL('./theme/tokens.css', import.meta.url), 'utf8');
+  const tertiary = tokens.match(/--text-tertiary:\s*#([0-9a-f]{6});/i)?.[1] ?? '';
+  assert.match(panel, /\.activity-icon\s*\{[^}]*color:\s*var\(--text-tertiary\)/);
+  assert.equal(Math.round((invert / 100) * 255), parseInt(tertiary.slice(0, 2), 16));
+  assert.equal(tertiary.toLowerCase(), tertiary.slice(0, 2).repeat(3).toLowerCase(), 'the tint is a gray');
+});
+
+test('in the panel a realm without a logo is a round letter like the logos; the cards keep their rounded squares', () => {
+  const logo = readFileSync(new URL('./components/RealmLogo.svelte', import.meta.url), 'utf8');
+  const rule = (selector) => logo.match(new RegExp(`${selector}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  assert.match(rule('\\.realm-logo,\\s*\\.realm-logo-fallback'), /border-radius:\s*8px;/);
+  assert.match(rule('\\.small \\.realm-logo,\\s*\\.small \\.realm-logo-fallback'), /border-radius:\s*50%;/);
+  const smallRadii = [...logo.matchAll(/([^{}]*\.small[^{}]*)\{([^}]*)\}/g)]
+    .flatMap(([, , body]) => [...body.matchAll(/border-radius:\s*([^;]+);/g)].map((m) => m[1]));
+  assert.deepEqual(smallRadii, ['50%'], 'no small rule rounds the logo or the letter differently');
 });
