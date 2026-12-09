@@ -301,8 +301,8 @@ def test_the_network_line_sums_the_day(berlin):
 
 def test_realms_listed_and_removed_and_versions_released():
     _register(BERLIN, "Berlin")
-    activity.version_released("0.9.2", activity.release_notes_url(
-        "https://github.com/smart-social-contracts/realms-gos/releases/download/v0.9.2/realm_backend.wasm.gz"), NOW)
+    activity.version_published(
+        "0.9.2", "https://github.com/smart-social-contracts/realms-gos/releases/download/v0.9.2/realm_backend.wasm.gz")
     mock_ic.caller.return_value = BERLIN
     assert remove_registered_realm(BERLIN)["success"]
 
@@ -312,6 +312,8 @@ def test_realms_listed_and_removed_and_versions_released():
         "version": "0.9.2",
         "notes": "https://github.com/smart-social-contracts/realms-gos/releases/tag/v0.9.2"}) in feed
     assert "realm_listed" not in _kinds()  # an entry about a realm shows while the registry lists it
+    [released] = [e for e in list_activity(0, 50)["entries"] if e["kind"] == "version_released"]
+    assert released["at"] == NOW  # the IC's clock: time.time() reads 0 on the canister
 
 
 # ── Realms the feed never shows ────────────────────────────────────────

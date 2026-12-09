@@ -17,6 +17,7 @@ the live ones are the ids from ``_oldest_id()`` to ``ActivityEntry.max_id()``.
 
 import json
 
+from _cdk import ic
 from core.models import ActivityEntry, RealmRecord
 from ic_python_logging import get_logger
 
@@ -61,6 +62,15 @@ def version_released(version: str, notes_url: str, at: int) -> None:
     """A GOS version was published. Called from that update, which the feed must never fail."""
     try:
         _add("version_released", "", "", at, {"version": version, "notes": notes_url})
+    except Exception as e:
+        logger.error(f"activity: version {version}: {e}")
+
+
+def version_published(version: str, backend_wasm_url: str) -> None:
+    """``publish_version`` stored a new version: its entry, dated by the IC's clock (``time.time()`` reads 0 in this
+    canister), with its release page when the wasm is a GitHub release asset."""
+    try:
+        version_released(version, release_notes_url(backend_wasm_url), int(ic.time() / 1_000_000_000))
     except Exception as e:
         logger.error(f"activity: version {version}: {e}")
 

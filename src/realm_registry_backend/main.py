@@ -957,8 +957,7 @@ def publish_version(args_json: text) -> UpgradeResult:
 
         existing = VersionInfo[version]
         if not existing:
-            activity.version_released(
-                version, activity.release_notes_url(params.get("backend_wasm_url", "")), int(time.time()))
+            activity.version_published(version, params.get("backend_wasm_url", ""))
         if existing:
             existing.backend_wasm_url = params.get("backend_wasm_url", "")
             existing.frontend_tar_url = params.get("frontend_tar_url", "")
