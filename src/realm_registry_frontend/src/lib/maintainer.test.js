@@ -20,15 +20,11 @@ test('about copy names realmsgos.org and points at its contact link', () => {
 	assert.match(page, /about\.link/);
 	const mobileChrome = readFileSync(join(here, 'components/RegistryMobileChrome.svelte'), 'utf-8');
 	assert.match(mobileChrome, /href="\/about"/);
-	const footer = readFileSync(join(here, 'components/RegistryFooter.svelte'), 'utf-8');
-	assert.match(footer, /MAINTAINER_CONTACT_URL/);
-	assert.match(footer, /about\.footer/);
 	for (const file of LOCALES) {
 		const loc = JSON.parse(readFileSync(join(here, 'i18n/locales', file), 'utf-8'));
 		assert.equal(loc.about.link, 'realmsgos.org', file);
 		assert.match(loc.about.body_before, /\S/);
 		assert.match(loc.about.body_after, /\S/);
-		assert.match(loc.about.footer, /realmsgos\.org/);
 		assert.ok(loc.hub.about, file);
 	}
 	const en = JSON.parse(readFileSync(join(here, 'i18n/locales/en.json'), 'utf-8'));
@@ -36,4 +32,22 @@ test('about copy names realmsgos.org and points at its contact link', () => {
 		en.about.body_before + en.about.link + en.about.body_after,
 		'This website is built and maintained by realmsgos.org. Follow that link to get in touch.'
 	);
+});
+
+test('desktop footer: no maintainer line; Terms and Privacy sit left of "Built on the Internet Computer"', () => {
+	const footer = readFileSync(join(here, 'components/RegistryFooter.svelte'), 'utf-8');
+	assert.doesNotMatch(footer, /about\.footer|MAINTAINER_CONTACT_URL/);
+	const icRow = footer.match(/<div class="footer-ic">([\s\S]*?)<\/div>/);
+	assert.ok(icRow, 'footer-ic row');
+	const row = icRow[1];
+	const terms = row.indexOf("footer.terms");
+	const privacy = row.indexOf("footer.privacy");
+	const ic = row.indexOf("footer.built_on_ic");
+	assert.ok(terms >= 0 && privacy > terms && ic > privacy, row);
+	assert.equal(footer.match(/footer\.terms/g).length, 1);
+	assert.equal(footer.match(/footer\.privacy/g).length, 1);
+	for (const file of LOCALES) {
+		const loc = JSON.parse(readFileSync(join(here, 'i18n/locales', file), 'utf-8'));
+		assert.equal(loc.about.footer, undefined, file);
+	}
 });
