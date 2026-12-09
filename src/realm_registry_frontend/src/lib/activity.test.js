@@ -5,6 +5,7 @@ import { get } from 'svelte/store';
 import { addMessages, format, init, locale } from 'svelte-i18n';
 
 import {
+  addPage,
   countParts,
   dayLabel,
   describeCounts,
@@ -88,6 +89,15 @@ test('two network lines in one local day are added up', () => {
     NOON,
   );
   assert.deepEqual(day.network, { votes: 5, members: 1 });
+});
+
+test('a network line two pages carry is counted once', () => {
+  const line = entry(9, 'network_day', { proposals: 3 }, at(0, 11), null);
+  const first = [entry(12, 'realm_listed', {}, at(0, 12)), line];
+  const second = [entry(10, 'stage_changed', {}, at(0, 10)), line, entry(8, 'realm_listed', {}, at(0, 9))];
+  const entries = addPage(first, second);
+  assert.deepEqual(entries.map((e) => e.id), [12, 9, 10, 8]);
+  assert.deepEqual(groupByDay(entries, NOON)[0].network, { proposals: 3 });
 });
 
 test('a day is today, yesterday or its date', async () => {

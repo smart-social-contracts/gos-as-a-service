@@ -5,7 +5,7 @@
    */
   import { createEventDispatcher } from 'svelte';
   import { _, locale } from 'svelte-i18n';
-  import { dayLabel, describeCounts, describeEntry, entryTime, fetchActivityPage, groupByDay, opensRealm } from '$lib/activity.js';
+  import { addPage, dayLabel, describeCounts, describeEntry, entryTime, fetchActivityPage, groupByDay, opensRealm } from '$lib/activity.js';
 
   export let open = false;
   /** The registry backend actor; the panel reads nothing until it is set and the panel is open. */
@@ -40,7 +40,7 @@
     failed = false;
     try {
       const page = await fetchActivityPage(backend, fromId);
-      entries = fresh ? page.entries : [...entries, ...page.entries];
+      entries = fresh ? page.entries : addPage(entries, page.entries);
       next = page.next;
       now = Date.now();
     } catch (err) {

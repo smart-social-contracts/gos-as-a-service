@@ -11,14 +11,18 @@ The feed never shows an unlisted realm or a listing with no canister: nothing is
 a realm shows only while the registry lists that realm. The one exception is ``realm_removed``, which is written only
 for a listed realm.
 
-It keeps KEEP_DAYS days and at most KEEP_MAX entries. Entries are deleted oldest first and only there (``_prune``), so
-the live ones are the ids from ``_oldest_id()`` to ``ActivityEntry.max_id()``.
+It keeps KEEP_DAYS days and at most KEEP_MAX entries, pruned when an entry is added and at every tick of the poller.
+Entries are deleted oldest first and only there (``prune``), so the live ones are the ids from ``_oldest_id()`` to
+``ActivityEntry.max_id()``.
+
+A day line keeps the id of its first count while its ``at`` moves on, so on a busy day it sits below newer entries. A
+realm's line shows on the page that holds it; the network's is added to every page that shows its day.
 """
 
 import json
 
 from _cdk import ic
-from core.models import ActivityEntry, RealmRecord
+from core.models import ActivityEntry, RealmRecord, VersionInfo
 from ic_python_logging import get_logger
 
 logger = get_logger("activity")
@@ -59,18 +63,17 @@ def realm_removed(record, at: int) -> None:
 
 
 def version_released(version: str, notes_url: str, at: int) -> None:
-    """A GOS version was published. Called from that update, which the feed must never fail."""
-    try:
-        _add("version_released", "", "", at, {"version": version, "notes": notes_url})
-    except Exception as e:
-        logger.error(f"activity: version {version}: {e}")
+    """A GOS version was published."""
+    _add("version_released", "", "", at, {"version": version, "notes": notes_url})
 
 
 def version_published(version: str, backend_wasm_url: str) -> None:
-    """``publish_version`` stored a new version: its entry, dated by the IC's clock (``time.time()`` reads 0 in this
-    canister), with its release page when the wasm is a GitHub release asset."""
+    """``publish_version`` is about to store ``version``: its entry, unless the catalog has the version already (a
+    republish), dated by the IC's clock (``time.time()`` reads 0 in this canister), with its release page when the
+    wasm is a GitHub release asset. Called from that update, which the feed must never fail."""
     try:
-        version_released(version, release_notes_url(backend_wasm_url), int(ic.time() / 1_000_000_000))
+        if VersionInfo[version] is None:
+            version_released(version, release_notes_url(backend_wasm_url), int(ic.time() / 1_000_000_000))
     except Exception as e:
         logger.error(f"activity: version {version}: {e}")
 
@@ -136,6 +139,11 @@ def list_activity(from_id: int, count: int) -> dict:
         view = _view(entry, shown_realms) if entry is not None else None
         if view is not None:
             entries.append(view)
+    # The network line of each day the page shows, wherever its id put it (the portal drops one it has already).
+    for day in sorted({view["at"] // DAY for view in entries}, reverse=True):
+        line = ActivityEntry["key", f"network_day/{day}"]
+        if line is not None and all(view["id"] != int(line._id) for view in entries):
+            entries.append(_view(line, shown_realms))
     return {"success": True, "entries": entries, "next": stop - 1 if stop - 1 >= oldest else None}
 
 
@@ -168,8 +176,8 @@ def _view(entry, shown_realms: dict):
 
 def _add(kind: str, realm_id: str, realm_name: str, at: int, values: dict, key=None) -> None:
     ActivityEntry(key=key, kind=kind, realm_id=realm_id, realm_name=(realm_name or "")[:NAME_MAX], at=int(at),
-                  values=json.dumps(values))
-    _prune(at)
+                  values=json.dumps(values, ensure_ascii=False))
+    prune(at)
 
 
 def _add_counts(key: str, kind: str, realm_id: str, realm_name: str, at: int, counts: dict) -> None:
@@ -189,7 +197,7 @@ def _oldest_id() -> int:
     return ActivityEntry.max_id() - ActivityEntry.count() + 1
 
 
-def _prune(now: int) -> None:
+def prune(now: int) -> None:
     """Drop the oldest entries while there are more than KEEP_MAX or they are older than KEEP_DAYS days."""
     cutoff = now - KEEP_DAYS * DAY
     while ActivityEntry.count() > 0:

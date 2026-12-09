@@ -17,6 +17,13 @@ export async function fetchActivityPage(backend, fromId = 0, count = PAGE_SIZE) 
   return { entries: reply.entries || [], next: reply.next ?? null };
 }
 
+/** The entries read so far and the next page's: a page carries the network line of each day it shows, which an
+ * earlier page may have carried already. */
+export function addPage(entries, page) {
+  const have = new Set(entries.map((entry) => entry.id));
+  return [...entries, ...page.filter((entry) => !have.has(entry.id))];
+}
+
 /** The non-zero counts of a day line, in panel order: `[{ name, count }]`. */
 export function countParts(values = {}) {
   return COUNTS.filter((name) => Number(values[name]) > 0).map((name) => ({ name, count: Number(values[name]) }));

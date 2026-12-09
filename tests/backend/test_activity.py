@@ -12,7 +12,7 @@ from api.activity import DAY, KEEP_DAYS, KEEP_MAX, list_activity
 from api.listings import publish_listing
 from api.registry import register_realm_by_caller, remove_registered_realm
 from core.env_config import apply_env_config
-from core.models import ActivityEntry, RealmRecord, RegistryConfig
+from core.models import ActivityEntry, RealmRecord, RegistryConfig, VersionInfo
 
 mock_ic = basilisk.ic
 
@@ -54,6 +54,7 @@ class FakeRealm:
         self.votes = 0
         self.tenders_open = 0
         self.departments = ["Finance"]
+        self.zones = []
         self.before_v080 = False  # set: realm_numbers answers members, proposals and votes only
         self.fails = False
 
@@ -62,7 +63,7 @@ class FakeRealm:
             return {"ok": True, "version": self.version, "build_variant": "production", "status": self.stage,
                     "name": self.name, "canister": "", "operations": 120}
         reply = {"ok": True, "members": self.members, "proposals": self.proposals, "votes": self.votes,
-                 "proposals_open": 0, "active": 0, "active_since": 0, "zones": [], "cases": 0,
+                 "proposals_open": 0, "active": 0, "active_since": 0, "zones": self.zones, "cases": 0,
                  "tenders_open": self.tenders_open,
                  "departments": [{"name": d, "description": ""} for d in self.departments]}
         if self.members_counted is not None:
@@ -78,10 +79,13 @@ def _fresh():
         realm.delete()
     for entry in list(ActivityEntry.instances()):
         entry.delete()
+    for version in list(VersionInfo.instances()):
+        version.delete()
     for row in list(RegistryConfig.instances()):
         if row.key.startswith("activity:"):
             row.delete()
     activity_poll.init_poll(_Storage(), _Storage())
+    activity_poll._in_flight.clear()
     apply_env_config({"listing_publishers": [PUBLISHER], "installer_id": ""})
     mock_ic.is_controller.return_value = False
     mock_ic.time.return_value = NOW * 1_000_000_000
@@ -97,11 +101,21 @@ def _register(realm_id, name, unlisted=None):
 
 def _tick(now, realms):
     """Run one tick at ``now``; ``realms`` maps a realm id to its FakeRealm. Returns the calls it made."""
-    calls = []
+    tick, call = _start(now)
+    return _finish(tick, call, realms)
+
+
+def _start(now):
+    """Start a tick at ``now`` and leave its first call unanswered: (the tick, that call, None when it made none)."""
     tick = activity_poll.poll_tick(now, lambda realm_id, name: (realm_id, name))
+    return tick, next(tick, None)
+
+
+def _finish(tick, call, realms):
+    """Answer ``call`` and every call after it from ``realms``; the calls answered."""
+    calls = []
     try:
-        call = next(tick)
-        while True:
+        while call is not None:
             calls.append(call)
             realm = realms[call[0]]
             if realm.fails:
@@ -114,14 +128,20 @@ def _tick(now, realms):
 
 
 def _feed():
-    """Every entry the feed shows, newest first, as (kind, realm name, values)."""
-    shown, from_id = [], 0
+    """Every entry the feed shows, newest first, as (kind, realm name, values); once each, as the portal keeps them."""
+    shown, seen, from_id = [], set(), 0
     while True:
         page = list_activity(from_id, 50)
-        shown += [(e["kind"], e["realm_name"], e["values"]) for e in page["entries"]]
+        shown += [(e["kind"], e["realm_name"], e["values"]) for e in page["entries"] if e["id"] not in seen]
+        seen |= {e["id"] for e in page["entries"]}
         if page["next"] is None:
             return shown
         from_id = page["next"]
+
+
+def _stored_kinds():
+    """The kinds of every entry stored, shown or not."""
+    return [entry.kind for entry in ActivityEntry.instances()]
 
 
 def _kinds():
@@ -198,6 +218,70 @@ def test_a_realm_that_answers_without_the_read_is_skipped(berlin):
     assert "department_removed" not in _kinds()
 
 
+def test_a_tick_that_overlaps_a_slow_one_picks_other_realms():
+    activity_poll.set_config({"batch": 3})
+    realms = {}
+    for i in range(6):
+        realm_id = f"realm-{i}"
+        activity_poll.watch(realm_id, NOW - 100 * i)
+        realms[realm_id] = FakeRealm(realm_id)
+        RealmRecord(id=realm_id, name=realm_id, created_at=0.0, listing_status="live")
+
+    slow, call = _start(NOW)  # realm-5, 4 and 3; realm-5 does not answer yet
+    assert call == ("realm-5", "status")
+
+    assert {realm_id for realm_id, _ in _tick(NOW + 60, realms)} == {"realm-0", "realm-1", "realm-2"}
+
+
+def test_a_realm_whose_call_is_out_is_not_called_again(berlin):
+    slow, call = _start(NOW + HOUR)
+    assert call == (BERLIN, "status")
+
+    assert _tick(NOW + 2 * HOUR, {BERLIN: berlin}) == []  # due again, but its call has not returned
+    _finish(slow, call, {BERLIN: berlin})
+    assert _tick(NOW + 3 * HOUR, {BERLIN: berlin}) == [(BERLIN, "status")]
+
+
+def test_a_reply_over_the_cap_is_refused(berlin):
+    berlin.departments = ["Finance", "Housing"]
+    berlin.zones = [{"h3_index": "8a1fb46622dffff", "name": "z" * 80}] * (activity_poll.REPLY_MAX // 100)
+    _tick(NOW + 6 * HOUR, {BERLIN: berlin})
+    assert "department_created" not in _kinds()
+
+    berlin.zones = []
+    _tick(NOW + 12 * HOUR, {BERLIN: berlin})
+    assert "department_created" in _kinds()  # the refused reply left the baseline as it was
+
+
+def test_an_entry_that_fails_is_lost_once_and_the_others_are_written(berlin, monkeypatch):
+    berlin.version, berlin.departments = "0.9.2", ["Finance", "Housing"]
+
+    def refused(*args):
+        raise RuntimeError("entry refused")
+
+    monkeypatch.setattr(activity, "status_changed", refused)
+    _tick(NOW + 6 * HOUR, {BERLIN: berlin})
+    monkeypatch.undo()
+    _tick(NOW + 7 * HOUR, {BERLIN: berlin})
+
+    assert _kinds() == ["department_created", "realm_listed"]
+
+
+def test_an_answer_that_cannot_be_kept_writes_no_entry(berlin):
+    class Full(_Storage):
+        def insert(self, key, value):
+            raise ValueError("value too large")
+
+    full = Full()
+    full.data = dict(activity_poll._snapshots.data)  # Berlin's baseline
+    activity_poll.init_poll(activity_poll._due, full)
+    berlin.stage = "beta"
+    _tick(NOW + HOUR, {BERLIN: berlin})
+    _tick(NOW + 2 * HOUR, {BERLIN: berlin})
+
+    assert "stage_changed" not in _kinds()
+
+
 # ── What the feed shows ────────────────────────────────────────────────
 
 
@@ -223,6 +307,30 @@ def test_a_name_given_in_setup_is_not_a_rename():
     _tick(NOW + HOUR, {BERLIN: realm})
 
     assert "realm_renamed" not in _kinds()
+
+
+def test_a_long_rename_is_cut_and_written_once():
+    _register(BERLIN, "Berlin")
+    realm = FakeRealm("柏\x01" * 300)
+    _tick(NOW, {BERLIN: realm})
+    realm.name, realm.version = "林" * 600, "0.9.2"
+    _tick(NOW + HOUR, {BERLIN: realm})
+    _tick(NOW + 2 * HOUR, {BERLIN: realm})
+
+    assert _kinds() == ["realm_renamed", "realm_upgraded", "realm_listed"]
+    assert ("realm_renamed", "Berlin", {"name": "林" * 128, "previous": "柏" * 128}) in _feed()
+
+
+def test_whatever_a_realm_answers_is_kept_within_a_snapshot_row():
+    _register(BERLIN, "Berlin")
+    realm = FakeRealm("🏛" * 600)
+    realm.version = realm.stage = "🏛" * 600
+    realm.departments = [f"{i:03d}" + "🏛" * 600 for i in range(80)]
+    _tick(NOW, {BERLIN: realm})
+
+    kept = activity_poll._snapshots.get(BERLIN)
+    assert len(kept.encode()) <= 32_000  # the map's max_value_size (main.py)
+    assert len(json.loads(kept)["realm_numbers"]["departments"]) == activity_poll.DEPARTMENTS_MAX
 
 
 def test_departments_created_and_removed_are_one_entry_each(berlin):
@@ -335,6 +443,7 @@ def test_a_realm_that_becomes_unlisted_leaves_the_feed(berlin):
     assert publish_listing({"unlisted": True}, BERLIN, False, float(NOW + HOUR + 60))["success"]
     assert _tick(NOW + 2 * HOUR, {BERLIN: berlin}) == []
     assert _feed() == [("network_day", "", {"realms": 1})]  # a sum, which names no realm
+    assert activity_poll.due_batch(NOW + 30 * DAY, 10) == []  # no longer watched
 
 
 def test_a_realm_listed_again_starts_from_a_new_baseline(berlin):
@@ -357,12 +466,63 @@ def test_a_listing_with_no_canister_is_never_watched_nor_shown():
     assert _feed() == []
 
 
+def test_removing_a_realm_the_feed_does_not_show_writes_nothing():
+    _register(BERLIN, "Berlin", unlisted=True)
+    assert remove_registered_realm(BERLIN)["success"]
+    assert publish_listing({"id": "valencia-demo", "name": "València"}, PUBLISHER, False, float(NOW))["success"]
+    mock_ic.caller.return_value = PUBLISHER
+    assert remove_registered_realm("valencia-demo")["success"]
+
+    assert _stored_kinds() == []
+
+
+def test_a_listed_realm_registering_again_joins_once():
+    _register(BERLIN, "Berlin")
+    _register(BERLIN, "Berlin", unlisted=False)
+
+    assert _kinds() == ["realm_listed"]
+
+
+def test_a_realm_listed_again_before_it_is_polled_starts_from_a_new_baseline(berlin):
+    publish_listing({"unlisted": True}, BERLIN, False, float(NOW + 60))
+    berlin.stage = "beta"
+    publish_listing({"unlisted": False}, BERLIN, False, float(NOW + 120))
+    _tick(NOW + 180, {BERLIN: berlin})
+    _tick(NOW + 2 * HOUR, {BERLIN: berlin})
+
+    assert "stage_changed" not in _kinds()
+
+
+def test_a_realm_unlisted_while_its_call_is_out_keeps_nothing(berlin):
+    berlin.stage = "beta"
+    tick, call = _start(NOW + HOUR)
+    publish_listing({"unlisted": True}, BERLIN, False, float(NOW + HOUR))
+    _finish(tick, call, {BERLIN: berlin})
+
+    assert "stage_changed" not in _stored_kinds()
+
+
+def test_a_realm_gone_from_the_registry_is_no_longer_watched(berlin):
+    RealmRecord[BERLIN].delete()
+    _tick(NOW + HOUR, {BERLIN: berlin})
+
+    assert activity_poll.due_batch(NOW + 30 * DAY, 10) == []
+
+
 def test_realms_that_predate_the_feed_are_watched_after_an_upgrade():
     RealmRecord(id=BERLIN, name="Berlin", created_at=0.0, listing_status="live")
     RealmRecord(id=TOKYO, name="Tokyo", created_at=0.0, listing_status="live", unlisted=True)
     activity_poll.watch_every_realm(NOW)
 
     assert activity_poll.due_batch(NOW, 10) == [(BERLIN, ["status", "realm_numbers"])]
+
+
+def test_every_realm_is_watched_after_an_upgrade_past_the_first_page():
+    for i in range(60):
+        RealmRecord(id=f"realm-{i:02d}", name=f"realm-{i:02d}", created_at=0.0, listing_status="live")
+    activity_poll.watch_every_realm(NOW)
+
+    assert len(activity_poll.due_batch(NOW, 100)) == 60
 
 
 # ── Keeping and reading ────────────────────────────────────────────────
@@ -385,6 +545,36 @@ def test_at_most_a_thousand_entries_are_kept():
     assert ActivityEntry.count() == KEEP_MAX
     versions = [values["version"] for _, _, values in _feed()]
     assert versions[0] == f"0.{KEEP_MAX + 4}.0" and versions[-1] == "0.5.0"
+
+
+def test_a_quiet_registry_still_drops_entries_past_thirty_days():
+    activity.version_released("0.9.2", "", NOW)
+    _tick(NOW + (KEEP_DAYS + 1) * DAY, {})
+
+    assert _feed() == []
+
+
+def test_each_page_carries_the_network_line_of_its_days(berlin):
+    assert [e["kind"] for e in list_activity(0, 50)["entries"]] == ["network_day", "realm_listed"]  # once
+    for i in range(60):
+        activity.version_released(f"0.{i}.0", "", NOW + i)
+
+    page = list_activity(0, 50)["entries"]
+    assert [e["values"] for e in page if e["kind"] == "network_day"] == [{"realms": 1}]
+    assert len(page) == 51
+
+
+def test_a_republished_version_writes_nothing():
+    VersionInfo(id="0.9.2", version="0.9.2", is_latest=True)
+    activity.version_published("0.9.2", "")
+
+    assert _stored_kinds() == []
+
+
+def test_publishing_a_version_never_fails_for_the_feed():
+    activity.version_published("0.9.3", 5)  # not a URL: no entry, and no error for publish_version
+
+    assert _stored_kinds() == []
 
 
 def test_the_feed_is_read_a_page_at_a_time_newest_first():

@@ -13,6 +13,15 @@ round.
 The due times live in a stable map of their own, one short row per realm, so choosing a batch reads no realm records.
 The last answers live in another (``snapshots``), read only for the realms polled. The values are changeable by a
 controller (``set_config``).
+
+Any canister can register itself as a realm, so what one realm can make the registry hold is bounded: one call at a
+time (``_in_flight``), a reply of at most REPLY_MAX characters, and a kept answer of short texts (``_short``) and at
+most DEPARTMENTS_MAX department names, which fits the snapshot map's rows.
+
+Limit: a realm's call has no deadline (basilisk has no bounded-wait calls yet). A realm that never answers holds one
+call context open until the registry is next upgraded, which empties ``_in_flight``; and a canister with an open call
+context never reaches Stopped. Until basilisk has bounded-wait calls, upgrade the registry without stopping it, as the
+Casals conductor's ``canister_upgrade`` does.
 """
 
 import json
@@ -24,6 +33,11 @@ from ic_python_logging import get_logger
 logger = get_logger("activity_poll")
 
 READS = ("status", "realm_numbers")
+# Above the largest reply a realm sends within realms-gos's own limits: 1,000 zones (its ZONES_MAX) with 80-character
+# names in a non-Latin script, escaped, come to about 525,000 characters.
+REPLY_MAX = 600_000
+# 53 texts of 128 characters (status, departments) at 4 bytes each fit a snapshot row (32,000 bytes) with room.
+DEPARTMENTS_MAX = 50
 DEFAULTS = {"tick_seconds": 60, "batch": 10, "status_every": 3600, "numbers_every": 6 * 3600}
 LIMITS = {
     "tick_seconds": (10, 3600),
@@ -35,6 +49,7 @@ _CONFIG_KEY = "activity:{}"
 
 _due = None  # realm id -> "<status due> <realm_numbers due>", unix seconds
 _snapshots = None  # realm id -> JSON {read name: the last answer kept}
+_in_flight = set()  # realms whose call has not returned; the heap, so an upgrade empties it
 
 
 def init_poll(due_storage, snapshot_storage) -> None:
@@ -81,10 +96,11 @@ def set_config(params: dict) -> dict:
 
 def listing_changed(record, was_shown: bool, now: int) -> None:
     """The registry stored a realm: one the feed did not show and now does joined the directory, and is polled from
-    now on. Called from the registry's updates, which the feed must never fail."""
+    now on, from a new baseline. Called from the registry's updates, which the feed must never fail."""
     try:
         if activity.shows(record) and not was_shown:
             activity.realm_listed(record, now)
+            forget(record.id)
             watch(record.id, now)
     except Exception as e:
         logger.error(f"activity: listing {record.id}: {e}")
@@ -127,7 +143,10 @@ def watch_every_realm(now: int) -> None:
 def due_batch(now: int, batch: int) -> list:
     """``(realm id, [reads due])`` for at most ``batch`` realms, the most overdue first."""
     due = []
+    # The calls a tick makes are bounded; this scan of every watched realm is not, and is cheap at today's size.
     for realm_id, row in _due.items():
+        if realm_id in _in_flight:
+            continue
         times = _due_times(row)
         reads = [read for read in READS if times[read] <= now]
         if reads:
@@ -139,8 +158,9 @@ def due_batch(now: int, batch: int) -> list:
 def poll_tick(now: int, read):
     """Generator: poll the realms that are due. ``read(realm_id, name)`` returns the inter-canister call to yield.
 
-    A realm's due times move on before it is called, so a realm that fails waits for its next due time, and a tick
-    that overlaps a slow one picks other realms."""
+    The batch's due times move on before the first call, so a realm that fails waits for its next due time, and a
+    tick that overlaps a slow one picks other realms. A realm whose call is out is skipped until it returns."""
+    activity.prune(now)
     settings = config()
     batch = due_batch(now, settings["batch"])
     for realm_id, reads in batch:
@@ -149,8 +169,12 @@ def poll_tick(now: int, read):
         if not _polled(realm_id):
             continue
         answers = {}
-        for name in reads:
-            answers[name] = yield from _ask(read, realm_id, name)
+        _in_flight.add(realm_id)
+        try:
+            for name in reads:
+                answers[name] = yield from _ask(read, realm_id, name)
+        finally:
+            _in_flight.discard(realm_id)
         try:
             _keep(realm_id, answers, now)
         except Exception as e:
@@ -158,16 +182,12 @@ def poll_tick(now: int, read):
 
 
 def _polled(realm_id: str) -> bool:
-    """Whether to call the realm. One that left the registry stops being watched; one the feed does not show (now
-    unlisted) loses its kept answers, so that it starts from a new baseline if it is listed again."""
-    record = RealmRecord[realm_id]
-    if record is None:
-        forget(realm_id)
-        return False
-    if not activity.shows(record):
-        _snapshots.remove(realm_id)
-        return False
-    return True
+    """Whether to call the realm. One the feed no longer shows (gone from the registry, or unlisted) stops being
+    watched; listed again, it is watched from a new baseline (``listing_changed``)."""
+    if activity.shows(RealmRecord[realm_id]):
+        return True
+    forget(realm_id)
+    return False
 
 
 def _ask(read, realm_id: str, name: str):
@@ -181,49 +201,65 @@ def _ask(read, realm_id: str, name: str):
 
 
 def _keep(realm_id: str, answers: dict, now: int) -> None:
-    """Compare each answer with the one kept before (none: this one is the baseline), then keep it."""
+    """Keep each answer, then compare it with the one kept before (none: this one is the baseline). Kept first, so an
+    entry that fails to be written is lost once, never written again at the next poll."""
     record = RealmRecord[realm_id]  # read again: the realm may have changed while the calls were out
     if not activity.shows(record):
         return
     kept = json.loads(_snapshots.get(realm_id) or "{}")
+    changes = []
     for name, answer in answers.items():
         if answer is None:
             continue
-        before = kept.get(name)
-        if before is not None:
-            compare = activity.status_changed if name == "status" else activity.numbers_changed
-            compare(record, before, answer, now)
+        if kept.get(name) is not None:
+            changes.append((name, kept[name], answer))
         kept[name] = answer
-    _snapshots.insert(realm_id, json.dumps(kept, separators=(",", ":")))
+    _snapshots.insert(realm_id, json.dumps(kept, ensure_ascii=False, separators=(",", ":")))
+    for name, before, answer in changes:
+        compare = activity.status_changed if name == "status" else activity.numbers_changed
+        try:
+            compare(record, before, answer, now)
+        except Exception as e:
+            logger.error(f"activity: {realm_id} {name}: {e}")
 
 
 def parse_answer(name: str, result):
     """The fields the feed compares, from a ``read`` reply (an inter-canister result holding JSON text), or None
-    when the realm refused the read or answered something else."""
+    when the realm refused the read, answered something else, or more than REPLY_MAX characters."""
     if isinstance(result, dict):
         if result.get("Err") is not None:
             return None
         result = result.get("Ok")
+    if len(result) > REPLY_MAX:
+        return None
     reply = json.loads(result)
     if not reply.get("ok"):
         return None
     if name == "status":
-        return {"version": str(reply["version"]), "stage": str(reply["status"]), "name": str(reply["name"])}
+        return {"version": _short(reply["version"]), "stage": _short(reply["status"]), "name": _short(reply["name"])}
     # A demo realm shows a head count of its own; the members it counts are the ones that join. A release before
     # v0.8.0 answers members, proposals and votes only: what it leaves out is None, never compared.
     members = reply.get("members_counted") if reply.get("members_simulated") else reply.get("members")
     departments = reply.get("departments")
+    if departments is not None:
+        departments = sorted({_short(d["name"]) for d in departments})[:DEPARTMENTS_MAX]
     return {
         "members": _count(members),
         "proposals": _count(reply.get("proposals")),
         "votes": _count(reply.get("votes")),
         "tenders_open": _count(reply.get("tenders_open")),
-        "departments": None if departments is None else sorted(str(d["name"]) for d in departments),
+        "departments": departments,
     }
 
 
 def _count(value):
     return None if value is None else int(value)
+
+
+def _short(value) -> str:
+    """A realm's text as the feed keeps it: without control characters, at most NAME_MAX characters. Whatever a realm
+    answers, an entry about it then fits its 1,024 characters (two names, each escaped to at most twice its length)."""
+    return "".join(c for c in str(value) if c >= " " and not "\x7f" <= c <= "\x9f")[: activity.NAME_MAX]
 
 
 def _due_times(row: str) -> dict:
