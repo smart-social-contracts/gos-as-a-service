@@ -293,12 +293,13 @@
     }
   }
 
-  /* Phones: the width of the screen less 16 px a side, above the bottom chrome. */
+  /* Phones: the width of the screen less 16 px a side, above the realm figures and links of the bottom chrome
+     (about 4.75rem tall: the figures, the stages, the links, the version). */
   @media (max-width: 767px) {
     .activity-panel {
       left: 16px;
       width: calc(100vw - 32px);
-      bottom: calc(var(--registry-mobile-safe-bottom) + env(safe-area-inset-bottom, 0px) + 0.5rem);
+      bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
     }
   }
 
