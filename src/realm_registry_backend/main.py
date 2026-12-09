@@ -215,6 +215,7 @@ from _cdk import (
 from ic_python_db import Database
 from ic_python_logging import get_logger
 from core.models import ActivatedPrincipal, InvitationCode, RegistryConfig, VersionInfo
+from core.release_versions import deployment_version_error, is_offered_release
 
 # ── Inter-canister: realm_installer ────────────────────────────────────
 
@@ -811,7 +812,11 @@ def request_deployment(manifest_json: text) -> Async[text]:
         network = manifest.get("network", "")
         realm_name = manifest.get("name", "unknown")
 
-        from core.env_config import is_can_test_mode
+        from core.env_config import get_min_realms_gos_version, is_can_test_mode
+
+        version_error = deployment_version_error(manifest, get_min_realms_gos_version())
+        if version_error:
+            return json.dumps({"success": False, "error": version_error})
 
         skip_credits = is_can_test_mode()
         if not skip_credits:
@@ -995,11 +1000,15 @@ def get_latest_version() -> UpgradeResult:
 
 @query
 def list_versions() -> text:
-    """List all published versions."""
+    """The published releases a new realm may be deployed on, newest first: those at or above ``min_version``,
+    which a controller sets with ``configure`` (``min_realms_gos_version``)."""
     try:
-        versions = [vi.to_dict() for vi in VersionInfo.instances()]
+        from core.env_config import get_min_realms_gos_version
+
+        minimum = get_min_realms_gos_version()
+        versions = [vi.to_dict() for vi in VersionInfo.instances() if is_offered_release(vi.version, minimum)]
         versions.sort(key=lambda v: v.get("published_at", 0), reverse=True)
-        return json.dumps({"success": True, "versions": versions})
+        return json.dumps({"success": True, "min_version": minimum, "versions": versions})
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)})
 
@@ -1282,7 +1291,8 @@ def list_activated_principals() -> text:
 
 @update
 def configure(args_json: text) -> GenericResult:
-    """Controller-only. Set descriptor env: portal_url, billing_url, can_test_mode."""
+    """Controller-only. Set descriptor env: portal_url, billing_url, can_test_mode, min_realms_gos_version (the
+    oldest Realms GOS release a new realm may be deployed on), ... (core/env_config.py)."""
     try:
         from core.env_config import configure_registry
 
@@ -1297,7 +1307,7 @@ def configure(args_json: text) -> GenericResult:
 
 @query
 def get_env_config() -> text:
-    """Read descriptor env config (portal_url, billing_url, can_test_mode)."""
+    """Read descriptor env config (portal_url, billing_url, can_test_mode, min_realms_gos_version, ...)."""
     try:
         from core.env_config import get_env_config_payload
 
