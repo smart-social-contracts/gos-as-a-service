@@ -28,6 +28,7 @@
       "cycles": {
         "budget_tc": 15
       },
+      "can_test_mode": false,
       "test_flags": {
         "disable_card_billing": true
       }
@@ -106,13 +107,13 @@
       {
         "family": "casals-backend",
         "version": "main",
-        "source": "release:smart-social-contracts/Casals@v0.7.0-rc21:casals_backend.wasm.gz",
-        "sha256": "244487f7867f92e3e7f7b10e36817fa0bdc3f602bf21a4e1d76240546dc200c8"
+        "source": "release:smart-social-contracts/Casals@v0.7.1:casals_backend.wasm.gz",
+        "sha256": "497f13f45d24427e7f9f7d22bc8b819c825a3a73623b5edc0b0001ea0380ca35"
       },
       {
         "family": "certified-assets",
         "version": "0.3.0",
-        "source": "release:smart-social-contracts/Casals@v0.7.0-rc7:certified-assets@0.3.0.wasm.gz",
+        "source": "release:smart-social-contracts/Casals@v0.7.0:certified-assets@0.3.0.wasm.gz",
         "sha256": "75df75f39763077fd0333b4ac46ba03b2b23ec313fa85f79a2097bd98bb363d1"
       },
       {
@@ -123,105 +124,62 @@
       },
       {
         "family": "orchestration-multisig",
-        "version": "1.7.0",
-        "source": "release:smart-social-contracts/Casals@v0.7.0-rc7:orchestration-multisig@1.7.0.wasm.gz",
-        "sha256": "68732f3a69213475a53971d51ca6a43c19610f8bbc5bbcf6a0c0404b7f6ae204"
-      },
-      {
-        "family": "orchestration-multisig",
         "version": "1.8.0",
-        "source": "release:smart-social-contracts/Casals@v0.7.0-rc19:orchestration-multisig@1.8.0.wasm.gz",
+        "source": "release:smart-social-contracts/Casals@v0.7.0:orchestration-multisig@1.8.0.wasm.gz",
         "sha256": "4e7c720ebfa77d6c75c4a54d7f8af91f532ce1ec2035f014e39a3396201af924"
       },
       {
-        "family": "orchestration-baton",
-        "version": "1.6.1",
-        "source": "release:smart-social-contracts/Casals@v0.7.0-rc8:orchestration-baton@1.6.1.wasm.gz",
-        "sha256": "17d48d24c0d17c6020e54cb770cb58839da78d7907d905bdf6748de2d732aef4"
-      },
-      {
-        "family": "orchestration-baton",
-        "version": "2.0.0",
-        "source": "release:smart-social-contracts/Casals@v0.7.0-rc11:orchestration-baton@2.0.0.wasm.gz",
-        "sha256": "9944dd40a2aabbdd56afa12852d405ccb629f553d0f97fc87a259bff4fb701e8"
-      },
-      {
-        "family": "orchestration-baton",
-        "version": "2.0.1",
-        "source": "release:smart-social-contracts/Casals@v0.7.0-rc14:orchestration-baton@2.0.1.wasm.gz",
-        "sha256": "d6d670065dca6a7b316b8f9c3982f38981113f5327fe8f0b52f3618fb8c6f4d3"
-      },
-      {
-        "family": "orchestration-baton",
-        "version": "2.1.0",
-        "source": "release:smart-social-contracts/Casals@v0.7.0-rc18:orchestration-baton@2.1.0.wasm.gz",
-        "sha256": "77ce8fd15f4bc2a3866edde2b2bcb9c40ae799a76046a69165c8d9cd98040356"
+        "family": "file-registry",
+        "version": "main",
+        "source": "release:smart-social-contracts/file-registry@v0.1.2:file_registry.wasm.gz",
+        "sha256": "9e6d85c8bf4695b38c3ae63b62a2636d54c5849073cc97e98e95415e8d1a7d21"
       },
       {
         "family": "orchestration-baton",
         "version": "2.2.0",
-        "source": "release:smart-social-contracts/Casals@v0.7.0-rc19:orchestration-baton@2.2.0.wasm.gz",
+        "source": "release:smart-social-contracts/Casals@v0.7.0:orchestration-baton@2.2.0.wasm.gz",
         "sha256": "e57030ea8be9dadb297eaac246d500afd66d50ef6d5e17f3f5a2620d017d56e7"
       },
       {
         "family": "casals-maintenance",
         "version": "1.0.0",
-        "source": "release:smart-social-contracts/Casals@v0.7.0-rc11:casals-maintenance@1.0.0.wasm.gz",
+        "source": "release:smart-social-contracts/Casals@v0.7.0:casals-maintenance@1.0.0.wasm.gz",
         "sha256": "7a3e471c7c6d6ff136946dfd89ae770ce7cc98d37e4b4ad7f2a8107d8349b76f"
-      },
-      {
-        "family": "file-registry",
-        "version": "main",
-        "source": "release:smart-social-contracts/file-registry@v0.1.1:file_registry.wasm.gz",
-        "sha256": "05ec042b1ed6944db2b3b69a781938f5f6ac5d7353490413b8b02b2149bd58e5"
       },
       {
         "family": "realm-installer",
         "version": "main",
-        "source": "release:smart-social-contracts/gos-as-a-service@v0.6.0-rc3:realm_installer.wasm.gz",
-        "sha256": "477b58164e6d025ca3322600be9bef0ee55f4681726858280f5083b1bb2481f0"
+        "source": "release:smart-social-contracts/gos-as-a-service@v0.5.0:realm_installer.wasm.gz",
+        "sha256": "6d0bf0504fabbe5c5ed9a2e0625678ef3e4e329577e36e701747d673627774c5"
       },
       {
         "family": "realm-registry-backend",
         "version": "main",
-        "source": "release:smart-social-contracts/gos-as-a-service@v0.6.0-rc3:realm_registry_backend.wasm.gz",
-        "sha256": "d0c79f7bfa4dd5a9b8e77d1cb806e8e6ae00e1de34983e79424a32470ce7cd69"
+        "source": "release:smart-social-contracts/gos-as-a-service@v0.5.0:realm_registry_backend.wasm.gz",
+        "sha256": "6bf065a1a29b428afe60f991c934fd526873f189b4a5c1f3ec5a33815df1ab02"
       },
       {
         "family": "realm-backend",
-        "version": "main",
-        "source": "release:smart-social-contracts/realms-gos@v0.6.4:realm-backend-v0.6.4.wasm.gz",
-        "sha256": "80d829121f3c0a82b1bb6eff257467894445abc8f2f9ad159caa75ebd550d4bf"
-      },
-      {
-        "family": "realm-backend",
-        "version": "0.8.0-rc2",
-        "source": "release:smart-social-contracts/realms-gos@v0.8.0-rc2:realm-backend-v0.8.0-rc2.wasm.gz",
-        "sha256": "23a74682ccbb519851d57187b26bd2dafe821d1eedd1993f5f158e16cf20dcc8"
+        "version": "0.7.0",
+        "source": "release:smart-social-contracts/realms-gos@v0.7.0:realm-backend-v0.7.0.wasm.gz",
+        "sha256": "db92b17c7359c9a1ca0aacfc9694152d581af708e6d8c3156822a69669953aad"
       }
     ],
     "bundles": [
       {
         "path": "frontend/realm-registry-frontend/main",
-        "source": "release:smart-social-contracts/gos-as-a-service@v0.6.0-rc5:realm_registry_frontend.tar.gz",
-        "sha256": "661c6e1e14f11e7fdb3d4e5cece80594039d23caadb6109a6b95d68b6135ae6c"
+        "source": "release:smart-social-contracts/gos-as-a-service@v0.5.1-rc3:realm_registry_frontend.tar.gz",
+        "sha256": "a5b5069e0de90208cf6ac1219a4cf25877ce449da2ef5a1b1ac17521f0700551"
       },
       {
-        "path": "frontend/realm-assets/main",
-        "source": "release:smart-social-contracts/realms-gos@v0.6.4:realm-frontend-v0.6.4.tar.gz",
-        "sha256": "cc2ec08b0cb43c7572ec0cb3719d0d71e3c7b5827657b247b641f9ca1dc0d63e"
+        "path": "release/realm/0.7.0/frontend",
+        "source": "release:smart-social-contracts/realms-gos@v0.7.0:realm-frontend-v0.7.0.tar.gz",
+        "sha256": "e60ee46b07e48adf65eea4d13a290a43069250d55ce7a7d412f036b32f63327d"
       },
       {
-        "$comment": "The namespace `casals upgrade --release` gives realm 0.8.0-rc2's frontend, so new realms and released ones share it.",
-        "path": "release/realm/0.8.0-rc2/frontend",
-        "source": "release:smart-social-contracts/realms-gos@v0.8.0-rc2:realm-frontend-v0.8.0-rc2.tar.gz",
-        "sha256": "b589c215fe29b2980f9546a44152e4eec0b04b91e6f7680f1d6824d58b508173"
-      },
-      {
-        "$comment": "Casals UI from the pinned Casals release. Ships with `casals upgrade --content frontend/casals-ui/main`.",
         "path": "frontend/casals-ui/main",
-        "source": "release:smart-social-contracts/Casals@v0.7.0-rc21:casals_frontend.tar.gz",
-        "sha256": "de5ab6b3e12e4c1bf0e7ec2d4f38b1618372314fe64c7b5777d3946550edee73"
+        "source": "release:smart-social-contracts/Casals@v0.7.0:casals_frontend.tar.gz",
+        "sha256": "394c6325e24139ebace527d0e9347e14700822609a07d29821b3a17d2714a330"
       }
     ]
   },
@@ -245,7 +203,7 @@
               ],
               "config": [
                 {
-                  "$comment": "Packages the installer fetches (ext/…, codex/…) are published here by the operator with `realms files publish`; controllers cannot upload.",
+                  "$comment": "Packages the installer fetches (ext/\u2026, codex/\u2026) are published here by the operator with `realms files publish`; controllers cannot upload.",
                   "method": "grant_publish",
                   "args": {
                     "namespace": "*",
@@ -342,7 +300,8 @@
                   "args": {
                     "portal_url": "$env.portal_url",
                     "installer_id": "$canister:realm-installer",
-                    "casals_frontend_canister_id": "$canister:casals-frontend"
+                    "casals_frontend_canister_id": "$canister:casals-frontend",
+                    "can_test_mode": "$env.can_test_mode"
                   },
                   "converged_when": {
                     "query": "get_env_config",
@@ -387,100 +346,100 @@
       "description": "Realm stands. The installer mints one with create_stand; the conductor builds it from this template and hands the backend, frontend, and quarters to the stand baton. A realm grows itself: its backend (a stand commander) calls create_stand for the next quarter.",
       "arrangements": {
         "stand_template": {
-        "name_pattern": "*",
-        "created_by": "$canister:realm-installer",
-        "baton": {
+          "name_pattern": "*",
+          "created_by": "$canister:realm-installer",
+          "baton": {
+            "commanders": [
+              {
+                "principal": "$multisig",
+                "weight": 2
+              },
+              "$self",
+              "$stand.backend"
+            ],
+            "threshold": 2,
+            "manages": [
+              "backend",
+              "frontend",
+              "quarter"
+            ],
+            "hand_off": "sole"
+          },
           "commanders": [
             {
-              "principal": "$multisig",
-              "weight": 2
-            },
-            "$self",
-            "$stand.backend"
+              "principal": "$stand.backend",
+              "permissions": "stand.create"
+            }
           ],
-          "threshold": 2,
-          "manages": [
-            "backend",
-            "frontend",
-            "quarter"
-          ],
-          "hand_off": "sole"
-        },
-        "commanders": [
-          {
-            "principal": "$stand.backend",
-            "permissions": "stand.create"
-          }
-        ],
-        "canisters": [
-          {
-            "name": "{stand}-baton",
-            "cycles": {
-              "min_balance_tc": 5
+          "canisters": [
+            {
+              "name": "{stand}-baton",
+              "cycles": {
+                "min_balance_tc": 5
+              },
+              "kind": "backend",
+              "mode": "managed",
+              "wasm": "orchestration-baton@2.2.0",
+              "install_arg": {
+                "top_commander": "$self"
+              },
+              "controllers": [
+                "$multisig"
+              ]
             },
-            "kind": "backend",
-            "mode": "managed",
-            "wasm": "orchestration-baton@2.2.0",
-            "install_arg": {
-              "top_commander": "$self"
+            {
+              "name": "{stand}-backend",
+              "kind": "backend",
+              "mode": "managed",
+              "wasm": "realm-backend@0.7.0",
+              "install_arg": "(\"$canister:realm-installer\")",
+              "controllers": [
+                "$stand.baton",
+                "$multisig",
+                "$this"
+              ]
             },
-            "controllers": [
-              "$multisig"
-            ]
-          },
-          {
-            "name": "{stand}-backend",
-            "kind": "backend",
-            "mode": "managed",
-            "wasm": "realm-backend@0.8.0-rc2",
-            "install_arg": "(\"$canister:realm-installer\")",
-            "controllers": [
-              "$stand.baton",
-              "$multisig",
-              "$this"
-            ]
-          },
-          {
-            "name": "{stand}-frontend",
-            "kind": "frontend",
-            "mode": "managed",
-            "wasm": "ic-frontend@1.0.1",
-            "controllers": [
-              "$stand.baton",
-              "$stand.backend"
-            ],
-            "grants": [
-              {
-                "principal": "$stand.backend",
-                "permission": "Commit"
-              }
-            ],
-            "content": "release/realm/0.8.0-rc2/frontend",
-            "files": {
-              "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_backend:\"$stand.backend\",file_registry:\"$canister:file-registry\",internet_identity:\"https://identity.ic0.app\"};\n"
+            {
+              "name": "{stand}-frontend",
+              "kind": "frontend",
+              "mode": "managed",
+              "wasm": "ic-frontend@1.0.1",
+              "controllers": [
+                "$stand.baton",
+                "$stand.backend"
+              ],
+              "grants": [
+                {
+                  "principal": "$stand.backend",
+                  "permission": "Commit"
+                }
+              ],
+              "content": "release/realm/0.7.0/frontend",
+              "files": {
+                "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_backend:\"$stand.backend\",file_registry:\"$canister:file-registry\",internet_identity:\"https://identity.ic0.app\"};\n"
+              },
+              "health": [
+                {
+                  "http": "/index.html",
+                  "status": 200
+                }
+              ]
             },
-            "health": [
-              {
-                "http": "/index.html",
-                "status": 200
-              }
-            ]
-          },
-          {
-            "name": "{stand}-quarter-{n}",
-            "kind": "backend",
-            "mode": "managed",
-            "wasm": "realm-backend@0.8.0-rc2",
-            "install_arg": "(\"\")",
-            "optional": true,
-            "controllers": [
-              "$stand.baton",
-              "$multisig",
-              "$this",
-              "$stand.backend"
-            ]
-          }
-        ]
+            {
+              "name": "{stand}-quarter-{n}",
+              "kind": "backend",
+              "mode": "managed",
+              "wasm": "realm-backend@0.7.0",
+              "install_arg": "(\"\")",
+              "optional": true,
+              "controllers": [
+                "$stand.baton",
+                "$multisig",
+                "$this",
+                "$stand.backend"
+              ]
+            }
+          ]
         }
       },
       "stands": []
