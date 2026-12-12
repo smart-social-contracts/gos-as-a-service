@@ -72,7 +72,7 @@
       "wasm": "casals-frontend",
       "kind": "frontend",
       "mode": "managed",
-      "content": "frontend/casals-ui/main",
+      "content": "frontend/casals-ui/0.7.0",
       "controllers": [
         "$self",
         "$multisig"
@@ -131,7 +131,7 @@
     "wasms": [
       {
         "family": "casals-backend",
-        "version": "main",
+        "version": "0.7.1",
         "source": "release:smart-social-contracts/Casals@v0.7.1:casals_backend.wasm.gz",
         "sha256": "497f13f45d24427e7f9f7d22bc8b819c825a3a73623b5edc0b0001ea0380ca35"
       },
@@ -155,7 +155,7 @@
       },
       {
         "family": "file-registry",
-        "version": "main",
+        "version": "0.1.2",
         "source": "release:smart-social-contracts/file-registry@v0.1.2:file_registry.wasm.gz",
         "sha256": "9e6d85c8bf4695b38c3ae63b62a2636d54c5849073cc97e98e95415e8d1a7d21"
       },
@@ -173,13 +173,13 @@
       },
       {
         "family": "realm-installer",
-        "version": "main",
+        "version": "0.5.0",
         "source": "release:smart-social-contracts/gos-as-a-service@v0.5.0:realm_installer.wasm.gz",
         "sha256": "6d0bf0504fabbe5c5ed9a2e0625678ef3e4e329577e36e701747d673627774c5"
       },
       {
         "family": "realm-registry-backend",
-        "version": "main",
+        "version": "0.5.0",
         "source": "release:smart-social-contracts/gos-as-a-service@v0.5.0:realm_registry_backend.wasm.gz",
         "sha256": "6bf065a1a29b428afe60f991c934fd526873f189b4a5c1f3ec5a33815df1ab02"
       },
@@ -192,7 +192,7 @@
     ],
     "bundles": [
       {
-        "path": "frontend/realm-registry-frontend/main",
+        "path": "frontend/realm-registry-frontend/0.5.1-rc3",
         "source": "release:smart-social-contracts/gos-as-a-service@v0.5.1-rc3:realm_registry_frontend.tar.gz",
         "sha256": "a5b5069e0de90208cf6ac1219a4cf25877ce449da2ef5a1b1ac17521f0700551"
       },
@@ -202,7 +202,7 @@
         "sha256": "e60ee46b07e48adf65eea4d13a290a43069250d55ce7a7d412f036b32f63327d"
       },
       {
-        "path": "frontend/casals-ui/main",
+        "path": "frontend/casals-ui/0.7.0",
         "source": "release:smart-social-contracts/Casals@v0.7.0:casals_frontend.tar.gz",
         "sha256": "394c6325e24139ebace527d0e9347e14700822609a07d29821b3a17d2714a330"
       }
@@ -221,7 +221,7 @@
               "name": "file-registry",
               "kind": "backend",
               "mode": "managed",
-              "wasm": "file-registry@main",
+              "wasm": "file-registry@0.1.2",
               "controllers": [
                 "$self",
                 "$multisig"
@@ -281,7 +281,7 @@
               "name": "realm-installer",
               "kind": "backend",
               "mode": "managed",
-              "wasm": "realm-installer@main",
+              "wasm": "realm-installer@0.5.0",
               "controllers": [
                 "$self",
                 "$multisig"
@@ -314,7 +314,7 @@
               "name": "realm-registry-backend",
               "kind": "backend",
               "mode": "managed",
-              "wasm": "realm-registry-backend@main",
+              "wasm": "realm-registry-backend@0.5.0",
               "controllers": [
                 "$self",
                 "$multisig"
@@ -357,7 +357,7 @@
                 "$self",
                 "$multisig"
               ],
-              "content": "frontend/realm-registry-frontend/main",
+              "content": "frontend/realm-registry-frontend/0.5.1-rc3",
               "files": {
                 "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_registry_backend:\"$stand.backend\",realm_installer:\"$canister:realm-installer\",file_registry:\"$canister:file-registry\",casals_backend:\"$canister:casals-backend\",network:\"$env.network\",portal_url:\"$env.portal_url\",casals_url:\"$env.casals_url\",gos_environment:\"$env.gos_environment\"};\n"
               }
