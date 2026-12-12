@@ -7,10 +7,10 @@
       "network": "ic",
       "$comment": "Demo on mainnet, and not production: its realms are demo realms. The installer's gos_environment (demo) is the network each records at install (realm_installer bootstrap.realm_network), so a test build of the realm lets it take test settings such as demo_population; from realms-gos v0.8.0 the realm-backend row pins realm-backend-test-<tag>. Operator is prod-identity (YubiKey), through an icp delegation from it. Hosts are demo.gos.earth and casals.demo.gos.earth.",
       "dns": {
-        "provider": "cloudflare",
+        "provider": "infomaniak",
         "zone": "gos.earth",
-        "token_env": "CLOUDFLARE_API_TOKEN",
-        "ttl": 60
+        "token_env": "INFOMANIAK_API_TOKEN",
+        "ttl": 300
       },
       "portal_url": "https://demo.gos.earth",
       "$comment_ggg_mcp_url": "The ggg-mcp server the demo's members connect their AI to (Connect an AI agent, the OAuth consent page). One server knows one registry and one consent page, so each platform has its own.",
