@@ -381,9 +381,10 @@ published assets after the last copy, so neither can carry the other's build.
 | `build_variant` in `get_env_config`, `get_runtime_flags`, `/version` | `production` | `test` |
 | Test-only symbols in the wasm | absent | present |
 
-A release attaches both: `realm_registry_backend.wasm.gz` (production) and
-`realm_registry_backend-test.wasm.gz` (test), each with its module hash in
-`checksums.txt`.
+A release attaches both: `realm-registry-backend-<tag>.wasm.gz` (production) and
+`realm-registry-backend-test-<tag>.wasm.gz` (test), each with its module hash in
+`checksums.txt`. Up to v0.7.0 they are `realm_registry_backend.wasm.gz` and
+`realm_registry_backend-test.wasm.gz`.
 
 **Which runs where.** A local stack, whose sheet sets `can_test_mode: true`, needs the
 test build: `realms mundus up` and realms-gos's `scripts/e2e_gaas.sh` pack it from
@@ -430,8 +431,8 @@ answers. The two ordinary flags (card billing, the assistant notice) work in bot
 `GAAS_PORTAL_TEST_BUILD_AUTH` (read by `_createTestIdentity`, the one entry to every
 test-identity login) and `GAAS_PORTAL_TEST_FLAGS_PANEL` (the panel's dialog). A production
 dist must hold neither, a test dist both. CI builds and checks both variants on every PR;
-a release attaches `realm_registry_frontend.tar.gz` (production) and
-`realm_registry_frontend-test.tar.gz` (test), each with its manifest and bundle hash.
+a release attaches `realm-registry-frontend-<tag>.tar.gz` (production) and
+`realm-registry-frontend-test-<tag>.tar.gz` (test), each with its manifest and bundle hash.
 
 Every mainnet environment serves the production portal (the registry test flags of
 production and staging, which demo.gos.earth shares, were all off on 3 Dec 2026; test's

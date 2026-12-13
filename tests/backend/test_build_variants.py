@@ -4,10 +4,12 @@ The checked-in ``core/build_variant.py`` is the production variant: importing th
 production build. The ``registry_test_build`` fixture (tests/conftest.py) swaps in the test variant.
 """
 
+import gzip
 import json
 import os
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -130,6 +132,12 @@ VARIANT_MANIFESTS = (
 )
 
 
+def published(asset, tag="$tag"):
+    """The name *asset* is released under: ``realm_installer.did`` is ``realm-installer-<tag>.did``."""
+    stem, _, ext = asset.partition(".")
+    return f"{stem.replace('_', '-')}-{tag}.{ext}"
+
+
 def _block_after(text, header):
     """The more-indented lines that follow *header* (a YAML block scalar), dedented."""
     lines = text.splitlines()
@@ -139,8 +147,8 @@ def _block_after(text, header):
     for line in lines[start + 1 :]:
         if line.strip() and len(line) - len(line.lstrip()) <= indent:
             break
-        body.append(line.strip())
-    return body
+        body.append(line)
+    return textwrap.dedent("\n".join(body)).splitlines()
 
 
 def _checksum_loop(text):
@@ -154,34 +162,39 @@ def release_gaps(text):
     """Each variant asset of release.yml missing from a place it must be in, as (asset, place).
 
     Each place is read on its own, so an asset dropped from one is found even when it is named elsewhere:
-    built (copied or bundled to the release root), checksummed (the ``for f in`` list), hashed (the module
-    list for a wasm, the bundle list for a portal) and attached (the ``files: |`` block).
+    built (copied or bundled to the release root) and, under its published name, checksummed (the
+    ``for f in`` list), hashed (the module list for a wasm, the bundle list for a portal) and attached (the
+    ``files: |`` block).
     """
     import re
 
+    text = text.replace("${{ github.ref_name }}", "$tag")
     attached = set(_block_after(text, "files: |"))
     loop = _checksum_loop(text)
-    checksummed = set(loop.group(1).replace("\\", " ").split()) if loop else set()
+    checksummed = set(re.findall(r'"([^"]+)"', loop.group(1))) if loop else set()
     heredoc = text.split("<< 'PY'", 1)[1].split("\n          PY", 1)[0]
-    modules = set(re.findall(r'"([\w.-]+\.wasm\.gz)"', heredoc))
+    heredoc = heredoc.replace("{tag}", "$tag")
+    modules = set(re.findall(r'"([\w.$-]+\.wasm\.gz)"', heredoc))
     names = re.search(
         r"for name in \((.*?)\):", heredoc.split("# bundle hash", 1)[-1], re.S
     )
     bundled = (
-        {f"{n}.tar.gz" for n in re.findall(r'"([\w.-]+)"', names.group(1))}
+        {f"{n}-$tag.tar.gz" for n in re.findall(r'"([\w.-]+)"', names.group(1))}
         if names
         else set()
     )
     built = set(re.findall(r"cp \S+ \./(\S+)", text))
     built |= set(re.findall(r'-o "\$GITHUB_WORKSPACE/([^"]+)"', text))
     built |= set(re.findall(r'--manifest "\$GITHUB_WORKSPACE/([^"]+)"', text))
-    places = {"built": built, "checksummed": checksummed, "attached": attached}
     gaps = []
     for asset in VARIANT_WASMS + VARIANT_BUNDLES + VARIANT_MANIFESTS:
-        for place, found in places.items():
-            if asset not in found:
-                gaps.append((asset, place))
-    gaps += [(a, "module hash") for a in VARIANT_WASMS if a not in modules]
+        if asset not in built:
+            gaps.append((asset, "built"))
+        if published(asset) not in checksummed:
+            gaps.append((asset, "checksummed"))
+        if published(asset) not in attached:
+            gaps.append((asset, "attached"))
+    gaps += [(a, "module hash") for a in VARIANT_WASMS if published(a) not in modules]
     # Each registry asset is scanned as published, after the last copy into the release root: a dropped or
     # reordered pack would otherwise publish one variant under the other's name.
     last_copy = max(text.find(f"./{a}") for a in VARIANT_WASMS)
@@ -191,7 +204,7 @@ def release_gaps(text):
         )
         if check < 0 or check < last_copy:
             gaps.append((asset, "checked as published"))
-    gaps += [(a, "bundle hash") for a in VARIANT_BUNDLES if a not in bundled]
+    gaps += [(a, "bundle hash") for a in VARIANT_BUNDLES if published(a) not in bundled]
     return gaps
 
 
@@ -199,21 +212,55 @@ def test_release_builds_hashes_and_attaches_every_variant_asset():
     assert release_gaps(RELEASE.read_text()) == []
 
 
+def test_release_names_every_asset_with_its_version(tmp_path):
+    """Run the two shell steps on stand-in files: what they leave is exactly what is attached."""
+    text = RELEASE.read_text()
+    rename = text.split("- name: Put the release version in the asset names", 1)[1]
+    checksums = text.split("- name: Compute release asset checksums", 1)[1]
+    attached = {
+        line.replace("${{ github.ref_name }}", "v9.8.7")
+        for line in _block_after(text, "files: |")
+        if line
+    }
+    others = (
+        "realm_registry_backend.did",
+        "realm_installer.wasm.gz",
+        "realm_installer.did",
+        "file_registry_frontend.tar.gz",
+    )
+    for asset in VARIANT_WASMS + VARIANT_BUNDLES + others:
+        data = asset.encode()
+        (tmp_path / asset).write_bytes(
+            gzip.compress(data) if asset.endswith(".gz") else data
+        )
+    for manifest in VARIANT_MANIFESTS:
+        (tmp_path / manifest).write_text(json.dumps({"bundle_sha256": "b" * 64}))
+    for step in (rename, checksums):
+        subprocess.run(
+            ["bash", "-e", "-c", "\n".join(_block_after(step, "run: |"))],
+            cwd=tmp_path,
+            check=True,
+            env={"PATH": os.environ["PATH"], "GITHUB_REF_NAME": "v9.8.7"},
+        )
+    assert {p.name for p in tmp_path.iterdir()} == attached
+    assert all("-v9.8.7." in name for name in attached - {"checksums.txt"})
+    listed = (tmp_path / "checksums.txt").read_text()
+    assert all(f"  {name}\n" in listed for name in attached - {"checksums.txt"})
+
+
 @pytest.mark.parametrize("asset", VARIANT_WASMS + VARIANT_BUNDLES + VARIANT_MANIFESTS)
 def test_release_guard_finds_an_asset_missing_from_files(asset):
     text = RELEASE.read_text()
-    line = f"\n            {asset}\n"
+    line = f"\n            {published(asset, '${{ github.ref_name }}')}\n"
     assert text.count(line) == 1
     assert (asset, "attached") in release_gaps(text.replace(line, "\n"))
 
 
 @pytest.mark.parametrize("asset", VARIANT_WASMS + VARIANT_BUNDLES + VARIANT_MANIFESTS)
 def test_release_guard_finds_an_asset_missing_from_the_checksums(asset):
-    import re
-
     text = RELEASE.read_text()
     loop = _checksum_loop(text)
-    without = re.sub(rf"(?<![\w.-]){re.escape(asset)}(?![\w.-])", "", loop.group(1))
+    without = loop.group(1).replace(f'"{published(asset)}"', "")
     assert without != loop.group(1)
     mutated = text[: loop.start(1)] + without + text[loop.end(1) :]
     assert (asset, "checksummed") in release_gaps(mutated)
@@ -251,9 +298,9 @@ def test_release_guard_finds_a_check_before_the_copy():
 
 def test_release_guard_finds_a_bundle_missing_from_the_bundle_hashes():
     text = RELEASE.read_text()
-    names = '("realm_registry_frontend", "realm_registry_frontend-test")'
+    names = '("realm-registry-frontend", "realm-registry-frontend-test")'
     assert text.count(names) == 1
-    mutated = text.replace(names, '("realm_registry_frontend",)')
+    mutated = text.replace(names, '("realm-registry-frontend",)')
     assert ("realm_registry_frontend-test.tar.gz", "bundle hash") in release_gaps(
         mutated
     )
@@ -275,7 +322,7 @@ def test_release_guard_finds_an_asset_never_built(asset):
 @pytest.mark.parametrize("asset", VARIANT_WASMS)
 def test_release_guard_finds_a_wasm_missing_from_the_module_hashes(asset):
     text = RELEASE.read_text()
-    line = f'              "{asset}",\n'
+    line = f'              f"{published(asset, "{tag}")}",\n'
     assert text.count(line) == 1
     assert (asset, "module hash") in release_gaps(text.replace(line, ""))
 

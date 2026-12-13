@@ -98,12 +98,12 @@ python3 -m pytest tests/backend/ -q
 
 1. Tag `vX.Y.Z` on `main`.
 2. `.github/workflows/release.yml` builds:
-   - `realm_registry_backend.wasm.gz` (production) + `realm_registry_backend-test.wasm.gz` (test) + `.did`
-   - `realm_installer.wasm.gz` + `.did`
-   - `realm_registry_frontend.tar.gz` (production) + `realm_registry_frontend-test.tar.gz` (test), each with its `.manifest.json`
-   - `file_registry_frontend.tar.gz` (static admin UI dist tarball)
+   - `realm-registry-backend-vX.Y.Z.wasm.gz` (production) + `realm-registry-backend-test-vX.Y.Z.wasm.gz` (test) + `.did`
+   - `realm-installer-vX.Y.Z.wasm.gz` + `.did`
+   - `realm-registry-frontend-vX.Y.Z.tar.gz` (production) + `realm-registry-frontend-test-vX.Y.Z.tar.gz` (test), each with its `.manifest.json`
+   - `file-registry-frontend-vX.Y.Z.tar.gz` (static admin UI dist tarball)
 
-   The `-test` assets are the test builds (AGENTS.md, "Build variants"); mainnet environments run the others.
+   Releases up to v0.7.0 have the names without a version (`realm_registry_backend.wasm.gz`). The `-test` assets are the test builds (AGENTS.md, "Build variants"); mainnet environments run the others.
 3. GitHub Release attaches these artifacts plus `checksums.txt`.
 4. Release workflow updates `src/realm_registry_frontend/src/lib/config.js` with the tag and WASM checksums.
 

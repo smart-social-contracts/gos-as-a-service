@@ -111,30 +111,47 @@ jobs:
           tar czf file_registry_frontend.tar.gz -C src/file_registry_frontend/dist .
           echo "File registry frontend tarball: $(stat -c%s file_registry_frontend.tar.gz) bytes"
 
-      - name: Compute release asset checksums
+      # So that a downloaded copy says which release it is: realm-registry-backend-v0.7.1.wasm.gz, and
+      # realm-registry-backend-test-v0.7.1.wasm.gz for the test build. v0.7.0 and older keep the names they
+      # were published with.
+      - name: Put the release version in the asset names
         run: |
-          echo "# SHA-256 checksums for release assets" > checksums.txt
           for f in realm_registry_backend.wasm.gz realm_registry_backend-test.wasm.gz realm_registry_backend.did \
                    realm_installer.wasm.gz realm_installer.did \
                    realm_registry_frontend.tar.gz realm_registry_frontend.manifest.json \
                    realm_registry_frontend-test.tar.gz realm_registry_frontend-test.manifest.json \
                    file_registry_frontend.tar.gz; do
-            [ -f "$f" ] && sha256sum "$f" >> checksums.txt
+            stem="${f%%.*}"
+            mv "$f" "${stem//_/-}-${GITHUB_REF_NAME}.${f#*.}"
+          done
+
+      - name: Compute release asset checksums
+        run: |
+          tag="$GITHUB_REF_NAME"
+          echo "# SHA-256 checksums for release assets" > checksums.txt
+          for f in "realm-registry-backend-$tag.wasm.gz" "realm-registry-backend-test-$tag.wasm.gz" \
+                   "realm-registry-backend-$tag.did" \
+                   "realm-installer-$tag.wasm.gz" "realm-installer-$tag.did" \
+                   "realm-registry-frontend-$tag.tar.gz" "realm-registry-frontend-$tag.manifest.json" \
+                   "realm-registry-frontend-test-$tag.tar.gz" "realm-registry-frontend-test-$tag.manifest.json" \
+                   "file-registry-frontend-$tag.tar.gz"; do
+            sha256sum "$f" >> checksums.txt
           done
           python3 - << 'PY' >> checksums.txt
-          import gzip, hashlib, json, pathlib
+          import gzip, hashlib, json, os, pathlib
+          tag = os.environ["GITHUB_REF_NAME"]
           print("# module sha256 (decompressed wasm; pin this on registry.wasms)")
           for name in (
-              "realm_registry_backend.wasm.gz",
-              "realm_registry_backend-test.wasm.gz",
-              "realm_installer.wasm.gz",
+              f"realm-registry-backend-{tag}.wasm.gz",
+              f"realm-registry-backend-test-{tag}.wasm.gz",
+              f"realm-installer-{tag}.wasm.gz",
           ):
               data = gzip.decompress(pathlib.Path(name).read_bytes())
               print(f"{hashlib.sha256(data).hexdigest()}  {name} (module)")
           print("# bundle hash (pin this on registry.bundles)")
-          for name in ("realm_registry_frontend", "realm_registry_frontend-test"):
-              man = json.load(open(f"{name}.manifest.json"))
-              print(f"{man['bundle_sha256']}  {name}.tar.gz (bundle)")
+          for name in ("realm-registry-frontend", "realm-registry-frontend-test"):
+              man = json.load(open(f"{name}-{tag}.manifest.json"))
+              print(f"{man['bundle_sha256']}  {name}-{tag}.tar.gz (bundle)")
           PY
           cat checksums.txt
 
@@ -147,15 +164,16 @@ jobs:
           # Stays a draft until the checksum file is signed with the release key
           # (smart-social-contracts/.github scripts/sign-release.sh).
           draft: true
+          fail_on_unmatched_files: true
           files: |
-            realm_registry_backend.wasm.gz
-            realm_registry_backend-test.wasm.gz
-            realm_registry_backend.did
-            realm_installer.wasm.gz
-            realm_installer.did
-            realm_registry_frontend.tar.gz
-            realm_registry_frontend.manifest.json
-            realm_registry_frontend-test.tar.gz
-            realm_registry_frontend-test.manifest.json
-            file_registry_frontend.tar.gz
+            realm-registry-backend-${{ github.ref_name }}.wasm.gz
+            realm-registry-backend-test-${{ github.ref_name }}.wasm.gz
+            realm-registry-backend-${{ github.ref_name }}.did
+            realm-installer-${{ github.ref_name }}.wasm.gz
+            realm-installer-${{ github.ref_name }}.did
+            realm-registry-frontend-${{ github.ref_name }}.tar.gz
+            realm-registry-frontend-${{ github.ref_name }}.manifest.json
+            realm-registry-frontend-test-${{ github.ref_name }}.tar.gz
+            realm-registry-frontend-test-${{ github.ref_name }}.manifest.json
+            file-registry-frontend-${{ github.ref_name }}.tar.gz
             checksums.txt
