@@ -97,9 +97,8 @@
     "privacy": "Privacy",
     "terms": "Terms",
     "report": "Report content",
-    "collapse": "Hide details",
-    "expand": "Show details",
-    "close": "Hide this notice until you close the tab"
+    "hide": "Hide",
+    "hide_hint": "Hide this notice until you close the tab"
   },
   "footer": {
     "built_on_ic": "基于互联网计算机构建",

@@ -59,16 +59,17 @@ test('the demo terms open with the addendum and drop "access is by invitation"',
   assert.equal(TERMS.lastUpdated, undefined, 'production keeps its own date');
 });
 
-test('the demo banner can be folded, and hidden for the visit only, never for good', () => {
+test('the demo banner has one button, which hides all of it for the visit only, never for good', () => {
   const banner = readFileSync(join(here, '../components/DemoDataBanner.svelte'), 'utf8');
   const session = readFileSync(join(here, '../demo-banner-session.js'), 'utf8');
-  assert.match(banner, /aria-expanded=\{!collapsed\}/);
-  assert.equal(banner.match(/<button/g).length, 2, 'a fold button and a hide button');
+  assert.equal(banner.match(/<button/g).length, 1, 'one button, Hide: nothing folds it to a line any more');
+  assert.match(banner, /<button[^>]*on:click=\{hide\}/);
+  assert.doesNotMatch(banner, /collapse|localStorage/);
   assert.match(banner, /\{#if !hidden\}/);
   assert.match(banner, /hideForSession\(session\)/);
   assert.match(banner, /const session = \(\) => sessionStorage;/, 'hidden is kept in sessionStorage');
   assert.doesNotMatch(session, /localStorage/, 'never in localStorage, which would keep it hidden for good');
-  assert.match(banner, /aria-label=\{\$_\('demo_data_banner\.close'\)\}/);
+  assert.match(banner, /\{\$_\('demo_data_banner\.hide'\)\}/, 'its name is the visible word');
   assert.doesNotMatch(banner, /dismissBanner|dismiss_label/);
   assert.match(banner, /href="\/privacy"/);
   assert.match(banner, /href="\/terms"/);
