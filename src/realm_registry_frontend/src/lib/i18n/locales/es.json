@@ -354,5 +354,8 @@
       "votes": "{count, plural, one {# voto} other {# votos}}",
       "tenders": "{count, plural, one {# licitación nueva} other {# licitaciones nuevas}}"
     }
+  },
+  "realm_subnet": {
+    "label": "Subred"
   }
 }

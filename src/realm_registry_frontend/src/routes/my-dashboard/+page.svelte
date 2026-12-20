@@ -6,6 +6,7 @@
   import { _, locale } from 'svelte-i18n';
   import { CONFIG } from '$lib/config.js';
   import DeploymentProgress from '$lib/components/DeploymentProgress.svelte';
+  import RealmSubnet from '$lib/components/RealmSubnet.svelte';
   import { deploymentJobUrl } from '$lib/deployment-tracker.js';
   import {
     filterVisibleDrafts,
@@ -1079,6 +1080,9 @@
                             · {formatDate(deployment.created_at)}
                           {/if}
                         </span>
+                        {#if deployment.cardKind === 'live' && deployment.raw_status === 'completed' && deployment.backend_canister_id}
+                          <RealmSubnet canisterId={deployment.backend_canister_id} />
+                        {/if}
                       </div>
 
                       {#if isDestroyCard && deployment.destroyProgress}

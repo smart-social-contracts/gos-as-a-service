@@ -340,5 +340,8 @@
       "votes": "{count, plural, one {# vote} other {# votes}}",
       "tenders": "{count, plural, one {# nouvel appel d’offres} other {# nouveaux appels d’offres}}"
     }
+  },
+  "realm_subnet": {
+    "label": "Sous-réseau"
   }
 }

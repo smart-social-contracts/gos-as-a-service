@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import DeploymentProgress from '$lib/components/DeploymentProgress.svelte';
+  import RealmSubnet from '$lib/components/RealmSubnet.svelte';
   import DeploymentManifestPanel from '$lib/components/DeploymentManifestPanel.svelte';
   import { deploymentJobUrl, loadDeploymentRow, startDeploymentJobPolling } from '$lib/deployment-tracker.js';
   import { fetchDeploymentManifest } from '$lib/installer-queue.js';
@@ -45,6 +46,8 @@
   let realmStage = null;
   /** Registry row for the deployed realm (its portal URL), once the job is complete. */
   let registryEntry = null;
+  /** The realm's subnet, once RealmSubnet has read it. */
+  let deploymentSubnet = '';
   let stopPolling = () => {};
   let manifestRaw = null;
   let manifestLoading = false;
@@ -362,6 +365,17 @@
           </span>
         </div>
       {/if}
+      {#if deployment.raw_status === 'completed' && deployment.backend_canister_id}
+        <!-- Hidden until the subnet is read, and for good when it can't be: no empty row. -->
+        <div class="meta-row" class:pending-row={!deploymentSubnet}>
+          <span class="meta-label">Subnet</span>
+          <RealmSubnet
+            canisterId={deployment.backend_canister_id}
+            showLabel={false}
+            bind:subnetId={deploymentSubnet}
+          />
+        </div>
+      {/if}
       {#if realmStage}
         <div class="meta-row">
           <span class="meta-label">Lifecycle stage</span>
@@ -528,6 +542,10 @@
 
   .listing-hint {
     color: #6b7280;
+  }
+
+  .pending-row {
+    display: none;
   }
 
   .meta-label {

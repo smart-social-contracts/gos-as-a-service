@@ -340,5 +340,8 @@
       "votes": "{count, plural, one {# 张投票} other {# 张投票}}",
       "tenders": "{count, plural, one {# 项新招标} other {# 项新招标}}"
     }
+  },
+  "realm_subnet": {
+    "label": "子网"
   }
 }
