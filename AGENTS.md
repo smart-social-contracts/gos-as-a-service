@@ -169,6 +169,14 @@ Flow in `main.py`:
 
 Returns JSON with `job_id`, `credits_held`, `status`.
 
+**Which GOS a new realm may use.** The registry admin decides: `enabled_gos`, a list of GOS ids, Realms GOS only
+until a controller sets another, as with invitation mode: `configure('{"enabled_gos": ["realms-gos", "monad-gos"]}')`,
+or that key in the registry's `configure` row of the sheet (`get_env_config` and `get_runtime_flags` read it; `[]` turns
+every GOS off). The wizard shows a GOS that is off as "Not available"; `request_deployment` refuses it before any credit
+or installer call, and the installer takes deployments only from the registry or a controller. The manifest's
+`gos.implementation` is read as the installer reads it: exactly `monad-gos` (stripped) is Monad GOS, anything else is
+Realms GOS (`core/gos_availability.py`). It governs new deployments only, not upgrades.
+
 **Minimum Realms GOS version.** New realms are deployed only on `main` or a release at or above the registry's
 minimum, 0.8.1 until a controller sets another: `configure('{"min_realms_gos_version": "0.8.2"}')`, or that key in the
 registry's `configure` row of the sheet, then `casals up` (also an init field; `get_env_config` reads it).

@@ -40,7 +40,7 @@ def _clear_rows():
     for entity in (VersionInfo, CreditTransaction, DeploymentCreditHold, UserCredits):
         for row in list(entity.instances()):
             row.delete()
-    for key in (SETTING, "invitation_code_mode"):
+    for key in (SETTING, "invitation_code_mode", "env:enabled_gos"):
         if RegistryConfig[key]:
             RegistryConfig[key].delete()
 
@@ -173,7 +173,9 @@ def test_the_minimum_a_later_release_and_main_are_deployed(registry_with_catalog
 
 @pytest.mark.parametrize("implementation", ["monad-gos", " monad-gos "])
 def test_monad_gos_is_not_held_to_the_realms_gos_minimum(registry_with_catalog, implementation):
-    """The installer strips the implementation before it takes the Monad GOS path, and so does the check."""
+    """The installer strips the implementation before it takes the Monad GOS path, and so does the check. (Monad GOS
+    is off until the admin turns it on, test_gos_availability.py; here it is on.)"""
+    apply_env_config({"enabled_gos": ["realms-gos", "monad-gos"]})
     reply, _ = _request_deployment(registry_with_catalog, _manifest("0.1.0", gos=implementation))
     assert reply["success"] is True, reply
 

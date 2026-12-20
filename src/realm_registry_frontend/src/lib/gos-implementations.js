@@ -114,6 +114,25 @@ function runtimeGaasEnv() {
 
 export const GOS_IMPLEMENTATIONS = resolveGosImplementations(runtimeGaasEnv());
 
+/**
+ * The GOS on until the registry says otherwise, as the registry itself defaults (core/gos_availability.py): Realms
+ * GOS only, so another GOS shows as "Not available" until the admin turns it on with `configure`'s `enabled_gos`.
+ */
+export const DEFAULT_ENABLED_GOS = ['realms-gos'];
+
+/**
+ * The list with `available` as the registry admin decides: a GOS is offered when this build has it (its own
+ * `available`) and the registry's `enabled_gos` names it.
+ *
+ * @param {typeof GOS_IMPLEMENTATIONS} list
+ * @param {string[] | null | undefined} enabledGos from the registry's runtime flags; null when it has not said
+ * @returns {typeof GOS_IMPLEMENTATIONS}
+ */
+export function withEnabledGos(list, enabledGos) {
+	const enabled = new Set(Array.isArray(enabledGos) ? enabledGos : DEFAULT_ENABLED_GOS);
+	return list.map((impl) => ({ ...impl, available: Boolean(impl.available) && enabled.has(impl.id) }));
+}
+
 /** Wizard step definitions — platform concerns only; realm setup happens post-deploy. */
 export const WIZARD_STEPS = [
 	{ id: 'platform', label: 'Platform' },

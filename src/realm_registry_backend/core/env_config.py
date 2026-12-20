@@ -25,6 +25,7 @@ _INSTALLER_ID_KEY = "env:installer_id"
 _CASALS_FRONTEND_KEY = "env:casals_frontend"
 _LISTING_PUBLISHERS_KEY = "env:listing_publishers"
 _MIN_REALMS_GOS_VERSION_KEY = "env:min_realms_gos_version"
+_ENABLED_GOS_KEY = "env:enabled_gos"
 
 # The oldest Realms GOS release a new realm may be deployed on until a controller sets another
 # (core/release_versions.py).
@@ -112,6 +113,17 @@ def get_min_realms_gos_version() -> str:
     return (cfg.value if cfg else "").strip() or DEFAULT_MIN_REALMS_GOS_VERSION
 
 
+def get_enabled_gos() -> list:
+    """The GOS a new realm may be deployed on (core/gos_availability.py): Realms GOS only until a controller sets
+    ``enabled_gos``. A stored empty list means none."""
+    from core.gos_availability import DEFAULT_ENABLED_GOS
+
+    cfg = RegistryConfig[_ENABLED_GOS_KEY]
+    if cfg is None:
+        return list(DEFAULT_ENABLED_GOS)
+    return [g for g in (cfg.value or "").split(",") if g]
+
+
 def apply_env_config(params: dict) -> None:
     """Persist env config fields present in *params* (all optional)."""
     wants_test_mode = bool(params.get("can_test_mode")) or bool(params.get("open_mode"))
@@ -122,6 +134,11 @@ def apply_env_config(params: dict) -> None:
         min_version = str(params.get("min_realms_gos_version") or "").strip()
         if release_key(min_version) is None:
             raise ValueError("min_realms_gos_version must be a Realms GOS release, like 0.8.1")
+    enabled_gos = None
+    if "enabled_gos" in params:
+        from core.gos_availability import parse_enabled_gos
+
+        enabled_gos = parse_enabled_gos(params.get("enabled_gos"))
     publishers = None
     if "listing_publishers" in params:
         val = params.get("listing_publishers") or []
@@ -167,6 +184,8 @@ def apply_env_config(params: dict) -> None:
         _set_key(_LISTING_PUBLISHERS_KEY, publishers)
     if min_version is not None:
         _set_key(_MIN_REALMS_GOS_VERSION_KEY, min_version)
+    if enabled_gos is not None:
+        _set_key(_ENABLED_GOS_KEY, ",".join(enabled_gos))
 
 
 def apply_env_config_from_json(args: str) -> dict:
@@ -189,6 +208,7 @@ def get_env_config_payload() -> dict:
         "casals_frontend_canister_id": get_casals_frontend_canister_id(),
         "listing_publishers": get_listing_publishers(),
         "min_realms_gos_version": get_min_realms_gos_version(),
+        "enabled_gos": get_enabled_gos(),
     }
 
 

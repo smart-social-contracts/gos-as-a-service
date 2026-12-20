@@ -10,6 +10,7 @@ import {
   otherGosImplementations,
   normalizeGosDeployVersion,
   resolveGosImplementations,
+  withEnabledGos,
   shouldShowVersionPicker,
   soleDeployVersionOption,
   visibleWizardSteps,
@@ -17,6 +18,9 @@ import {
   DEPLOY_WIZARD_STEP,
   WIZARD_STEPS,
 } from './gos-implementations.js';
+
+/** The list a build with no gaas-env descriptor offers: Realms GOS and Monad GOS, both built in. */
+const DEFAULT_GOS_IMPLEMENTATIONS_FOR_TEST = resolveGosImplementations(undefined);
 
 test('registry includes realms-gos as available with realms-iframe-v1 loader', () => {
   const realms = GOS_IMPLEMENTATIONS.find((impl) => impl.id === 'realms-gos');
@@ -152,4 +156,46 @@ test('resolveGosImplementations falls back to defaults without gaas-env', () => 
   assert.equal(list.length, 2);
   assert.ok(list.some((impl) => impl.id === 'realms-gos'));
   assert.ok(list.some((impl) => impl.id === 'monad-gos'));
+});
+
+test('only Realms GOS is offered until the registry admin turns another GOS on', () => {
+	const list = withEnabledGos(DEFAULT_GOS_IMPLEMENTATIONS_FOR_TEST, null);
+	assert.deepEqual(
+		list.map((impl) => [impl.id, impl.available]),
+		[
+			['realms-gos', true],
+			['monad-gos', false]
+		]
+	);
+	assert.deepEqual(
+		withEnabledGos(DEFAULT_GOS_IMPLEMENTATIONS_FOR_TEST, ['realms-gos']).map((impl) => impl.available),
+		[true, false]
+	);
+});
+
+test('the registry admin turns Monad GOS on, or Realms GOS off', () => {
+	assert.deepEqual(
+		withEnabledGos(DEFAULT_GOS_IMPLEMENTATIONS_FOR_TEST, ['realms-gos', 'monad-gos']).map((impl) => impl.available),
+		[true, true]
+	);
+	assert.deepEqual(
+		withEnabledGos(DEFAULT_GOS_IMPLEMENTATIONS_FOR_TEST, ['monad-gos']).map((impl) => impl.available),
+		[false, true]
+	);
+	assert.deepEqual(
+		withEnabledGos(DEFAULT_GOS_IMPLEMENTATIONS_FOR_TEST, []).map((impl) => impl.available),
+		[false, false]
+	);
+});
+
+test('a GOS this build does not have stays off, whatever the registry says', () => {
+	const built = [
+		{ id: 'realms-gos', available: true },
+		{ id: 'monad-gos', available: false }
+	];
+	assert.deepEqual(
+		withEnabledGos(built, ['realms-gos', 'monad-gos']).map((impl) => impl.available),
+		[true, false]
+	);
+	assert.equal(built[1].available, false, 'the list it is given is left as it was');
 });
