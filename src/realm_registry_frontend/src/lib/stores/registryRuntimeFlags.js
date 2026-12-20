@@ -13,6 +13,8 @@ const initial = {
 	testModeDisableCardBilling: undefined,
 	testModeAssistantExperimentalNotice: undefined,
 	casalsFrontendCanisterId: '',
+	/** The GOS the registry admin has turned on (`enabled_gos`); null until read, or from a registry without it. */
+	enabledGos: null,
 	error: null
 };
 
@@ -52,6 +54,9 @@ function createRegistryRuntimeFlagsStore() {
 					casalsFrontendCanisterId: payload.casals_frontend_canister_id
 						? String(payload.casals_frontend_canister_id).trim()
 						: '',
+					enabledGos: Array.isArray(payload.enabled_gos)
+						? payload.enabled_gos.map((id) => String(id).trim()).filter(Boolean)
+						: null,
 					error: null
 				});
 				if (typeof sessionStorage !== 'undefined' && !(tb && payload.test_mode_ii_bypass)) {

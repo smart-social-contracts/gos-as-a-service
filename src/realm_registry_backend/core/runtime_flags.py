@@ -122,7 +122,7 @@ def apply_test_flags(flags: dict, network: str | None = None) -> None:
 
 def get_runtime_flags_payload() -> dict:
     """Lightweight runtime flags for the registry frontend auth/join flows."""
-    from core.env_config import get_casals_frontend_canister_id
+    from core.env_config import get_casals_frontend_canister_id, get_enabled_gos
 
     return {
         "success": True,
@@ -141,6 +141,8 @@ def get_runtime_flags_payload() -> dict:
         "test_mode_disable_card_billing": is_card_billing_disabled(),
         "test_mode_assistant_experimental_notice": is_assistant_experimental_notice_enabled(),
         "casals_frontend_canister_id": get_casals_frontend_canister_id(),
+        # The GOS the wizard offers; the others show as "Not available" (core/gos_availability.py).
+        "enabled_gos": get_enabled_gos(),
     }
 
 
