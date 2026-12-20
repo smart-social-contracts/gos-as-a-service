@@ -93,7 +93,7 @@
       })
     : null;
   $: failureError = uniqueErrorText(deployment?.error || '');
-  $: manifestPortalUrl = parseDeploymentManifest(manifestRaw)?.federation?.portal_url || '';
+  $: manifestPortalUrl = String(parseDeploymentManifest(manifestRaw)?.federation?.portal_url ?? '');
   $: visitUrl = deployment ? preferredVisitUrl(deployment, registryEntry, manifestPortalUrl) : null;
 
   async function loadRegistryEntry(row) {
@@ -169,10 +169,12 @@
       deployment = row;
       recordDeploymentStageObservation(jobId, row);
       if ((row.raw_status || '').toLowerCase() === 'completed' && row.backend_canister_id) {
-        [realmStage] = await Promise.all([
+        const [stage, entry] = await Promise.all([
           fetchRealmStage(row.backend_canister_id),
-          loadRegistryEntry(row),
+          fetchRegistryEntry(row.backend_canister_id),
         ]);
+        realmStage = stage;
+        registryEntry = entry;
       } else {
         realmStage = null;
         registryEntry = null;

@@ -127,7 +127,7 @@ export function preferredVisitUrl(deployment, registryEntry, manifestPortalUrl =
   if (fromRegistry && !isBackendCanisterUrl(fromRegistry, registryEntry?.id || deployment?.backend_canister_id)) {
     return fromRegistry.replace(/\/+$/, '') + '/';
   }
-  const fromManifest = (manifestPortalUrl || '').trim();
+  const fromManifest = String(manifestPortalUrl ?? '').trim();
   if (fromManifest) return fromManifest.replace(/\/+$/, '') + '/';
   const fromJob = (deployment?.realm_url || '').trim();
   return fromJob || null;
