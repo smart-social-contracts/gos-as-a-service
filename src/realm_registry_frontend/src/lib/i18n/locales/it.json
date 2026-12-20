@@ -101,7 +101,9 @@
     "hide_hint": "Hide this notice until you close the tab"
   },
   "staging_notice": {
-    "text": "Staging: ambiente di test"
+    "text": "Staging: ambiente di test",
+    "hide": "Nascondi",
+    "hide_hint": "Nascondi questo avviso finché non chiudi la scheda"
   },
   "footer": {
     "built_on_ic": "Costruito su Internet Computer",

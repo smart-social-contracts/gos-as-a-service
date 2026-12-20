@@ -20,8 +20,8 @@
 {#if !hidden}
   <div class="staging-notice" use:topBannerInset role="region" aria-label={$_('staging_notice.text')}>
     <p class="text">{$_('staging_notice.text')}</p>
-    <button type="button" class="hide" on:click={hide} title={$_('demo_data_banner.hide_hint')}>
-      {$_('demo_data_banner.hide')}
+    <button type="button" class="hide" on:click={hide} title={$_('staging_notice.hide_hint')}>
+      {$_('staging_notice.hide')}
     </button>
   </div>
 {/if}

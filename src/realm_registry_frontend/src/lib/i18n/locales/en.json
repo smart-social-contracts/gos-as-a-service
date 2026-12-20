@@ -98,7 +98,9 @@
     "hide_hint": "Hide this notice until you close the tab"
   },
   "staging_notice": {
-    "text": "Staging: test environment"
+    "text": "Staging: test environment",
+    "hide": "Hide",
+    "hide_hint": "Hide this notice until you close the tab"
   },
   "footer": {
     "terms": "Terms",

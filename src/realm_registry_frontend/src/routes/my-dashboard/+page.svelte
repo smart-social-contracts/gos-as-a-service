@@ -1063,7 +1063,7 @@
                           {:else if deployment.raw_status === 'completed'}
                             <span class="registry-badge pending">{$_('dashboard.registering_realm')}</span>
                           {/if}
-                          {#if registryEntry?.unlisted && !isDestroyCard}
+                          {#if registryEntry?.unlisted === true}
                             <span class="registry-badge unlisted" title={$_('dashboard.unlisted_hint')}>
                               {$_('dashboard.unlisted')}
                             </span>

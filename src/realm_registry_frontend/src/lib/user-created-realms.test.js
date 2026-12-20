@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   effectiveListingStatus,
   indexCreatedRealmsByBackend,
   isRealmInSetup,
-  isUnlistedRecord,
+  recordToRow,
+  unlistedFromRecord,
   preferredVisitUrl,
   registryEntryForDeployment,
 } from './user-created-realms.js';
@@ -110,11 +114,29 @@ test('preferredVisitUrl never opens the backend canister a registry row falls ba
   assert.equal(preferredVisitUrl(completedJob, entry, ''), 'https://nhee4-haaaa-aaaas-qhiea-cai.icp0.io');
 });
 
-test('isUnlistedRecord reads the registry\'s opt bool, and an older registry\'s missing field as listed', () => {
-  assert.equal(isUnlistedRecord({ unlisted: [true] }), true);
-  assert.equal(isUnlistedRecord({ unlisted: [false] }), false);
-  assert.equal(isUnlistedRecord({ unlisted: [] }), false);
-  assert.equal(isUnlistedRecord({}), false);
-  assert.equal(isUnlistedRecord(null), false);
-  assert.equal(isUnlistedRecord({ unlisted: true }), true);
+test('unlistedFromRecord reads the registry\'s opt bool; an older registry\'s [] says nothing', () => {
+  assert.equal(unlistedFromRecord({ unlisted: [true] }), true);
+  assert.equal(unlistedFromRecord({ unlisted: [false] }), false);
+  assert.equal(unlistedFromRecord({ unlisted: [] }), null);
+  assert.equal(unlistedFromRecord({}), null);
+  assert.equal(unlistedFromRecord(null), null);
+});
+
+test('the dashboard row carries the registry\'s unlisted flag', () => {
+  const record = { id: 'mkkas-iiaaa-aaaas-qhidq-cai', name: 'Staging Test 20 Dec', listing_status: 'setup' };
+  assert.equal(recordToRow({ ...record, unlisted: [true] }).unlisted, true);
+  assert.equal(recordToRow({ ...record, unlisted: [false] }).unlisted, false);
+  assert.equal(recordToRow({ ...record, unlisted: [] }).unlisted, null);
+  assert.equal(recordToRow(record).unlisted, null);
+});
+
+test('the dashboard card tags an unlisted realm, and the deployment page says so only when the registry does', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const card = readFileSync(join(here, '../routes/my-dashboard/+page.svelte'), 'utf8');
+  assert.match(
+    card,
+    /\{#if registryEntry\?\.unlisted === true\}\s*<span class="registry-badge unlisted"[^>]*>\s*\{\$_\('dashboard\.unlisted'\)\}/,
+  );
+  const details = readFileSync(join(here, '../routes/my-dashboard/deployments/+page.svelte'), 'utf8');
+  assert.match(details, /\{#if registryEntry && registryEntry\.unlisted !== null\}/);
 });

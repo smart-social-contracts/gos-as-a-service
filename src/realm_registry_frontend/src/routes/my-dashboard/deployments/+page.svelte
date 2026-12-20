@@ -368,11 +368,12 @@
           <span>{stageLabel(realmStage)}</span>
         </div>
       {/if}
-      {#if registryEntry}
+      {#if registryEntry && registryEntry.unlisted !== null}
+        <!-- No row while the registry predates the flag: it cannot say, so neither do we. -->
         <div class="meta-row">
           <span class="meta-label">{$_('dashboard.listing_label')}</span>
           {#if registryEntry.unlisted}
-            <span title={$_('dashboard.unlisted_hint')}>
+            <span>
               {$_('dashboard.unlisted')} · <span class="listing-hint">{$_('dashboard.unlisted_hint')}</span>
             </span>
           {:else}

@@ -110,7 +110,9 @@
     "hide_hint": "Hide this notice until you close the tab"
   },
   "staging_notice": {
-    "text": "Staging: Testumgebung"
+    "text": "Staging: Testumgebung",
+    "hide": "Ausblenden",
+    "hide_hint": "Diesen Hinweis ausblenden, bis du den Tab schließt"
   },
   "footer": {
     "built_on_ic": "Aufgebaut auf dem Internet Computer",

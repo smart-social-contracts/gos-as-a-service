@@ -94,6 +94,7 @@ test('the staging notice is one line that names staging, with a per-tab Hide', (
   assert.match(notice, /white-space: nowrap/);
   assert.match(notice, /use:topBannerInset/, 'the page lays itself out below it');
   assert.match(notice, /hideForSession\(session, KEY\)/);
+  assert.match(notice, /\$_\('staging_notice\.hide'\)/, 'its own Hide string, translated');
   const en = JSON.parse(readFileSync(join(here, '../i18n/locales/en.json'), 'utf8'));
   assert.equal(en.staging_notice.text, 'Staging: test environment');
 });

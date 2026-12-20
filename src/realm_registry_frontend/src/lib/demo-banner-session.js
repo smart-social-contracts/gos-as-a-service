@@ -1,5 +1,5 @@
 /**
- * The demo banner can be hidden, but only for the visit: the choice is kept in `sessionStorage`, so it lasts until
+ * The demo banner (and the staging notice, under its own key) can be hidden, but only for the visit: the choice is kept in `sessionStorage`, so it lasts until
  * the tab is closed and the banner is back on the next visit (and once in a new tab). It is never kept for good.
  * `storage` is a getter because reading `sessionStorage` itself throws where site data is blocked; the banner then
  * simply stays.

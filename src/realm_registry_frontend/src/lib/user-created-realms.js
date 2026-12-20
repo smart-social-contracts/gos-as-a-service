@@ -13,24 +13,25 @@ function realmVisitUrl(record) {
   return '';
 }
 
-function recordToRow(record) {
+/** A registry RealmRecord as the dashboard keeps it. */
+export function recordToRow(record) {
   return {
     id: record.id,
     name: record.name || record.id,
     url: realmVisitUrl(record),
     frontend_canister_id: record.frontend_canister_id || '',
     listing_status: record.listing_status || 'live',
-    unlisted: isUnlistedRecord(record),
+    unlisted: unlistedFromRecord(record),
   };
 }
 
 /**
- * Whether the registry keeps the realm off the directory and the globe. `unlisted` is Candid `opt bool` (`[]` from a
- * registry that predates the field, `[true]`/`[false]` after); a plain boolean is taken too.
+ * Whether the registry keeps the realm off the directory and the globe: true or false, or null when the registry
+ * does not say. `unlisted` is Candid `opt bool`: `[true]`/`[false]`, or `[]` from a registry that predates the field.
  */
-export function isUnlistedRecord(record) {
+export function unlistedFromRecord(record) {
   const value = record?.unlisted;
-  return Array.isArray(value) ? value[0] === true : value === true;
+  return Array.isArray(value) && typeof value[0] === 'boolean' ? value[0] : null;
 }
 
 /** Registry listing status: "setup" | "live" (absent ⇒ live). */
