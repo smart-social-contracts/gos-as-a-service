@@ -179,7 +179,9 @@ installer gives only blank or `realms-gos` the Realms GOS setup steps and every 
 (`realm_installer/bootstrap.py`), so an odd spelling (`Monad-GOS`) is refused (`core/gos_availability.py`). It governs
 new deployments only, not upgrades or `retry_deployment` of a job filed earlier. **Before turning Monad GOS on**, the
 platform's sheet needs a stand template that installs it: today every `casals*.json` has one `stand_template`, pinned to
-`realm-backend`, so a Monad GOS job would install Realms GOS, fail at `enter_setup` and release its credits.
+`realm-backend`, so a Monad GOS job would install Realms GOS and run Monad GOS's `enter_setup` on it. With `@main` (demo,
+test) that fails and releases the credits; the `@0.7.0` pin of production and staging still has `enter_setup`, so there
+the job may finish as a half-set-up realm (no founder admin, infrastructure or frontend access) and keep them.
 
 **Minimum Realms GOS version.** New realms are deployed only on `main` or a release at or above the registry's
 minimum, 0.8.1 until a controller sets another: `configure('{"min_realms_gos_version": "0.8.2"}')`, or that key in the
