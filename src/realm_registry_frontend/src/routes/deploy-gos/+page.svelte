@@ -13,6 +13,7 @@
   import AuthControls from '$lib/components/AuthControls.svelte';
   import {
     GOS_IMPLEMENTATIONS,
+    withEnabledGos,
     GGG_DOCS_URL,
     getGosImplementation,
     gggGosImplementations,
@@ -21,6 +22,7 @@
     soleDeployVersionOption,
     visibleWizardSteps,
   } from '$lib/gos-implementations.js';
+  import { registryRuntimeFlags } from '$lib/stores/registryRuntimeFlags.js';
   import SubnetPicker from '$lib/components/SubnetPicker.svelte';
   import AssistantRequestCard from '$lib/components/AssistantRequestCard.svelte';
   import { MCP_ORIGIN } from '$lib/geister/constants.js';
@@ -658,8 +660,10 @@
   // Extensions and initial data are codex-driven (issue #242).
   $: visibleSteps = visibleWizardSteps(formData.gos_implementation);
   $: currentStepId = visibleSteps[currentStep]?.id ?? 'platform';
-  $: gggGosList = gggGosImplementations(GOS_IMPLEMENTATIONS);
-  $: otherGosList = otherGosImplementations(GOS_IMPLEMENTATIONS);
+  // Which GOS are offered is the registry admin's setting (`enabled_gos`, read with the runtime flags).
+  $: gosList = withEnabledGos(GOS_IMPLEMENTATIONS, $registryRuntimeFlags.enabledGos);
+  $: gggGosList = gggGosImplementations(gosList);
+  $: otherGosList = otherGosImplementations(gosList);
   $: if (currentStep >= visibleSteps.length) {
     currentStep = Math.max(0, visibleSteps.length - 1);
   }
@@ -671,8 +675,13 @@
     formData.deploy_version = soleDeployVersion.value;
   }
 
+  /** @param {string} id */
+  function offeredGos(id) {
+    return gosList.find((impl) => impl.id === id);
+  }
+
   function selectGosImplementation(id) {
-    const impl = getGosImplementation(id);
+    const impl = offeredGos(id);
     if (!impl?.available) return;
     formData.gos_implementation = id;
   }
@@ -743,9 +752,9 @@
       if (!formData.gos_implementation?.trim()) {
         errors.gos_implementation = 'Please select a platform';
       } else {
-        const impl = getGosImplementation(formData.gos_implementation);
+        const impl = offeredGos(formData.gos_implementation);
         if (!impl?.available) {
-          errors.gos_implementation = 'This platform is not yet available';
+          errors.gos_implementation = `${impl?.name || formData.gos_implementation} is not available on this platform`;
         }
       }
       if (loadingDeployVersions) {
@@ -1128,7 +1137,7 @@
                     <div class="codex-info">
                       <span class="codex-name">
                         {impl.name}
-                        <span class="coming-soon-badge">Coming soon</span>
+                        <span class="coming-soon-badge">Not available</span>
                       </span>
                       {#if impl.tagline}
                         <span class="codex-tagline">{impl.tagline}</span>
