@@ -11,7 +11,7 @@ import { TERMS } from './terms.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const text = (texts) => JSON.stringify(texts);
 
-test('the demo texts are shown on the demo portal and on staging, which shares its data, never in production', () => {
+test('the demo privacy and terms are shown on the demo portal and on staging, never in production', () => {
   assert.ok(isDemoEnvironment('demo'));
   assert.ok(isDemoEnvironment(' Staging '));
   assert.ok(!isDemoEnvironment('production'));
@@ -77,11 +77,24 @@ test('the demo banner has one button, which hides all of it for the visit only, 
   assert.match(banner, /use:topBannerInset/, 'the page lays itself out below it');
 });
 
-test('the layout shows the demo banner instead of the test-mode one on a demo environment', () => {
+test('the layout shows the staging notice on staging and the demo banner on the demo, never the test-mode one there', () => {
   const layout = readFileSync(join(here, '../../routes/+layout.svelte'), 'utf8');
   // The test-mode banner exists in the portal's test build only (AGENTS.md, "Build variants").
   assert.match(
     layout,
-    /\{#if demoEnvironment\}\s*<DemoDataBanner \/>\s*\{:else if __GAAS_TEST_BUILD__\}\s*<TestModeBanner \/>/
+    /\{#if stagingEnvironment\}\s*<StagingNotice \/>\s*\{:else if demoEnvironment\}\s*<DemoDataBanner \/>\s*\{:else if __GAAS_TEST_BUILD__\}\s*<TestModeBanner \/>/
   );
+  assert.match(layout, /const demoEnvironment = showsDemoDataBanner\(CONFIG\.gos_environment\)/);
+  assert.match(layout, /const stagingEnvironment = isStagingEnvironment\(CONFIG\.gos_environment\)/);
+});
+
+test('the staging notice is one line that names staging, with a per-tab Hide', () => {
+  const notice = readFileSync(join(here, '../components/StagingNotice.svelte'), 'utf8');
+  assert.match(notice, /\$_\('staging_notice\.text'\)/);
+  assert.match(notice, /white-space: nowrap/);
+  assert.match(notice, /use:topBannerInset/, 'the page lays itself out below it');
+  assert.match(notice, /hideForSession\(session, KEY\)/);
+  assert.match(notice, /\$_\('staging_notice\.hide'\)/, 'its own Hide string, translated');
+  const en = JSON.parse(readFileSync(join(here, '../i18n/locales/en.json'), 'utf8'));
+  assert.equal(en.staging_notice.text, 'Staging: test environment');
 });

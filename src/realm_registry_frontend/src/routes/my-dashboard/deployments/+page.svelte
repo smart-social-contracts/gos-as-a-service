@@ -28,6 +28,7 @@
   import { getDestroyProgress, deploymentToDestroyRecord } from '$lib/realm-destroy-progress.js';
   import { saveDestroyRecord } from '$lib/realm-destroy-records.js';
   import { fetchRegistryEntry, preferredVisitUrl } from '$lib/user-created-realms.js';
+  import { _ } from 'svelte-i18n';
 
   let userPrincipal = null;
   let loading = true;
@@ -381,6 +382,19 @@
           <span>{stageLabel(realmStage)}</span>
         </div>
       {/if}
+      {#if registryEntry && registryEntry.unlisted !== null}
+        <!-- No row while the registry predates the flag: it cannot say, so neither do we. -->
+        <div class="meta-row">
+          <span class="meta-label">{$_('dashboard.listing_label')}</span>
+          {#if registryEntry.unlisted}
+            <span>
+              {$_('dashboard.unlisted')} · <span class="listing-hint">{$_('dashboard.unlisted_hint')}</span>
+            </span>
+          {:else}
+            <span>{$_('dashboard.listed')}</span>
+          {/if}
+        </div>
+      {/if}
 
       <DeploymentProgress
         progress={destroyProgress || trackerProgress || deployment.progress}
@@ -524,6 +538,10 @@
     gap: 1rem;
     font-size: 0.875rem;
     color: #525252;
+  }
+
+  .listing-hint {
+    color: #6b7280;
   }
 
   .pending-row {
