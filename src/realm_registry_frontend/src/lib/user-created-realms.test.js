@@ -4,6 +4,7 @@ import {
   effectiveListingStatus,
   indexCreatedRealmsByBackend,
   isRealmInSetup,
+  preferredVisitUrl,
   registryEntryForDeployment,
 } from './user-created-realms.js';
 
@@ -61,4 +62,49 @@ test('completed deployment without registry row is not in setup', () => {
   const entry = registryEntryForDeployment(deployment, indexCreatedRealmsByBackend([]));
   assert.equal(entry, null);
   assert.equal(isRealmInSetup(entry), false);
+});
+
+const completedJob = {
+  deployment_id: 'job-3',
+  backend_canister_id: 'mkkas-iiaaa-aaaas-qhidq-cai',
+  frontend_canister_id: 'nhee4-haaaa-aaaas-qhiea-cai',
+  raw_status: 'completed',
+  realm_url: 'https://nhee4-haaaa-aaaas-qhiea-cai.icp0.io',
+};
+
+test('preferredVisitUrl opens the portal URL the registry records', () => {
+  const entry = { id: completedJob.backend_canister_id, url: 'https://staging.gos.earth/r/staging-test-20-dec' };
+  assert.equal(
+    preferredVisitUrl(completedJob, entry, 'https://elsewhere.example/r/other'),
+    'https://staging.gos.earth/r/staging-test-20-dec/',
+  );
+});
+
+test('preferredVisitUrl falls back to the manifest portal URL, not the canister link', () => {
+  assert.equal(
+    preferredVisitUrl(completedJob, null, 'https://staging.gos.earth/r/staging-test-20-dec'),
+    'https://staging.gos.earth/r/staging-test-20-dec/',
+  );
+  assert.equal(
+    preferredVisitUrl(completedJob, { url: '' }, ' https://staging.gos.earth/r/staging-test-20-dec/ '),
+    'https://staging.gos.earth/r/staging-test-20-dec/',
+  );
+});
+
+test('preferredVisitUrl uses the canister link only when no portal URL is known', () => {
+  assert.equal(preferredVisitUrl(completedJob, null, ''), 'https://nhee4-haaaa-aaaas-qhiea-cai.icp0.io');
+  assert.equal(preferredVisitUrl(completedJob, null), 'https://nhee4-haaaa-aaaas-qhiea-cai.icp0.io');
+  assert.equal(preferredVisitUrl({ raw_status: 'completed' }, null, ''), null);
+});
+
+test('preferredVisitUrl never opens the backend canister a registry row falls back to', () => {
+  const entry = {
+    id: completedJob.backend_canister_id,
+    url: 'https://mkkas-iiaaa-aaaas-qhidq-cai.icp0.io/',
+  };
+  assert.equal(
+    preferredVisitUrl(completedJob, entry, 'https://staging.gos.earth/r/staging-test-20-dec'),
+    'https://staging.gos.earth/r/staging-test-20-dec/',
+  );
+  assert.equal(preferredVisitUrl(completedJob, entry, ''), 'https://nhee4-haaaa-aaaas-qhiea-cai.icp0.io');
 });

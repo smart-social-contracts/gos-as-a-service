@@ -26,6 +26,7 @@
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
   import { getDestroyProgress, deploymentToDestroyRecord } from '$lib/realm-destroy-progress.js';
   import { saveDestroyRecord } from '$lib/realm-destroy-records.js';
+  import { fetchRegistryEntry, preferredVisitUrl } from '$lib/user-created-realms.js';
 
   let userPrincipal = null;
   let loading = true;
@@ -41,6 +42,8 @@
   /** @type {{ stageIndex: number, startedAt: number, error?: string } | null} */
   let destroyState = null;
   let realmStage = null;
+  /** Registry row for the deployed realm (its portal URL), once the job is complete. */
+  let registryEntry = null;
   let stopPolling = () => {};
   let manifestRaw = null;
   let manifestLoading = false;
@@ -90,6 +93,16 @@
       })
     : null;
   $: failureError = uniqueErrorText(deployment?.error || '');
+  $: manifestPortalUrl = String(parseDeploymentManifest(manifestRaw)?.federation?.portal_url ?? '');
+  $: visitUrl = deployment ? preferredVisitUrl(deployment, registryEntry, manifestPortalUrl) : null;
+
+  async function loadRegistryEntry(row) {
+    if ((row?.raw_status || '').toLowerCase() !== 'completed' || !row.backend_canister_id) {
+      registryEntry = null;
+      return;
+    }
+    registryEntry = await fetchRegistryEntry(row.backend_canister_id);
+  }
 
   async function loadManifest() {
     if (!jobId || !userPrincipal) return;
@@ -156,9 +169,15 @@
       deployment = row;
       recordDeploymentStageObservation(jobId, row);
       if ((row.raw_status || '').toLowerCase() === 'completed' && row.backend_canister_id) {
-        realmStage = await fetchRealmStage(row.backend_canister_id);
+        const [stage, entry] = await Promise.all([
+          fetchRealmStage(row.backend_canister_id),
+          fetchRegistryEntry(row.backend_canister_id),
+        ]);
+        realmStage = stage;
+        registryEntry = entry;
       } else {
         realmStage = null;
+        registryEntry = null;
       }
     } catch (err) {
       console.error('Failed to load deployment:', err);
@@ -205,6 +224,9 @@
           } catch (_) { /* non-fatal */ }
           if (!manifestRaw && !manifestLoading) {
             await loadManifest();
+          }
+          if (!registryEntry) {
+            await loadRegistryEntry(row);
           }
         }
       });
@@ -375,8 +397,8 @@
       {/if}
 
       <div class="actions">
-        {#if deployment.raw_status === 'completed' && deployment.realm_url}
-          <a href={deployment.realm_url} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+        {#if deployment.raw_status === 'completed' && visitUrl}
+          <a href={visitUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
             Visit Realm →
           </a>
         {/if}
