@@ -183,9 +183,13 @@ def test_monad_gos_is_not_held_to_the_realms_gos_minimum(registry_with_catalog, 
 @pytest.mark.parametrize("implementation", ["realms-gos", "realms-gos ", " ", "", None, "Realms-GOS", "Monad-GOS",
                                             "some-other-gos"])
 def test_every_other_implementation_is_held_to_the_minimum(registry_with_catalog, implementation):
-    """Everything but Monad GOS is installed from the Realms GOS stand template, so no spelling escapes the check."""
+    """Everything but Monad GOS is installed from the Realms GOS stand template, so no spelling escapes the check.
+    An odd spelling (``Realms-GOS``, ``Monad-GOS``) is now refused one check earlier, by the GOS switch
+    (test_gos_availability.py), which allows exact GOS ids only, even with Monad GOS on."""
+    apply_env_config({"enabled_gos": ["realms-gos", "monad-gos"]})
     reply, installer_calls = _request_deployment(registry_with_catalog, _manifest("0.8.0", gos=implementation))
-    assert reply["success"] is False and "0.8.1" in reply["error"]
+    assert reply["success"] is False
+    assert "0.8.1" in reply["error"] or "is not available on this platform" in reply["error"]
     assert installer_calls == 0
 
 

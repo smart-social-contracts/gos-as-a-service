@@ -3,6 +3,8 @@ sets it. The wizard reads it from ``get_runtime_flags``; ``request_deployment`` 
 """
 
 import json
+import os
+import sys
 
 import pytest
 
@@ -23,6 +25,11 @@ from realm_registry_backend.core.models import (
     RegistryConfig,
     UserCredits,
 )
+
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
+
+import bootstrap  # noqa: E402  the installer's own reading of gos.implementation
 
 FOUNDER = "founder-principal"
 CONTROLLER = "controller-principal"
@@ -173,7 +180,17 @@ def test_only_a_controller_changes_it(platform):
 
 @pytest.mark.parametrize(
     "bad",
-    [["Monad-GOS"], ["realms gos"], [""], ["-x"], [7], "x" * 33, {"monad-gos": True}],
+    [
+        ["Monad-GOS"],
+        ["realms gos"],
+        [""],
+        ["-x"],
+        [7],
+        "x" * 33,
+        {"monad-gos": True},
+        "",
+        "realms-gos,monad-gos",
+    ],
 )
 def test_only_gos_ids_are_stored(platform, bad):
     reply = _configure(platform, bad)
@@ -182,37 +199,77 @@ def test_only_gos_ids_are_stored(platform, bad):
     assert get_enabled_gos() == ["realms-gos"]
 
 
-def test_ids_come_as_a_list_or_a_comma_text_and_repeat_once():
+def test_ids_come_as_a_list_and_repeat_once():
     assert parse_enabled_gos(["realms-gos", " monad-gos ", "realms-gos"]) == [
         "realms-gos",
         "monad-gos",
     ]
-    assert parse_enabled_gos("realms-gos, monad-gos,") == ["realms-gos", "monad-gos"]
-    assert parse_enabled_gos("") == []
+    assert parse_enabled_gos([]) == []
+    for not_a_list in ("", "realms-gos, monad-gos", None):
+        with pytest.raises(ValueError):
+            parse_enabled_gos(not_a_list)
     with pytest.raises(ValueError):
         parse_enabled_gos([f"gos-{n}" for n in range(9)])
 
 
-@pytest.mark.parametrize(
-    "implementation, installed",
-    [
-        ("monad-gos", "monad-gos"),
-        (" monad-gos ", "monad-gos"),
-        ("realms-gos", "realms-gos"),
-        ("Monad-GOS", "realms-gos"),
-        ("something-else", "realms-gos"),
-        ("", "realms-gos"),
-    ],
-)
-def test_the_switch_that_applies_is_the_gos_the_installer_installs(
-    implementation, installed
-):
-    """The installer installs Monad GOS for exactly ``monad-gos`` and Realms GOS for anything else, so a spelling
-    cannot pick the other switch."""
-    manifest = _manifest(implementation)
-    assert deployment_gos(manifest) == installed
-    assert deployment_gos({"name": "no gos block"}) == "realms-gos"
-    assert deployment_gos_error(manifest, [installed]) is None
-    assert deployment_gos_error(
-        manifest, [g for g in ("realms-gos", "monad-gos") if g != installed]
+def test_a_list_too_long_to_store_is_refused_before_anything_is_stored(platform):
+    """RegistryConfig keeps 256 characters: eight 32-character ids joined are 263. The whole configure is refused,
+    so the other key sent with it is not stored either."""
+    long_ids = [f"{'g' * 31}{n}" for n in range(8)]
+    before = json.loads(platform.get_env_config())["portal_url"]
+    _call_as(platform, CONTROLLER, True)
+    reply = platform.configure(
+        json.dumps({"portal_url": "https://changed.example", "enabled_gos": long_ids})
     )
+    _call_as(platform, FOUNDER)
+
+    assert "Err" in reply
+    assert json.loads(platform.get_env_config())["portal_url"] == before
+    assert get_enabled_gos() == ["realms-gos"]
+
+
+SPELLINGS = [
+    "realms-gos",
+    " realms-gos ",
+    "",
+    None,
+    "monad-gos",
+    " monad-gos ",
+    "Monad-GOS",
+    "Realms-GOS",
+    "something-else",
+]
+EXACT = {"realms-gos", " realms-gos ", "", None, "monad-gos", " monad-gos "}
+
+
+@pytest.mark.parametrize(
+    "enabled", [["realms-gos"], ["monad-gos"], ["realms-gos", "monad-gos"]]
+)
+@pytest.mark.parametrize("implementation", SPELLINGS)
+def test_what_the_gate_lets_through_the_installer_sets_up_as_a_gos_that_is_on(
+    enabled, implementation
+):
+    """Checked against the installer's own code (bootstrap.setup_entry_kind): only blank or realms-gos gets the
+    Realms GOS setup, every other value the Monad GOS enter_setup. So the gate allows only the exact ids, and an odd
+    spelling is refused whatever is on."""
+    manifest = _manifest(implementation)
+    allowed = deployment_gos_error(manifest, enabled) is None
+    set_up_as = (
+        "realms-gos"
+        if bootstrap.setup_entry_kind(manifest) == "setup_install"
+        else "monad-gos"
+    )
+    if allowed:
+        assert set_up_as in enabled
+    if implementation not in EXACT:
+        assert not allowed
+    else:
+        assert allowed == (set_up_as in enabled)
+
+
+def test_a_manifest_without_a_gos_block_is_realms_gos():
+    manifest = {"name": "Quiet Cove"}
+    assert deployment_gos(manifest) == "realms-gos"
+    assert bootstrap.setup_entry_kind(manifest) == "setup_install"
+    assert deployment_gos_error(manifest, ["realms-gos"]) is None
+    assert deployment_gos_error(manifest, ["monad-gos"])

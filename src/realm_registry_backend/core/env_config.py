@@ -14,6 +14,7 @@ import json
 
 from core import build_variant
 from core.models import RegistryConfig
+from core.gos_availability import DEFAULT_ENABLED_GOS, parse_enabled_gos
 from core.release_versions import release_key
 
 _PORTAL_URL_KEY = "env:portal_url"
@@ -116,8 +117,6 @@ def get_min_realms_gos_version() -> str:
 def get_enabled_gos() -> list:
     """The GOS a new realm may be deployed on (core/gos_availability.py): Realms GOS only until a controller sets
     ``enabled_gos``. A stored empty list means none."""
-    from core.gos_availability import DEFAULT_ENABLED_GOS
-
     cfg = RegistryConfig[_ENABLED_GOS_KEY]
     if cfg is None:
         return list(DEFAULT_ENABLED_GOS)
@@ -136,8 +135,6 @@ def apply_env_config(params: dict) -> None:
             raise ValueError("min_realms_gos_version must be a Realms GOS release, like 0.8.1")
     enabled_gos = None
     if "enabled_gos" in params:
-        from core.gos_availability import parse_enabled_gos
-
         enabled_gos = parse_enabled_gos(params.get("enabled_gos"))
     publishers = None
     if "listing_publishers" in params:
