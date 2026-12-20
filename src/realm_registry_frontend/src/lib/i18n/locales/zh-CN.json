@@ -100,6 +100,9 @@
     "hide": "Hide",
     "hide_hint": "Hide this notice until you close the tab"
   },
+  "staging_notice": {
+    "text": "预发布：测试环境"
+  },
   "footer": {
     "built_on_ic": "基于互联网计算机构建",
     "local_deployment": "本地部署",
@@ -176,7 +179,11 @@
     "topup_credits": "积分",
     "topup_total": "总计",
     "topup_button": "银行卡支付",
-    "processing": "处理中..."
+    "processing": "处理中...",
+    "unlisted": "未列出",
+    "unlisted_hint": "不在目录和地球上显示。并非私密：任何知道其地址的人都可以打开。",
+    "listed": "已列出",
+    "listing_label": "目录"
   },
   "assistant": {
     "title": "AI Assistant",

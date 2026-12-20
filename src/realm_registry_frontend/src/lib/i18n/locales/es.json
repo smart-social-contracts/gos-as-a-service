@@ -109,6 +109,9 @@
     "hide": "Ocultar",
     "hide_hint": "Ocultar este aviso hasta cerrar la pestaña"
   },
+  "staging_notice": {
+    "text": "Staging: entorno de pruebas"
+  },
   "footer": {
     "terms": "Términos",
     "privacy": "Privacidad",
@@ -190,7 +193,11 @@
     "topup_credits": "Créditos",
     "topup_total": "Total",
     "topup_button": "Pagar con Tarjeta",
-    "processing": "Procesando..."
+    "processing": "Procesando...",
+    "unlisted": "No listado",
+    "unlisted_hint": "Fuera del directorio y del globo. No es privado: cualquiera con su dirección puede abrirlo.",
+    "listed": "Listado",
+    "listing_label": "Directorio"
   },
   "assistant": {
     "title": "Asistente de IA",

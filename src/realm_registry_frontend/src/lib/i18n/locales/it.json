@@ -100,6 +100,9 @@
     "hide": "Hide",
     "hide_hint": "Hide this notice until you close the tab"
   },
+  "staging_notice": {
+    "text": "Staging: ambiente di test"
+  },
   "footer": {
     "built_on_ic": "Costruito su Internet Computer",
     "local_deployment": "Distribuzione locale",
@@ -176,7 +179,11 @@
     "topup_credits": "Crediti",
     "topup_total": "Totale",
     "topup_button": "Paga con Carta",
-    "processing": "Elaborazione..."
+    "processing": "Elaborazione...",
+    "unlisted": "Non elencato",
+    "unlisted_hint": "Fuori dall'elenco e dal globo. Non è privato: chiunque abbia il suo indirizzo può aprirlo.",
+    "listed": "Elencato",
+    "listing_label": "Elenco"
   },
   "assistant": {
     "title": "AI Assistant",

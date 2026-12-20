@@ -97,6 +97,9 @@
     "hide": "Hide",
     "hide_hint": "Hide this notice until you close the tab"
   },
+  "staging_notice": {
+    "text": "Staging: test environment"
+  },
   "footer": {
     "terms": "Terms",
     "privacy": "Privacy",
@@ -208,7 +211,11 @@
     "topup_credits": "Credits",
     "topup_total": "Total",
     "topup_button": "Pay with Card",
-    "processing": "Processing..."
+    "processing": "Processing...",
+    "unlisted": "Unlisted",
+    "unlisted_hint": "Kept off the directory and the globe. Not private: anyone with its address can open it.",
+    "listed": "Listed",
+    "listing_label": "Listing"
   },
   "assistant": {
     "title": "AI Assistant",

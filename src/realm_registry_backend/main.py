@@ -303,6 +303,7 @@ class RealmRecord(Record):
     created_at: float64
     frontend_canister_id: text
     listing_status: text
+    unlisted: Opt[bool]
 
 class AddRealmResult(Variant, total=False):
     Ok: text
@@ -402,6 +403,7 @@ def _realm_record(r: dict) -> RealmRecord:
         created_at=float(r.get("created_at", 0.0)),
         frontend_canister_id=r.get("frontend_canister_id", ""),
         listing_status=r.get("listing_status") or "live",
+        unlisted=bool(r.get("unlisted", False)),
     )
 
 

@@ -70,6 +70,17 @@ def test_the_registry_keeps_a_realm_the_installer_registers_unlisted_out_of_its_
     assert QUIET_COVE not in [realm["id"] for realm in registry.list_realms()]
 
 
+def test_get_realm_tells_whether_the_realm_is_unlisted(registry_called_by_installer):
+    """My Dashboard tags a realm "Unlisted" from ``get_realm``: a listed realm says false, an unlisted one true."""
+    registry = registry_called_by_installer
+
+    registry.register_realm("Quiet Cove", "", "", "", registration_ids_json("fe", QUIET_COVE, {}))
+    assert registry.get_realm(QUIET_COVE)["Ok"]["unlisted"] is False
+
+    registry.register_realm("Quiet Cove", "", "", "", registration_ids_json("fe", QUIET_COVE, {"unlisted": True}))
+    assert registry.get_realm(QUIET_COVE)["Ok"]["unlisted"] is True
+
+
 def _registrations(sim):
     return [call.args[4] for call in sim.calls if call.method == "register_realm"]
 

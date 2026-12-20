@@ -1063,6 +1063,11 @@
                           {:else if deployment.raw_status === 'completed'}
                             <span class="registry-badge pending">{$_('dashboard.registering_realm')}</span>
                           {/if}
+                          {#if registryEntry?.unlisted && !isDestroyCard}
+                            <span class="registry-badge unlisted" title={$_('dashboard.unlisted_hint')}>
+                              {$_('dashboard.unlisted')}
+                            </span>
+                          {/if}
                         </div>
                         <span class="deployment-meta subtle">
                           {#if deployment.backend_canister_id}
@@ -2065,6 +2070,11 @@
     color: #1D4ED8;
   }
 
+  .registry-badge.unlisted {
+    background: #f3f4f6;
+    color: #4b5563;
+    border: 1px solid #d1d5db;
+  }
   .registry-badge.pending {
     background: #F5F5F5;
     color: #737373;

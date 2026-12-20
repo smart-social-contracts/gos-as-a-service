@@ -20,7 +20,17 @@ function recordToRow(record) {
     url: realmVisitUrl(record),
     frontend_canister_id: record.frontend_canister_id || '',
     listing_status: record.listing_status || 'live',
+    unlisted: isUnlistedRecord(record),
   };
+}
+
+/**
+ * Whether the registry keeps the realm off the directory and the globe. `unlisted` is Candid `opt bool` (`[]` from a
+ * registry that predates the field, `[true]`/`[false]` after); a plain boolean is taken too.
+ */
+export function isUnlistedRecord(record) {
+  const value = record?.unlisted;
+  return Array.isArray(value) ? value[0] === true : value === true;
 }
 
 /** Registry listing status: "setup" | "live" (absent ⇒ live). */

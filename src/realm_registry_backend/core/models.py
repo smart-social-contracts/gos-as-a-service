@@ -120,6 +120,7 @@ class RealmRecord(Entity, TimestampedMixin):
             "created_at": self.created_at or 0.0,
             "frontend_canister_id": self.frontend_canister_id or "",
             "listing_status": self.effective_listing_status(),
+            "unlisted": bool(self.unlisted),
         }
 
 

@@ -4,6 +4,7 @@ import {
   effectiveListingStatus,
   indexCreatedRealmsByBackend,
   isRealmInSetup,
+  isUnlistedRecord,
   preferredVisitUrl,
   registryEntryForDeployment,
 } from './user-created-realms.js';
@@ -107,4 +108,13 @@ test('preferredVisitUrl never opens the backend canister a registry row falls ba
     'https://staging.gos.earth/r/staging-test-20-dec/',
   );
   assert.equal(preferredVisitUrl(completedJob, entry, ''), 'https://nhee4-haaaa-aaaas-qhiea-cai.icp0.io');
+});
+
+test('isUnlistedRecord reads the registry\'s opt bool, and an older registry\'s missing field as listed', () => {
+  assert.equal(isUnlistedRecord({ unlisted: [true] }), true);
+  assert.equal(isUnlistedRecord({ unlisted: [false] }), false);
+  assert.equal(isUnlistedRecord({ unlisted: [] }), false);
+  assert.equal(isUnlistedRecord({}), false);
+  assert.equal(isUnlistedRecord(null), false);
+  assert.equal(isUnlistedRecord({ unlisted: true }), true);
 });

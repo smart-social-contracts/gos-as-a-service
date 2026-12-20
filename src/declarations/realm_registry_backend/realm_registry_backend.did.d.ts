@@ -353,6 +353,7 @@ export interface RealmRecord {
   'listing_status' : string,
   'backend_url' : string,
   'frontend_canister_id' : string,
+  'unlisted' : [] | [boolean],
   'users_count' : bigint,
 }
 export interface RealmRegistryService {
