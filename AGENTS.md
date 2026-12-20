@@ -399,7 +399,8 @@ own (realms-gos's test realm build), not the registry's. **But the live staging 
 has `can_test_mode: true`** (anonymous `get_env_config`, 3 Dec 2026; production's is
 `false`): it is stored outside the sheet, since `casals.staging.json`'s `configure` row
 never sends the key and `casals up` compares only the keys a row declares.
-demo.gos.earth served that registry then; it has its own since (`g6qb7-daaaa-aaaao-bbvza-cai`, seen 20 Dec 2026). The production build would turn it off at the
+demo.gos.earth served that registry then; it has its own since (`casals export -e demo`).
+The production build would turn it off at the
 upgrade: deployments start charging credits (card billing is disabled on staging, so
 testers need vouchers), and a job enqueued before the upgrade without a hold no longer
 settles as `skipped_can_test_mode`. **Staging's move to a two-build release is therefore
