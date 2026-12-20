@@ -331,5 +331,8 @@
       "votes": "{count, plural, one {# voto} other {# voti}}",
       "tenders": "{count, plural, one {# nuova gara} other {# nuove gare}}"
     }
+  },
+  "realm_subnet": {
+    "label": "Subnet"
   }
 }

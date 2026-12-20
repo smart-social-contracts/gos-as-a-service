@@ -382,5 +382,8 @@
       "votes": "{count, plural, one {# vote} other {# votes}}",
       "tenders": "{count, plural, one {# new tender} other {# new tenders}}"
     }
+  },
+  "realm_subnet": {
+    "label": "Subnet"
   }
 }
