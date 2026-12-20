@@ -43,7 +43,14 @@ test('a failed read answers empty and is tried again next time', async () => {
 
 test('no read for something that is not a canister id', async () => {
   clearCanisterSubnetCache();
-  const readSubnet = async () => assert.fail('must not read');
+  let reads = 0;
+  // Counted, not assert.fail: canisterSubnet swallows a failing read, so a throw here would go unseen.
+  const readSubnet = async () => {
+    reads += 1;
+    return SUBNET;
+  };
   assert.equal(await canisterSubnet('', { readSubnet }), '');
   assert.equal(await canisterSubnet('tokyo-yui', { readSubnet }), '');
+  assert.equal(await canisterSubnet('pgf73-5mduj-x4pia-mj5ne-3hgdk-uf6r3-5qppw-s2hop-ux4la-ckfft-4qe', { readSubnet }), '');
+  assert.equal(reads, 0);
 });

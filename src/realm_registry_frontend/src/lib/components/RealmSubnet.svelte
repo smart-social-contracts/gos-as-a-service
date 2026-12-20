@@ -5,8 +5,10 @@
 
   /** The realm's backend canister. Nothing shows for a listing without one, or while the read is out. */
   export let canisterId = '';
-
-  let subnetId = '';
+  /** False where the page prints its own "Subnet" label (the deployment page's meta row). */
+  export let showLabel = true;
+  /** The subnet once read ('' until then, or when it can't be): bind to it to show a row only when there is one. */
+  export let subnetId = '';
   let geo = null;
   let loadedFor = null;
 
@@ -34,7 +36,7 @@
 
 {#if subnetId}
   <span class="realm-subnet" {title}>
-    <span class="label">{$_('realm_subnet.label')}</span>
+    {#if showLabel}<span class="label">{$_('realm_subnet.label')}</span>{/if}
     <a
       class="id"
       href="https://dashboard.internetcomputer.org/subnet/{subnetId}"
@@ -43,7 +45,7 @@
       on:click|stopPropagation
     >{subnetShortLabel(subnetId)}</a>
     {#if groups.length}
-      <span class="flags" aria-label={geo.countryNames.join(', ')}>
+      <span class="flags" role="img" aria-label={geo.countryNames.join(', ')}>
         {#each groups as group, i (group.region)}
           {#if i > 0}<span class="region-gap" aria-hidden="true"></span>{/if}
           {#each group.countries as country (country.code)}
@@ -62,7 +64,7 @@
     align-items: center;
     gap: 0.375rem;
     font-size: 0.75rem;
-    color: #737373;
+    color: var(--text-tertiary, #737373);
     min-width: 0;
   }
   .label {
@@ -71,7 +73,7 @@
   .id {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-weight: 600;
-    color: #262626;
+    color: var(--text-primary, #262626);
     text-decoration: none;
   }
   .id:hover {

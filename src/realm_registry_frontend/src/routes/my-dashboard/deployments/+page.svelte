@@ -45,6 +45,8 @@
   let realmStage = null;
   /** Registry row for the deployed realm (its portal URL), once the job is complete. */
   let registryEntry = null;
+  /** The realm's subnet, once RealmSubnet has read it. */
+  let deploymentSubnet = '';
   let stopPolling = () => {};
   let manifestRaw = null;
   let manifestLoading = false;
@@ -363,9 +365,14 @@
         </div>
       {/if}
       {#if deployment.raw_status === 'completed' && deployment.backend_canister_id}
-        <div class="meta-row">
+        <!-- Hidden until the subnet is read, and for good when it can't be: no empty row. -->
+        <div class="meta-row" class:pending-row={!deploymentSubnet}>
           <span class="meta-label">Subnet</span>
-          <RealmSubnet canisterId={deployment.backend_canister_id} />
+          <RealmSubnet
+            canisterId={deployment.backend_canister_id}
+            showLabel={false}
+            bind:subnetId={deploymentSubnet}
+          />
         </div>
       {/if}
       {#if realmStage}
@@ -517,6 +524,10 @@
     gap: 1rem;
     font-size: 0.875rem;
     color: #525252;
+  }
+
+  .pending-row {
+    display: none;
   }
 
   .meta-label {

@@ -107,18 +107,31 @@ function buildGeo(subnetId, payload) {
 	};
 }
 
+/** Requests out to the IC API, by subnet id: cards on one subnet asking at once share one request. */
+const geoInFlight = new Map();
+
 export async function getSubnetGeo(subnetId) {
 	const id = (subnetId || '').trim();
 	if (!id) return null;
 	const hit = geoCache.get(id);
 	if (hit) return hit;
+	const pending = geoInFlight.get(id);
+	if (pending) return pending;
 
-	const res = await fetch(`${IC_API}/api/v4/subnets/${encodeURIComponent(id)}`);
-	if (!res.ok) return null;
-	const payload = await res.json();
-	const geo = buildGeo(id, payload);
-	geoCache.set(id, geo);
-	return geo;
+	const request = (async () => {
+		const res = await fetch(`${IC_API}/api/v4/subnets/${encodeURIComponent(id)}`);
+		if (!res.ok) return null;
+		const payload = await res.json();
+		const geo = buildGeo(id, payload);
+		geoCache.set(id, geo);
+		return geo;
+	})();
+	geoInFlight.set(id, request);
+	try {
+		return await request;
+	} finally {
+		geoInFlight.delete(id);
+	}
 }
 
 export async function warmSubnetGeoCache(subnetIds) {

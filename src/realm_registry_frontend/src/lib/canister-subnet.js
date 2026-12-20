@@ -16,6 +16,7 @@ export function looksLikeCanisterId(id) {
 }
 
 async function defaultReadSubnet(canisterId) {
+  if (typeof window === 'undefined') return ''; // prerender: no network
   const [{ HttpAgent, CanisterStatus }, { Principal }] = await Promise.all([
     import('@dfinity/agent'),
     import('@dfinity/principal'),
@@ -40,8 +41,7 @@ async function defaultReadSubnet(canisterId) {
  */
 export function canisterSubnet(canisterId, { readSubnet = defaultReadSubnet } = {}) {
   const id = (canisterId || '').trim();
-  const noBrowser = typeof window === 'undefined' && readSubnet === defaultReadSubnet;
-  if (!looksLikeCanisterId(id) || noBrowser) {
+  if (!looksLikeCanisterId(id)) {
     return Promise.resolve('');
   }
   const hit = cache.get(id);
