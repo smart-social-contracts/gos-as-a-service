@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import DeploymentProgress from '$lib/components/DeploymentProgress.svelte';
+  import RealmSubnet from '$lib/components/RealmSubnet.svelte';
   import DeploymentManifestPanel from '$lib/components/DeploymentManifestPanel.svelte';
   import { deploymentJobUrl, loadDeploymentRow, startDeploymentJobPolling } from '$lib/deployment-tracker.js';
   import { fetchDeploymentManifest } from '$lib/installer-queue.js';
@@ -359,6 +360,12 @@
           <span>
             {deployment.progress.totalDurationLabel}{#if deployment.progress.durationsEstimated} (estimated){/if}
           </span>
+        </div>
+      {/if}
+      {#if deployment.raw_status === 'completed' && deployment.backend_canister_id}
+        <div class="meta-row">
+          <span class="meta-label">Subnet</span>
+          <RealmSubnet canisterId={deployment.backend_canister_id} />
         </div>
       {/if}
       {#if realmStage}

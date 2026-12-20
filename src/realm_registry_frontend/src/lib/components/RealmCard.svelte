@@ -13,6 +13,7 @@
   } from '$lib/realm-utils.js';
   import { stageLabel } from '$lib/realm-stages.js';
   import RealmLogo from './RealmLogo.svelte';
+  import RealmSubnet from './RealmSubnet.svelte';
 
   export let realm;
   export let selected = false;
@@ -147,6 +148,9 @@
         >
           {realm.manifesto}
         </button>
+      {/if}
+      {#if realm.canister_id}
+        <RealmSubnet canisterId={realm.canister_id} />
       {/if}
       {#if visitUrl}
         <a class="visit-btn" href={visitUrl} target="_blank" rel="noopener noreferrer">
