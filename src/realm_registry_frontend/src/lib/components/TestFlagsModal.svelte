@@ -189,6 +189,7 @@
       aria-modal="true"
       tabindex="-1"
       aria-labelledby="test-flags-modal-title"
+      data-build-variant="GAAS_PORTAL_TEST_FLAGS_PANEL"
     >
       <h2 id="test-flags-modal-title" class="title">Test flags</h2>
       <p class="subtitle">

@@ -95,8 +95,16 @@ jobs:
           dfx generate realm_installer
       - name: Frontend unit tests
         run: npm run test:unit --workspace=realm_registry_frontend
-      - name: Frontend build
-        run: npm run build --workspace=realm_registry_frontend
+      - name: Frontend build (production, the default)
+        run: |
+          npm run build --workspace=realm_registry_frontend
+          python3 scripts/check_portal_variant.py src/realm_registry_frontend/dist production
+      # Both directions on every PR: absence of the test code proves the gating only if the same build
+      # makes it appear when asked (AGENTS.md, "Build variants").
+      - name: Frontend build (test)
+        run: |
+          GAAS_BUILD_VARIANT=test npm run build --workspace=realm_registry_frontend
+          python3 scripts/check_portal_variant.py src/realm_registry_frontend/dist test
 
   integration:
     needs: [unit, frontend]

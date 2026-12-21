@@ -1,6 +1,7 @@
 import json
 import sys
 from api.registry import count_registered_realms
+from core import build_variant
 
 
 def get_status() -> dict:
@@ -38,7 +39,8 @@ _CANISTER_NAME = "realm_registry_backend"
 
 
 def get_version_payload() -> dict:
-    payload = {"canister": _CANISTER_NAME}
+    # build_variant is no stamp: it is in the code of whichever variant was packed (core/build_variant.py).
+    payload = {"canister": _CANISTER_NAME, "build_variant": build_variant.BUILD_VARIANT}
     if "PLACEHOLDER" not in _SHA_STAMP:
         payload["sha"] = _SHA_STAMP
     if "PLACEHOLDER" not in _BUILT_AT_STAMP:

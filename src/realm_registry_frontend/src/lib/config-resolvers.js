@@ -81,6 +81,30 @@ export function resolveGeisterApiOrigin(viteEnvOverride, runtime, network) {
 	return network === 'local' ? '' : DEFAULT_GEISTER_API_ORIGIN;
 }
 
+/** The ggg-mcp server every deployment used before each named its own. */
+export const DEFAULT_GGG_MCP_ORIGIN = 'https://geister-mcp.realmsgos.dev';
+
+/**
+ * The ggg-mcp server this deployment's members connect their AI to: the "Connect an AI agent" address,
+ * the OAuth consent page's calls and the assistant's deploy requests. A server knows one registry and one
+ * consent page, so each platform has its own.
+ *
+ * Order: dev override (`VITE_GEISTER_MCP_ORIGIN`, a local end-to-end build), the conductor-written
+ * `/canister_ids.js` (`ggg_mcp_url`), then the host every deployment used before.
+ *
+ * @param {Record<string, string>} viteEnvOverride
+ * @param {{ ggg_mcp_url?: string | boolean } | undefined} runtime - `/canister_ids.js` payload
+ * @returns {string} an origin without a trailing slash
+ */
+export function resolveGggMcpOrigin(viteEnvOverride, runtime) {
+	const origin = (value) => value.trim().replace(/\/$/, '');
+	if (viteEnvOverride.VITE_GEISTER_MCP_ORIGIN) return origin(viteEnvOverride.VITE_GEISTER_MCP_ORIGIN);
+	if (runtime && typeof runtime.ggg_mcp_url === 'string' && runtime.ggg_mcp_url.trim()) {
+		return origin(runtime.ggg_mcp_url);
+	}
+	return DEFAULT_GGG_MCP_ORIGIN;
+}
+
 /**
  * @param {Record<string, string>} viteEnvOverride
  * @param {GaasEnv | undefined} gaasEnv

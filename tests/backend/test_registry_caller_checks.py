@@ -1,5 +1,7 @@
 """Caller checks on the registry's slug, listing, credit and settlement endpoints."""
 
+import json
+
 import pytest
 
 import _cdk as basilisk
@@ -226,4 +228,22 @@ def test_pretty_hostname_status_is_for_controllers():
     assert SlugRecord["my-realm"].pretty_hostname_status == "pending"
     assert mark_pretty_hostname_status("my-realm", "live", is_controller=True)["success"]
     assert SlugRecord["my-realm"].pretty_hostname_status == "live"
+
+
+def test_pending_pretty_hostnames_are_for_controllers(registry):
+    """The list names every claimed slug and its backend, an unlisted realm's too, which the directory hides."""
+    _call_as(INSTALLER)
+    assert register_realm_by_caller(
+        "Quiet Cove", frontend_canister_id=FRONTEND, realm_id_override=REALM, unlisted=True
+    )["success"]
+    assert claim_slug_by_caller("quiet-cove", FRONTEND, REALM)["success"]
+
+    for caller in (ANONYMOUS, STRANGER, INSTALLER, REALM):
+        _call_as(caller)
+        assert json.loads(registry.list_pending_pretty_hostnames()) == {
+            "success": False, "error": "Only controllers can list pending pretty hostnames"}
+
+    _call_as(STRANGER, controller=True)
+    (pending,) = json.loads(registry.list_pending_pretty_hostnames())["slugs"]
+    assert (pending["slug"], pending["realm_id"]) == ("quiet-cove", REALM)
 

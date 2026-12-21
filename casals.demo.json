@@ -5,7 +5,7 @@
   "environments": {
     "demo": {
       "network": "ic",
-      "$comment": "Demo on mainnet, run as production. Operator is prod-identity (YubiKey), through an icp delegation from it. Hosts are demo.gos.earth and casals.demo.gos.earth.",
+      "$comment": "Demo on mainnet, and not production: its realms are demo realms. The installer's gos_environment (demo) is the network each records at install (realm_installer bootstrap.realm_network), so a test build of the realm lets it take test settings such as demo_population; from realms-gos v0.8.0 the realm-backend row pins realm-backend-test-<tag>. Operator is dev-identity (the dev YubiKey, principal 62e75), through an icp delegation from it limited to the demo's canisters; since 20 Dec 2026 the production key holds no role on the demo. Hosts are demo.gos.earth and casals.demo.gos.earth.",
       "dns": {
         "provider": "infomaniak",
         "zone": "gos.earth",
@@ -13,6 +13,8 @@
         "ttl": 300
       },
       "portal_url": "https://demo.gos.earth",
+      "$comment_ggg_mcp_url": "The ggg-mcp server the demo's members connect their AI to (Connect an AI agent, the OAuth consent page). One server knows one registry and one consent page, so each platform has its own.",
+      "ggg_mcp_url": "https://mcp.demo.gos.earth",
       "gos_environment": "demo",
       "casals_url": "https://casals.demo.gos.earth",
       "principals": {
@@ -78,7 +80,7 @@
   },
   "governance": {
     "multisig": {
-      "wasm": "orchestration-multisig@1.7.0",
+      "wasm": "orchestration-multisig@1.8.0",
       "kind": "backend",
       "mode": "managed",
       "signers": [
@@ -106,13 +108,13 @@
       {
         "family": "casals-backend",
         "version": "main",
-        "source": "release:smart-social-contracts/Casals@v0.6.0:casals_backend.wasm.gz",
-        "sha256": "891ea575fe1ea7bb722b85f62166d45e68d1c9c21274faf95451fc2731eacf9b"
+        "source": "release:smart-social-contracts/Casals@v0.7.2:casals_backend.wasm.gz",
+        "sha256": "b4b05a067a15c1a204911fe7a78bf69e19b378cdbfa86c7033f76190571216f8"
       },
       {
         "family": "certified-assets",
         "version": "0.3.0",
-        "source": "release:smart-social-contracts/Casals@v0.6.0:certified-assets@0.3.0.wasm.gz",
+        "source": "release:smart-social-contracts/Casals@v0.7.2:certified-assets@0.3.0.wasm.gz",
         "sha256": "75df75f39763077fd0333b4ac46ba03b2b23ec313fa85f79a2097bd98bb363d1"
       },
       {
@@ -123,57 +125,63 @@
       },
       {
         "family": "orchestration-multisig",
-        "version": "1.7.0",
-        "source": "release:smart-social-contracts/Casals@v0.6.0:orchestration-multisig@1.7.0.wasm.gz",
-        "sha256": "68732f3a69213475a53971d51ca6a43c19610f8bbc5bbcf6a0c0404b7f6ae204"
+        "version": "1.8.0",
+        "source": "release:smart-social-contracts/Casals@v0.7.2:orchestration-multisig@1.8.0.wasm.gz",
+        "sha256": "4e7c720ebfa77d6c75c4a54d7f8af91f532ce1ec2035f014e39a3396201af924"
       },
       {
         "family": "orchestration-baton",
-        "version": "1.6.0",
-        "source": "release:smart-social-contracts/Casals@v0.6.0:orchestration-baton@1.6.0.wasm.gz",
-        "sha256": "76dc936cca49b6931467397fd5cd760bb47992fef3e702da596db725a277aeb9"
+        "version": "2.2.0",
+        "source": "release:smart-social-contracts/Casals@v0.7.2:orchestration-baton@2.2.0.wasm.gz",
+        "sha256": "e57030ea8be9dadb297eaac246d500afd66d50ef6d5e17f3f5a2620d017d56e7"
+      },
+      {
+        "family": "casals-maintenance",
+        "version": "1.0.0",
+        "source": "release:smart-social-contracts/Casals@v0.7.2:casals-maintenance@1.0.0.wasm.gz",
+        "sha256": "7a3e471c7c6d6ff136946dfd89ae770ce7cc98d37e4b4ad7f2a8107d8349b76f"
       },
       {
         "family": "file-registry",
         "version": "main",
-        "source": "release:smart-social-contracts/file-registry@v0.1.1:file_registry.wasm.gz",
-        "sha256": "05ec042b1ed6944db2b3b69a781938f5f6ac5d7353490413b8b02b2149bd58e5"
+        "source": "release:smart-social-contracts/file-registry@v0.1.2:file_registry.wasm.gz",
+        "sha256": "9e6d85c8bf4695b38c3ae63b62a2636d54c5849073cc97e98e95415e8d1a7d21"
       },
       {
         "family": "realm-installer",
         "version": "main",
-        "source": "release:smart-social-contracts/gos-as-a-service@v0.4.0:realm_installer.wasm.gz",
-        "sha256": "acfcfbd455523807f3e7b23b4e0710fed78c6440019c93a3505f4eeee61223f3"
+        "source": "release:smart-social-contracts/gos-as-a-service@v0.6.0:realm_installer.wasm.gz",
+        "sha256": "12f6d6f53cd642acc6973369581936f510ffe4f690f0aa032744d57f84559635"
       },
       {
         "family": "realm-registry-backend",
         "version": "main",
-        "source": "release:smart-social-contracts/gos-as-a-service@v0.4.0:realm_registry_backend.wasm.gz",
-        "sha256": "0257eb73d3c399608ca0570ec953ac543b92a4ead04a50d9b823956b4d2717ef"
+        "source": "release:smart-social-contracts/gos-as-a-service@v0.6.0:realm_registry_backend.wasm.gz",
+        "sha256": "9e52ad1a380b55421180507d9f7beaf5e5c4c265816963f171453e590b7fd3bc"
       },
       {
         "family": "realm-backend",
         "version": "main",
-        "source": "release:smart-social-contracts/realms-gos@v0.6.4:realm-backend-v0.6.4.wasm.gz",
-        "sha256": "80d829121f3c0a82b1bb6eff257467894445abc8f2f9ad159caa75ebd550d4bf"
+        "source": "release:smart-social-contracts/realms-gos@v0.8.1:realm-backend-test-v0.8.1.wasm.gz",
+        "sha256": "939ccb479fcb93cc72a99b1914b257ad1ca8b7b6f2222c6f33dafd0fc650c1f1"
       }
     ],
     "bundles": [
       {
         "path": "frontend/realm-registry-frontend/main",
-        "source": "release:smart-social-contracts/gos-as-a-service@v0.4.0:realm_registry_frontend.tar.gz",
-        "sha256": "b1e85257a8afbd3782c64c00fd32df195bd696b250b71ad1e2d986f81a7e0a82"
+        "source": "release:smart-social-contracts/gos-as-a-service@v0.6.1:realm_registry_frontend.tar.gz",
+        "sha256": "a95aa63f1ffc62ca851115d0f7c1037d7e4498e1279b6b1269282149b478b281"
       },
       {
         "path": "frontend/realm-assets/main",
-        "source": "release:smart-social-contracts/realms-gos@v0.6.4:realm-frontend-v0.6.4.tar.gz",
-        "sha256": "cc2ec08b0cb43c7572ec0cb3719d0d71e3c7b5827657b247b641f9ca1dc0d63e"
+        "source": "release:smart-social-contracts/realms-gos@v0.8.0:realm-frontend-v0.8.0.tar.gz",
+        "sha256": "7764c53433e213606e7b43d95a24dff76fbeef3569a469029baaea58fe545d9b"
       },
       {
         "$comment": "Casals UI from the pinned Casals release. Ships with `casals upgrade --content frontend/casals-ui/main`.",
         "path": "frontend/casals-ui/main",
-        "source": "release:smart-social-contracts/Casals@v0.6.1:casals_frontend.tar.gz",
-        "sha256": "e0914fa6096bbcaf8419e89b1854e8a21e25cc59e9f08adc6f1a73aba81609db"
+        "source": "release:smart-social-contracts/Casals@v0.7.2:casals_frontend.tar.gz",
+        "sha256": "e5d3764f39c25fcadfade75f0a4565a5d668858b0403aba5799ab7331508e8cc"
       }
     ]
   },
@@ -327,7 +335,7 @@
               ],
               "content": "frontend/realm-registry-frontend/main",
               "files": {
-                "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_registry_backend:\"$stand.backend\",realm_installer:\"$canister:realm-installer\",file_registry:\"$canister:file-registry\",casals_backend:\"$canister:casals-backend\",network:\"$env.network\",portal_url:\"$env.portal_url\",casals_url:\"$env.casals_url\",gos_environment:\"$env.gos_environment\"};\n"
+                "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_registry_backend:\"$stand.backend\",realm_installer:\"$canister:realm-installer\",file_registry:\"$canister:file-registry\",casals_backend:\"$canister:casals-backend\",network:\"$env.network\",portal_url:\"$env.portal_url\",casals_url:\"$env.casals_url\",gos_environment:\"$env.gos_environment\",ggg_mcp_url:\"$env.ggg_mcp_url\"};\n"
               }
             }
           ]
@@ -367,12 +375,14 @@
         "canisters": [
           {
             "name": "{stand}-baton",
+            "$comment_cycles": "Demo: a 0.5 TC floor, not production's 5 TC (a stand release costs a baton ~0.35 TC); created with 1.5 TC, which leaves ~1 TC after the IC's fee and the install, above the floor (a floor at 1 TC set off a top-up at once).",
             "cycles": {
-              "min_balance_tc": 5
+              "min_balance_tc": 0.5,
+              "create_tc": 1.5
             },
             "kind": "backend",
             "mode": "managed",
-            "wasm": "orchestration-baton@1.6.0",
+            "wasm": "orchestration-baton@2.2.0",
             "install_arg": {
               "top_commander": "$self"
             },
@@ -383,6 +393,10 @@
           {
             "name": "{stand}-backend",
             "kind": "backend",
+            "cycles": {
+              "min_balance_tc": 0.5,
+              "create_tc": 1.5
+            },
             "mode": "managed",
             "wasm": "realm-backend@main",
             "install_arg": "(\"$canister:realm-installer\")",
@@ -395,6 +409,10 @@
           {
             "name": "{stand}-frontend",
             "kind": "frontend",
+            "cycles": {
+              "min_balance_tc": 0.5,
+              "create_tc": 1.0
+            },
             "mode": "managed",
             "wasm": "ic-frontend@1.0.1",
             "controllers": [
@@ -409,7 +427,7 @@
             ],
             "content": "frontend/realm-assets/main",
             "files": {
-              "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_backend:\"$stand.backend\",internet_identity:\"https://identity.ic0.app\"};\n"
+              "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_backend:\"$stand.backend\",file_registry:\"$canister:file-registry\",internet_identity:\"https://identity.ic0.app\"};\n"
             },
             "health": [
               {
@@ -425,10 +443,16 @@
             "wasm": "realm-backend@main",
             "install_arg": "(\"\")",
             "optional": true,
+            "$comment_cycles": "A demo capital grows to 85 quarters (València). Created with 1 TC, not Casals' default 2 TC: the IC keeps 0.5 TC and the quarter starts with 0.5 TC, enough for its 30-day freezing reserve (an idle quarter burns ~0.009 TC a day) and filling 10,000 members (~0.18 TC). Measured on the demo (5 Dec): filling one quarter cost it 0.175 TC and left 0.31 TC; a 0.15 TC floor tops it up only as it burns. Needs Casals 0.7.2 (create_tc).",
+            "cycles": {
+              "min_balance_tc": 0.15,
+              "create_tc": 1.0
+            },
             "controllers": [
               "$stand.baton",
               "$multisig",
-              "$this"
+              "$this",
+              "$stand.backend"
             ]
           }
         ]

@@ -130,6 +130,7 @@ def test_a_retry_the_owner_cannot_pay_for_is_refused(installer):
     assert models.DeploymentCreditHold[job.name].status == "released"
 
 
+@pytest.mark.usefixtures("registry_test_build")  # a test-build test (AGENTS.md, "Build variants")
 def test_a_job_the_registry_never_held_retries_without_a_charge(installer):
     """A registry in can_test_mode holds nothing: there is no hold to take again, and nothing to refuse."""
     results = []

@@ -9,6 +9,8 @@ import json
 import os
 import sys
 
+import pytest
+
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
 
@@ -218,6 +220,38 @@ def test_setup_install_falls_back_to_requesting_principal_without_founder():
     assert resolve_founder(manifest) == "creator-principal-abc"
     payload = setup_install_payload(setup_install_args(manifest, "backend-principal"))
     assert payload["founder"] == "creator-principal-abc"
+
+
+@pytest.mark.parametrize("platform", ["demo", "test"])
+@pytest.mark.parametrize("network", ["ic", "IC", "production", ""])
+def test_a_demo_or_test_platform_on_mainnet_installs_realms_of_its_own_network(platform, network):
+    """demo.gos.earth runs on mainnet; its realms are demo realms, which a test build lets take test settings."""
+    _reset_installer_config()
+    apply_installer_config({"gos_environment": platform})
+    try:
+        args = setup_install_args(_bootstrap_manifest(network=network), "be")
+        assert args["network"] == platform
+    finally:
+        _reset_installer_config()
+
+
+@pytest.mark.parametrize("platform", ["production", "staging", "local", ""])
+def test_any_other_platform_installs_the_manifests_network(platform):
+    _reset_installer_config()
+    apply_installer_config({"gos_environment": platform})
+    try:
+        assert setup_install_args(_bootstrap_manifest(network="ic"), "be")["network"] == "ic"
+    finally:
+        _reset_installer_config()
+
+
+def test_a_demo_platform_keeps_a_manifests_own_test_network():
+    _reset_installer_config()
+    apply_installer_config({"gos_environment": "demo"})
+    try:
+        assert setup_install_args(_bootstrap_manifest(network="local"), "be")["network"] == "local"
+    finally:
+        _reset_installer_config()
 
 
 def test_setup_install_without_test_mode_says_so():

@@ -191,7 +191,7 @@ from api.credits import (
 )
 from api.registry import (
     complete_realm_setup, count_registered_realms, get_registered_realm,
-    list_registered_realms, register_realm_by_caller, remove_registered_realm,
+    list_registered_realms, register_realm_by_caller, registration_ids, remove_registered_realm,
 )
 from api.slugs import (
     claim_slug_by_caller,
@@ -200,6 +200,7 @@ from api.slugs import (
     resolve_slug_json,
 )
 from api.status import get_status
+from api import activity, activity_poll
 from api.listings import (
     get_listing_details,
     init_details as init_listing_details,
@@ -209,11 +210,12 @@ from api.listings import (
 from _cdk import (
     Async, CallResult, Duration, Func, Opt, Principal, Query, Record, Service,
     StableBTreeMap, Variant, Vec, blob, float64, ic, init, match, nat,
-    nat16, nat64, post_upgrade, query, service_update, text, update, void,
+    nat16, nat64, post_upgrade, query, service_query, service_update, text, update, void,
 )
 from ic_python_db import Database
 from ic_python_logging import get_logger
 from core.models import ActivatedPrincipal, InvitationCode, RegistryConfig, VersionInfo
+from core.release_versions import deployment_version_error, is_offered_release
 
 # ── Inter-canister: realm_installer ────────────────────────────────────
 
@@ -249,6 +251,14 @@ class RealmInstallerService(Service):
     def cancel_deployment(self, job_id: text) -> text: ...
     @service_update
     def provision_via_casals(self, job_id: text) -> RResultProvision: ...
+
+# ── Inter-canister: a realm's public reads (activity feed) ─────────────
+
+class RealmReadService(Service):
+    """A Realms GOS backend's generic query: a read operation by name, JSON text in and out."""
+    _arg_types = {"read": "text"}
+    @service_query
+    def read(self, name: text, args: text) -> text: ...
 
 # ── Candid types (must be in main.py for basilisk .did generator) ──────
 
@@ -293,6 +303,7 @@ class RealmRecord(Record):
     created_at: float64
     frontend_canister_id: text
     listing_status: text
+    unlisted: Opt[bool]
 
 class AddRealmResult(Variant, total=False):
     Ok: text
@@ -364,6 +375,10 @@ storage = StableBTreeMap[str, str](memory_id=1, max_key_size=200, max_value_size
 Database.init(db_storage=storage, audit_enabled=True)
 listing_details = StableBTreeMap[str, str](memory_id=2, max_key_size=64, max_value_size=400_000)
 init_listing_details(listing_details)
+# The activity poller's due times (one short row per realm) and the realm answers it keeps (api.activity_poll).
+activity_due = StableBTreeMap[str, str](memory_id=3, max_key_size=64, max_value_size=64)
+activity_snapshots = StableBTreeMap[str, str](memory_id=4, max_key_size=64, max_value_size=32_000)
+activity_poll.init_poll(activity_due, activity_snapshots)
 logger = get_logger("main")
 
 DEPLOYMENT_COST_CREDITS = 5
@@ -388,6 +403,7 @@ def _realm_record(r: dict) -> RealmRecord:
         created_at=float(r.get("created_at", 0.0)),
         frontend_canister_id=r.get("frontend_canister_id", ""),
         listing_status=r.get("listing_status") or "live",
+        unlisted=bool(r.get("unlisted", False)),
     )
 
 
@@ -406,7 +422,71 @@ def init_canister(config_json: text = "") -> void:
 
         result = apply_env_config_from_json(config_json)
         logger.info(f"init env config: {result}")
+    _arm_activity_timer()
     logger.info("Realm Registry canister initialized")
+
+
+@post_upgrade
+def post_upgrade_canister() -> void:
+    activity_poll.watch_every_realm(_now_s())
+    _arm_activity_timer()  # timers do not survive an upgrade
+
+# ── Activity feed (api.activity) ───────────────────────────────────────
+
+_activity_timer = None
+
+
+def _now_s() -> int:
+    return int(ic.time() / 1_000_000_000)
+
+
+def _arm_activity_timer() -> None:
+    global _activity_timer
+    if _activity_timer is not None:
+        ic.clear_timer(_activity_timer)
+    _activity_timer = ic.set_timer_interval(Duration(activity_poll.config()["tick_seconds"]), _activity_tick)
+
+
+def _activity_tick():
+    try:
+        yield from activity_poll.poll_tick(_now_s(), _read_realm)
+    except Exception as e:
+        logger.error(f"activity tick: {e}\n{traceback.format_exc()}")
+
+
+def _read_realm(realm_id: str, name: str):
+    return RealmReadService(Principal.from_str(realm_id)).read(name, "{}")
+
+
+@query
+def list_activity(from_id: nat, count: nat) -> text:
+    """A page of the activity feed, newest first (at most 50 entries): ``from_id`` 0 for the newest, then ``next``,
+    which is null on the last page. Each entry is data: ``kind``, ``realm_id``, ``realm_name``, ``at`` (unix
+    seconds) and ``values``. Unlisted realms are left out, so a page can be short while ``next`` is set."""
+    try:
+        return json.dumps(activity.list_activity(int(from_id), int(count)))
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)})
+
+
+@update
+def configure_activity(args: text) -> text:
+    """Controller-only. The activity poller's settings, each optional: {tick_seconds, batch, status_every,
+    numbers_every} (seconds; batch is the most realms a tick reads, 0 pauses polling). Returns them all and
+    ``calls_out``, the realms whose call has not returned; ``{}`` changes nothing. See api/activity_poll.py on
+    upgrading the registry."""
+    try:
+        if not ic.is_controller(ic.caller()):
+            return json.dumps({"success": False, "error": "Only controllers can configure the activity feed"})
+        params = json.loads(args) if args else {}
+        if not isinstance(params, dict):
+            return json.dumps({"success": False, "error": "Expected a JSON object"})
+        result = activity_poll.set_config(params)
+        if result["success"] and "tick_seconds" in params:
+            _arm_activity_timer()
+        return json.dumps(result)
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)})
 
 # ── Registry endpoints ─────────────────────────────────────────────────
 
@@ -454,19 +534,10 @@ def list_realms() -> Vec[RealmRecord]:
 def register_realm(name: text, url: text, logo: text,
                    backend_url: text = "", canister_ids_json: text = "{}") -> AddRealmResult:
     try:
-        frontend_id = ""
-        realm_id_override = ""
-        if canister_ids_json and "|" in canister_ids_json:
-            parts = canister_ids_json.split("|")
-            frontend_id = parts[0] if len(parts) > 0 else ""
-            realm_id_override = parts[3].strip() if len(parts) > 3 else ""
-        elif canister_ids_json and canister_ids_json.startswith("{"):
-            ids = json.loads(canister_ids_json)
-            frontend_id = ids.get("frontend_canister_id", "")
-            realm_id_override = ids.get("backend_canister_id", "")
+        frontend_id, realm_id_override, unlisted = registration_ids(canister_ids_json)
         result = register_realm_by_caller(
             name, url, logo, backend_url,
-            frontend_canister_id=frontend_id, realm_id_override=realm_id_override,
+            frontend_canister_id=frontend_id, realm_id_override=realm_id_override, unlisted=unlisted,
         )
         return {"Ok": result["message"]} if result["success"] else {"Err": result["error"]}
     except Exception as e:
@@ -504,8 +575,9 @@ def listing_publish(args: text) -> text:
 
     args JSON: {id?, name?, logo?, stage?, users_count?, last_activity_at?,
     manifesto?, zones?: [{h3_index, user_count, name?, location_name?, zone_type?}],
-    zones_append?}. Fields left out keep their value; ``zones`` replaces the
-    zone list unless ``zones_append`` is true.
+    zones_append?, unlisted?}. Fields left out keep their value; ``zones`` replaces the
+    zone list unless ``zones_append`` is true; ``unlisted`` (true or false) keeps the
+    listing out of the directory and the globe, or puts it back.
     """
     try:
         payload = json.loads(args) if args else {}
@@ -521,7 +593,9 @@ def listing_publish(args: text) -> text:
 @query
 def list_listings(from_id: nat, count: nat) -> text:
     """A page of listing summaries (at most 50). Pass ``next`` back as from_id;
-    it is null on the last page. ``revision`` changes when the details do."""
+    it is null on the last page. ``revision`` changes when the details do.
+    Unlisted listings are left out (a page can be short while ``next`` is set);
+    ``unlisted`` counts the ones this page left out."""
     try:
         return json.dumps(list_listings_impl(int(from_id), int(count)))
     except Exception as e:
@@ -598,7 +672,7 @@ def resolve_slug(slug: text) -> GenericResult:
 @query
 def list_pending_pretty_hostnames() -> text:
     try:
-        return json.dumps({"success": True, "slugs": list_pending_pretty_hostnames_impl()})
+        return json.dumps(list_pending_pretty_hostnames_impl(ic.is_controller(ic.caller())))
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)})
 
@@ -740,7 +814,16 @@ def request_deployment(manifest_json: text) -> Async[text]:
         network = manifest.get("network", "")
         realm_name = manifest.get("name", "unknown")
 
-        from core.env_config import is_can_test_mode
+        from core.env_config import get_enabled_gos, get_min_realms_gos_version, is_can_test_mode
+        from core.gos_availability import deployment_gos_error
+
+        gos_error = deployment_gos_error(manifest, get_enabled_gos())
+        if gos_error:
+            return json.dumps({"success": False, "error": gos_error})
+
+        version_error = deployment_version_error(manifest, get_min_realms_gos_version())
+        if version_error:
+            return json.dumps({"success": False, "error": version_error})
 
         skip_credits = is_can_test_mode()
         if not skip_credits:
@@ -881,11 +964,12 @@ def publish_version(args_json: text) -> UpgradeResult:
         if not version:
             return {"Err": "version is required"}
 
-        import time
+        now = float(ic.time() / 1_000_000_000)  # basilisk's frozen time.time() (up to v0.17) returns 0
         for vi in VersionInfo.instances():
             if vi.is_latest:
                 vi.is_latest = False
 
+        activity.version_published(version, params.get("backend_wasm_url", ""))
         existing = VersionInfo[version]
         if existing:
             existing.backend_wasm_url = params.get("backend_wasm_url", "")
@@ -893,7 +977,7 @@ def publish_version(args_json: text) -> UpgradeResult:
             existing.backend_wasm_hash = params.get("backend_wasm_hash", "")
             existing.frontend_tar_hash = params.get("frontend_tar_hash", "")
             existing.is_latest = True
-            existing.published_at = time.time()
+            existing.published_at = now
         else:
             VersionInfo(
                 id=version, version=version,
@@ -901,7 +985,7 @@ def publish_version(args_json: text) -> UpgradeResult:
                 frontend_tar_url=params.get("frontend_tar_url", ""),
                 backend_wasm_hash=params.get("backend_wasm_hash", ""),
                 frontend_tar_hash=params.get("frontend_tar_hash", ""),
-                is_latest=True, published_at=time.time(),
+                is_latest=True, published_at=now,
             )
         logger.info(f"Published version {version}")
         return {"Ok": json.dumps({"success": True, "version": version})}
@@ -923,11 +1007,15 @@ def get_latest_version() -> UpgradeResult:
 
 @query
 def list_versions() -> text:
-    """List all published versions."""
+    """The published releases a new realm may be deployed on, newest first: those at or above ``min_version``,
+    which a controller sets with ``configure`` (``min_realms_gos_version``)."""
     try:
-        versions = [vi.to_dict() for vi in VersionInfo.instances()]
+        from core.env_config import get_min_realms_gos_version
+
+        minimum = get_min_realms_gos_version()
+        versions = [vi.to_dict() for vi in VersionInfo.instances() if is_offered_release(vi.version, minimum)]
         versions.sort(key=lambda v: v.get("published_at", 0), reverse=True)
-        return json.dumps({"success": True, "versions": versions})
+        return json.dumps({"success": True, "min_version": minimum, "versions": versions})
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)})
 
@@ -1210,7 +1298,9 @@ def list_activated_principals() -> text:
 
 @update
 def configure(args_json: text) -> GenericResult:
-    """Controller-only. Set descriptor env: portal_url, billing_url, can_test_mode."""
+    """Controller-only. Set descriptor env: portal_url, billing_url, can_test_mode, min_realms_gos_version (the
+    oldest Realms GOS release a new realm may be deployed on), enabled_gos (the GOS a new realm may be deployed on,
+    core/gos_availability.py), ... (core/env_config.py)."""
     try:
         from core.env_config import configure_registry
 
@@ -1225,7 +1315,7 @@ def configure(args_json: text) -> GenericResult:
 
 @query
 def get_env_config() -> text:
-    """Read descriptor env config (portal_url, billing_url, can_test_mode)."""
+    """Read descriptor env config (portal_url, billing_url, can_test_mode, min_realms_gos_version, ...)."""
     try:
         from core.env_config import get_env_config_payload
 

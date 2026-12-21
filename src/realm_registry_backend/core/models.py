@@ -100,6 +100,10 @@ class RealmRecord(Entity, TimestampedMixin):
     # Attribution for a background someone else made (photographer, licence) and where it comes from.
     background_credit = String(max_length=200, default="")
     background_source = String(max_length=512, default="")
+    # Unlisted: the realm keeps out of the directory, the globe and list_realms. It is not private: get_realm, its
+    # slug and its own canister still answer anyone who has its address. Set by whoever registers it (the installer,
+    # from the deploy manifest's realm.unlisted) and then by the realm itself, when it publishes its listing.
+    unlisted = Boolean(default=False)
 
     def effective_listing_status(self) -> str:
         status = (self.listing_status or "").strip()
@@ -116,6 +120,7 @@ class RealmRecord(Entity, TimestampedMixin):
             "created_at": self.created_at or 0.0,
             "frontend_canister_id": self.frontend_canister_id or "",
             "listing_status": self.effective_listing_status(),
+            "unlisted": bool(self.unlisted),
         }
 
 
@@ -245,3 +250,17 @@ class VersionInfo(Entity, TimestampedMixin):
             "is_latest": bool(self.is_latest),
             "published_at": self.published_at or 0.0,
         }
+
+
+class ActivityEntry(Entity):
+    """One line of the activity feed (api.activity): data, never text, which the portal words in its visitor's language.
+
+    ``key`` names the lines updated in place, one per day (a realm's counts, the network's sums); the other entries
+    have none."""
+    __alias__ = "key"
+    key = String(max_length=128)
+    kind = String(max_length=32)
+    realm_id = String(max_length=64)
+    realm_name = String(max_length=128)
+    at = Integer()  # unix seconds
+    values = String(max_length=1024)  # JSON object
