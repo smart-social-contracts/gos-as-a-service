@@ -18,8 +18,8 @@ export function looksLikeCanisterId(id) {
 async function defaultReadSubnet(canisterId) {
   if (typeof window === 'undefined') return ''; // prerender: no network
   const [{ HttpAgent, CanisterStatus }, { Principal }] = await Promise.all([
-    import('@dfinity/agent'),
-    import('@dfinity/principal'),
+    import('@icp-sdk/core/agent'),
+    import('@icp-sdk/core/principal'),
   ]);
   const host = window.location.hostname;
   const local = host.includes('localhost') || host.includes('127.0.0.1');
