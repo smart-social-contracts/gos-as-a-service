@@ -13,6 +13,8 @@
         "ttl": 60
       },
       "portal_url": "https://staging.gos.earth",
+      "$comment_ggg_mcp_url": "The ggg-mcp server staging's members connect their AI to (Connect an AI agent, the OAuth consent page). One server knows one registry and one consent page, so each platform has its own: without this the consent page asks the old shared host, which is the demo's server, and every staging connector fails with 'unknown or expired authorization request'.",
+      "ggg_mcp_url": "https://mcp.staging.gos.earth",
       "gos_environment": "staging",
       "casals_url": "https://casals.staging.gos.earth",
       "principals": {
@@ -334,7 +336,7 @@
               ],
               "content": "frontend/realm-registry-frontend/0.5.1-rc3",
               "files": {
-                "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_registry_backend:\"$stand.backend\",realm_installer:\"$canister:realm-installer\",file_registry:\"$canister:file-registry\",casals_backend:\"$canister:casals-backend\",network:\"$env.network\",portal_url:\"$env.portal_url\",casals_url:\"$env.casals_url\",gos_environment:\"$env.gos_environment\"};\n"
+                "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_registry_backend:\"$stand.backend\",realm_installer:\"$canister:realm-installer\",file_registry:\"$canister:file-registry\",casals_backend:\"$canister:casals-backend\",network:\"$env.network\",portal_url:\"$env.portal_url\",casals_url:\"$env.casals_url\",gos_environment:\"$env.gos_environment\",ggg_mcp_url:\"$env.ggg_mcp_url\"};\n"
               }
             }
           ]
