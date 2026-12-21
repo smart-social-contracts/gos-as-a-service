@@ -1,5 +1,6 @@
 import { createScopedDelegation } from '$lib/delegation.js';
-import { resolveRealmDelegationTargets } from '$lib/delegation-targets.js';
+import { createQuarterVerifier } from '$lib/delegation-targets.js';
+import { createSessionHandover } from '$lib/session-handover.js';
 import { getIdentity } from '$lib/auth.js';
 import { CONFIG } from '$lib/config.js';
 import { portalPath } from '$lib/federation.js';
@@ -43,17 +44,19 @@ function platformCanisterIds() {
 export function attachPortalBridge(iframe, realm, opts = {}) {
 	let port = null;
 	let disposed = false;
-	/** Bumped on logout so an in-flight delegation is not delivered afterwards. */
-	let authEpoch = 0;
-	/** @type {Uint8Array | null} */
-	let lastSessionKeyDer = null;
-	/** The portal's own delegation that the last one delivered extends. */
-	let deliveredFrom = null;
+	const handover = createSessionHandover({
+		getIdentity,
+		createVerifier: () => createQuarterVerifier(realm.backendCanisterId, platformCanisterIds()),
+		sign: createScopedDelegation,
+		post,
+		onAuthState: opts.onAuthState
+	});
 
 	const dispose = () => {
 		if (disposed) return;
 		disposed = true;
 		clearInterval(keepFreshTimer);
+		handover.forget();
 		window.removeEventListener('message', onWindowMessage);
 		iframe.removeEventListener('load', handshake);
 		if (port) {
@@ -68,17 +71,14 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 
 		switch (msg.type) {
 			case 'bridge:ready':
-				await sendDelegation(lastSessionKeyDer, false);
+				// The realm asks for the session right after this, with its own key. Answering
+				// here would sign for the key of the document that was in the frame before.
 				break;
 			case 'auth:request-delegation':
-				lastSessionKeyDer = msg.payload?.sessionPublicKeyDer?.length
-					? new Uint8Array(msg.payload.sessionPublicKeyDer)
-					: null;
-				await sendDelegation(lastSessionKeyDer, msg.payload?.interactive === true);
+				await handover.request(msg.payload);
 				break;
 			case 'auth:logout': {
-				authEpoch += 1;
-				lastSessionKeyDer = null;
+				handover.forget();
 				try {
 					const { logout } = await import('$lib/auth.js');
 					await logout();
@@ -143,67 +143,6 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 		}
 	};
 
-	async function sendDelegation(sessionPublicKeyDer, interactive = false) {
-		const epoch = authEpoch;
-		try {
-			if (!sessionPublicKeyDer?.length) return;
-			const identity = await getIdentity();
-			if (epoch !== authEpoch) return;
-			if (!identity) {
-				// No session. A Sign in click navigates via auth:open-login;
-				// a probe just waits. Neither one covers the realm with a card.
-				if (interactive) opts.onAuthState?.(true);
-				post({
-					type: 'auth:pending',
-					error: 'Portal session required — complete sign-in on the portal'
-				});
-				return;
-			}
-			// Delegate to the capital and its verified quarters: auto-scaled realms
-			// route joins/calls to quarter canisters, which must be delegation
-			// targets or the replica rejects the signed calls. Resolved fresh on
-			// each request so a quarter minted mid-session is covered on renewal.
-			const targets = await resolveRealmDelegationTargets(
-				realm.backendCanisterId,
-				platformCanisterIds()
-			);
-			// A delegation with life left to extend: this replaces one that is nearly spent.
-			await identity.refresh?.();
-			// One retry: transient net::ERR_NETWORK_CHANGED / chunk-fetch blips
-			// used to surface as a fatal "Login was cancelled" in the iframe.
-			let scoped;
-			let lastErr;
-			for (let attempt = 0; attempt < 2; attempt++) {
-				try {
-					// Read in the same tick createScopedDelegation reads it, so it names
-					// the delegation the realm's actually extends.
-					const from = identity.getDelegation?.();
-					scoped = await createScopedDelegation(identity, targets, sessionPublicKeyDer);
-					deliveredFrom = from;
-					lastErr = null;
-					break;
-				} catch (e) {
-					lastErr = e;
-					if (attempt === 0) await new Promise((r) => setTimeout(r, 400));
-				}
-			}
-			if (lastErr || !scoped) throw lastErr || new Error('delegation failed');
-			if (epoch !== authEpoch) return;
-			post({
-				type: 'auth:delegation',
-				payload: {
-					delegation: scoped.delegationChain,
-					backendCanisterId: realm.backendCanisterId,
-					expiresAt: scoped.expiresAt
-				}
-			});
-			opts.onAuthState?.(false);
-		} catch (e) {
-			console.error('[portal-bridge] delegation failed:', e);
-			post({ type: 'auth:error', error: String(e?.message || e) });
-		}
-	}
-
 	function post(msg) {
 		if (disposed || !port) return;
 		port.postMessage({ ...msg, id: msg.id });
@@ -257,7 +196,7 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 	// portal has to be the one that keeps them current.
 	let keepingFresh = false;
 	async function keepEmbedFresh() {
-		if (keepingFresh || disposed || !lastSessionKeyDer || document.visibilityState !== 'visible') return;
+		if (keepingFresh || disposed || !handover.wanted() || document.visibilityState !== 'visible') return;
 		keepingFresh = true;
 		try {
 			const identity = await getIdentity();
@@ -265,7 +204,7 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 			if (!identity?.refresh) return;
 			// Counts as use, and mints only once the current delegation is nearly spent.
 			await identity.refresh();
-			if (identity.getDelegation() !== deliveredFrom) await sendDelegation(lastSessionKeyDer);
+			if (identity.getDelegation() !== handover.deliveredFrom()) await handover.resend();
 		} finally {
 			keepingFresh = false;
 		}
@@ -286,7 +225,7 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 		},
 		/** Re-send the delegation for the last requested session key — call after the host signs in. */
 		async refreshDelegation() {
-			await sendDelegation(lastSessionKeyDer);
+			await handover.resend();
 		}
 	};
 }

@@ -57,15 +57,16 @@ export const idlFactory = ({ IDL }) => {
 	});
 };
 
-function isLocalDevelopment() {
-	if (typeof window === 'undefined') return false;
-	const host = window.location.hostname;
-	return host.includes('localhost') || host.includes('127.0.0.1');
+/** The local replica this page is served from, or '' on mainnet. Read from `location`: a web worker has no `window`. */
+function localReplica() {
+	const { protocol, hostname = '', port } = globalThis.location ?? {};
+	const name = ['localhost', '127.0.0.1'].find((local) => hostname.endsWith(local));
+	return name ? `${protocol}//${name}${port ? `:${port}` : ''}` : '';
 }
 
 async function createRealmActor(canisterId) {
-	const local = isLocalDevelopment();
-	const agent = new HttpAgent({ host: local ? undefined : 'https://icp0.io' });
+	const local = localReplica();
+	const agent = new HttpAgent({ host: local || 'https://icp0.io' });
 	if (local) {
 		try {
 			await agent.fetchRootKey();
@@ -181,8 +182,13 @@ export async function fetchFederationCapital(canisterId, { createActor } = {}) {
 	if (!cid) return '';
 	try {
 		const actor = await actorFor(cid, createActor);
-		if (!(await supportsGgg(actor, cid))) return await legacyFederationCapital(actor);
-		const realm = await actor.ggg_realm_info();
+		// Not through ICRC-10 first: a realm has up to 500 quarters, and that is a second call to each.
+		let realm;
+		try {
+			realm = await actor.ggg_realm_info();
+		} catch {
+			return await legacyFederationCapital(actor);
+		}
 		return (realm.federation_realm_id[0] || '').trim();
 	} catch (err) {
 		console.warn('[realm] could not read the capital of', cid, err);

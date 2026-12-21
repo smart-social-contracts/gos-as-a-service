@@ -10,7 +10,7 @@ const DELEGATION_TTL_MS = 55 * 60 * 1000;
  * the capital *and* its quarter canisters (auto-scaled realms route joins to a
  * quarter, and a capital-only delegation makes the replica reject those calls
  * with "not one of the delegation targets"). Choose them with
- * `resolveRealmDelegationTargets`.
+ * `createQuarterVerifier`.
  *
  * Imports are static (not dynamic) so a mid-session network blip or a stale
  * chunk hash after a portal redeploy cannot break the auth bridge with
