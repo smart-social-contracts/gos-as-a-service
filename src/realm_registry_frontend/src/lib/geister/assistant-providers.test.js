@@ -17,40 +17,41 @@ const en = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../i18n/locales/en.json'), 'utf8'),
 );
 
-test('personal providers are exactly ChatGPT, Claude, and Grok', () => {
-  assert.deepEqual([...PERSONAL_PROVIDER_IDS], ['chatgpt', 'claude', 'grok']);
-  assert.deepEqual(
-    PERSONAL_PROVIDERS.map((p) => p.id),
-    ['chatgpt', 'claude', 'grok'],
-  );
+const PRODUCTS = /ChatGPT|Claude|Grok|Gemini|Copilot/;
+
+test('the personal provider is one AI agent, named by no product', () => {
+  assert.deepEqual([...PERSONAL_PROVIDER_IDS], ['agent']);
   assert.deepEqual(
     PERSONAL_PROVIDERS.map((p) => p.label),
-    ['ChatGPT', 'Claude', 'Grok'],
+    ['AI agent'],
   );
+  for (const step of PERSONAL_PROVIDERS[0].stepDefaults) assert.doesNotMatch(step, PRODUCTS);
 });
 
 test('copy never calls Claude Cloud', () => {
   for (const provider of PERSONAL_PROVIDERS) {
     assert.equal(providerLabelMentionsCloud(provider.label), false);
-    assert.match(provider.label, /Claude|ChatGPT|Grok/);
     assert.doesNotMatch(provider.label, /cloud/i);
     for (const step of provider.stepDefaults) {
       assert.doesNotMatch(step, /\bcloud\b/i);
       assert.doesNotMatch(step, /cursor cloud/i);
     }
   }
-  assert.equal(getPersonalProvider('claude')?.label, 'Claude');
+  assert.equal(getPersonalProvider('agent')?.label, 'AI agent');
 });
 
 test('unknown ids are rejected', () => {
-  assert.equal(isPersonalProviderId('claude'), true);
+  assert.equal(isPersonalProviderId('agent'), true);
+  assert.equal(isPersonalProviderId('claude'), false);
   assert.equal(isPersonalProviderId('cloud'), false);
-  assert.equal(isPersonalProviderId('gemini'), false);
   assert.equal(getPersonalProvider('cloud'), null);
-  assert.deepEqual(normalizeConnectedProviders(['claude', 'cloud', 'grok', 'claude']), [
-    'claude',
-    'grok',
-  ]);
+  assert.deepEqual(normalizeConnectedProviders(['agent', 'cloud', 'agent']), ['agent']);
+});
+
+test('a provider saved before the one generic agent counts as the agent', () => {
+  assert.deepEqual(normalizeConnectedProviders(['claude', 'grok']), ['agent']);
+  assert.deepEqual(normalizeConnectedProviders(['chatgpt', 'cloud']), ['agent']);
+  assert.equal(shouldOfferPersonalConnect({ connectedProviders: ['claude'] }), false);
 });
 
 test('first-open offers connect until a provider is connected or dismissed', () => {
@@ -74,7 +75,7 @@ test('registry assistant keeps FAB and personal connect offer without empty intr
   assert.match(settings, /personal-assistants/);
 });
 
-test('English copy names ChatGPT, Claude, and Grok and never says Cloud', () => {
+test('English copy says AI agent, names no product and never says Cloud', () => {
   const assistant = en.assistant;
   const dashboard = en.dashboard;
   const blob = [
@@ -82,16 +83,34 @@ test('English copy names ChatGPT, Claude, and Grok and never says Cloud', () => 
     assistant.connect_lead,
     assistant.connect_section,
     assistant.connect_section_desc,
-    assistant.connect_chatgpt_step1,
-    assistant.connect_claude_step1,
-    assistant.connect_grok_step1,
+    assistant.connect_detail,
+    assistant.connect_mark,
+    assistant.connect_agent_step1,
     dashboard.connect_tab,
+    ...Object.values(en.connectClaude || {}),
+    ...Object.values(en.mcpConsent || {}),
   ].join('\n');
-  assert.match(blob, /ChatGPT/);
-  assert.match(blob, /Claude/);
-  assert.match(blob, /Grok/);
+  assert.doesNotMatch(blob, PRODUCTS);
   assert.doesNotMatch(blob, /\bCloud\b/);
-  assert.match(assistant.connect_title, /Connect your personal AI assistant/);
+  assert.equal(dashboard.connect_tab, 'Connect an AI agent');
+  assert.match(assistant.connect_title, /Connect your AI agent/);
   assert.match(assistant.connect_lead, /built-in helper/);
   assert.match(assistant.connect_lead, /MCP link/);
+});
+
+test('the connect screens default to no product name either', () => {
+  const src = join(dirname(fileURLToPath(import.meta.url)), '../..');
+  const files = [
+    'lib/components/ConnectClaude.svelte',
+    'lib/components/ConnectPersonalProviders.svelte',
+    'routes/my-dashboard/+page.svelte',
+    'routes/assistant/settings/+page.svelte',
+    'routes/connect/authorize/+page.svelte',
+  ];
+  for (const file of files) {
+    const text = readFileSync(join(src, file), 'utf8');
+    const defaults = [...text.matchAll(/default:\s*(['"`])((?:\\.|(?!\1)[\s\S])*)\1/g)].map((m) => m[2]);
+    assert.ok(defaults.length > 0, file);
+    for (const d of defaults) assert.doesNotMatch(d, /ChatGPT|Claude|Grok/, `${file}: ${d}`);
+  }
 });

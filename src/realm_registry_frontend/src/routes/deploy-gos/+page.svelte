@@ -15,6 +15,7 @@
   import AuthControls from '$lib/components/AuthControls.svelte';
   import {
     GOS_IMPLEMENTATIONS,
+    withEnabledGos,
     GGG_DOCS_URL,
     getGosImplementation,
     gggGosImplementations,
@@ -23,6 +24,7 @@
     soleDeployVersionOption,
     visibleWizardSteps,
   } from '$lib/gos-implementations.js';
+  import { registryRuntimeFlags } from '$lib/stores/registryRuntimeFlags.js';
   import SubnetPicker from '$lib/components/SubnetPicker.svelte';
   import AssistantRequestCard from '$lib/components/AssistantRequestCard.svelte';
   import { MCP_ORIGIN } from '$lib/geister/constants.js';
@@ -36,6 +38,7 @@
     specHash,
   } from '$lib/assistant-deploy-request.js';
   import { rememberFinalSpecHash, resumeClaimedRequest } from '$lib/assistant-deploy-resume.js';
+  import { resumedDeployVersion } from '$lib/deploy-versions.js';
   import { getAuthenticatedRegistryActor } from '$lib/canisters.js';
   import { deploymentJobUrl } from '$lib/deployment-url.js';
   import { friendlyNetworkError, retryOnTransientNetworkError } from '$lib/network-retry.js';
@@ -183,6 +186,7 @@
           draftId = loaded.id;
           formData = { ...formData, ...loaded.formData };
           if (loaded.deployVersion) formData.deploy_version = loaded.deployVersion;
+          formData.deploy_version = resumedDeployVersion(deployVersionOptions, formData.deploy_version);
           if (urlStep != null && urlStep !== '') {
             const stepNum = parseInt(urlStep, 10);
             if (Number.isFinite(stepNum)) {
@@ -657,8 +661,10 @@
   // Extensions and initial data are codex-driven (issue #242).
   $: visibleSteps = visibleWizardSteps(formData.gos_implementation);
   $: currentStepId = visibleSteps[currentStep]?.id ?? 'platform';
-  $: gggGosList = gggGosImplementations(GOS_IMPLEMENTATIONS);
-  $: otherGosList = otherGosImplementations(GOS_IMPLEMENTATIONS);
+  // Which GOS are offered is the registry admin's setting (`enabled_gos`, read with the runtime flags).
+  $: gosList = withEnabledGos(GOS_IMPLEMENTATIONS, $registryRuntimeFlags.enabledGos);
+  $: gggGosList = gggGosImplementations(gosList);
+  $: otherGosList = otherGosImplementations(gosList);
   $: if (currentStep >= visibleSteps.length) {
     currentStep = Math.max(0, visibleSteps.length - 1);
   }
@@ -670,8 +676,13 @@
     formData.deploy_version = soleDeployVersion.value;
   }
 
+  /** @param {string} id */
+  function offeredGos(id) {
+    return gosList.find((impl) => impl.id === id);
+  }
+
   function selectGosImplementation(id) {
-    const impl = getGosImplementation(id);
+    const impl = offeredGos(id);
     if (!impl?.available) return;
     formData.gos_implementation = id;
   }
@@ -687,6 +698,8 @@
     // Empty: the manifest uses "Welcome to <name>." (an assistant's request fills them in).
     manifesto: '',
     welcome_message: '',
+    // Listed by default; the creator may keep the realm off the directory and the globe.
+    unlisted: false,
   };
 
   let slugTouched = false;
@@ -740,9 +753,9 @@
       if (!formData.gos_implementation?.trim()) {
         errors.gos_implementation = 'Please select a platform';
       } else {
-        const impl = getGosImplementation(formData.gos_implementation);
+        const impl = offeredGos(formData.gos_implementation);
         if (!impl?.available) {
-          errors.gos_implementation = 'This platform is not yet available';
+          errors.gos_implementation = `${impl?.name || formData.gos_implementation} is not available on this platform`;
         }
       }
       if (loadingDeployVersions) {
@@ -1066,6 +1079,18 @@
             <span class="error-message">{errors.slug}</span>
           {/if}
         </div>
+
+        <div class="form-group">
+          <label class="toggle-label" for="unlisted">
+            <input type="checkbox" id="unlisted" bind:checked={formData.unlisted} data-testid="deploy-unlisted" />
+            <span class="toggle-switch" aria-hidden="true"></span>
+            <span>Unlisted</span>
+          </label>
+          <p class="hint">
+            An unlisted realm stays off this site's directory and globe. It is not private: anyone with its address can
+            still open it. The realm can change this later in its settings.
+          </p>
+        </div>
       </div>
 
     {:else if currentStepId === 'platform'}
@@ -1113,7 +1138,7 @@
                     <div class="codex-info">
                       <span class="codex-name">
                         {impl.name}
-                        <span class="coming-soon-badge">Coming soon</span>
+                        <span class="coming-soon-badge">Not available</span>
                       </span>
                       {#if impl.tagline}
                         <span class="codex-tagline">{impl.tagline}</span>
@@ -1300,6 +1325,10 @@
           <div class="codex-detail-row">
             <span class="codex-detail-label">Subnet</span>
             <span class="codex-detail-value">{subnetSummaryLabel()}</span>
+          </div>
+          <div class="codex-detail-row">
+            <span class="codex-detail-label">Directory</span>
+            <span class="codex-detail-value" data-testid="review-directory">{formData.unlisted ? 'Unlisted' : 'Listed'}</span>
           </div>
           <p class="codex-details-note">After launch you will finish codex, token, and branding setup inside the realm.</p>
         </div>

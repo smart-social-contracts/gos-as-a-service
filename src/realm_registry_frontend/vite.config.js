@@ -5,6 +5,7 @@ import environment from 'vite-plugin-environment';
 import dotenv from 'dotenv';
 import { dirname, join } from 'path';
 import { getBuildTimeValues } from './scripts/build-info.js';
+import { resolveBuildVariant } from './scripts/build-variant.js';
 import {
   generateWellKnownFiles,
   getGaasEnvViteDefine,
@@ -44,6 +45,11 @@ function getBuildValues() {
 const buildValues = getBuildValues();
 const gaasEnvDefine = getGaasEnvViteDefine(gaasEnv);
 
+// Production unless GAAS_BUILD_VARIANT=test (AGENTS.md, "Build variants"): a production bundle leaves the test
+// identities, the test-flags panel and the URL test overrides out.
+const buildVariant = resolveBuildVariant(process.env);
+console.log(`portal build variant: ${buildVariant}`);
+
 export default defineConfig({
   build: {
     emptyOutDir: true,
@@ -61,6 +67,7 @@ export default defineConfig({
     '__BUILD_VERSION__': JSON.stringify(buildValues.version),
     '__BUILD_COMMIT__': JSON.stringify(buildValues.commitHash),
     '__BUILD_TIME__': JSON.stringify(buildValues.buildTime),
+    '__GAAS_TEST_BUILD__': JSON.stringify(buildVariant === 'test'),
     ...gaasEnvDefine,
   },
   optimizeDeps: {

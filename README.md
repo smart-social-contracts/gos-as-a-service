@@ -70,14 +70,16 @@ python3 -m venv .venv-basilisk
   ic-python-db==0.11.0 ic-python-logging==0.3.4
 export PATH="$PWD/.venv-basilisk/bin:$PATH"
 
-# Build backend WASMs
-python -m basilisk realm_registry_backend src/realm_registry_backend/main.py
+# Build backend WASMs. This builds the registry's PRODUCTION build, which refuses
+# can_test_mode and test flags; for those, pack with --variant test and install the wasm
+# with `dfx canister install` (AGENTS.md "Build variants").
+python scripts/pack_registry_backend.py
 python -m basilisk realm_installer src/realm_installer/main.py
 
-# Deploy backends locally
+# Deploy backends locally (dfx deploy rebuilds the registry through dfx.json: production)
 dfx deploy realm_registry_backend realm_installer
 
-# Frontend
+# Frontend (production; GAAS_BUILD_VARIANT=test for the test identities and test flags)
 npm install
 dfx generate realm_registry_backend
 dfx generate realm_installer
@@ -103,10 +105,12 @@ python3 -m pytest tests/backend/ -q
 
 1. Tag `vX.Y.Z` on `main`.
 2. `.github/workflows/release.yml` builds:
-   - `realm_registry_backend.wasm.gz` + `.did`
-   - `realm_installer.wasm.gz` + `.did`
-   - `realm_registry_frontend.tar.gz` (dist tarball)
-   - `file_registry_frontend.tar.gz` (static admin UI dist tarball)
+   - `realm-registry-backend-vX.Y.Z.wasm.gz` (production) + `realm-registry-backend-test-vX.Y.Z.wasm.gz` (test) + `.did`
+   - `realm-installer-vX.Y.Z.wasm.gz` + `.did`
+   - `realm-registry-frontend-vX.Y.Z.tar.gz` (production) + `realm-registry-frontend-test-vX.Y.Z.tar.gz` (test), each with its `.manifest.json`
+   - `file-registry-frontend-vX.Y.Z.tar.gz` (static admin UI dist tarball)
+
+   Releases up to v0.7.0 have the names without a version (`realm_registry_backend.wasm.gz`). The `-test` assets are the test builds (AGENTS.md, "Build variants"); mainnet environments run the others.
 3. GitHub Release attaches these artifacts plus `checksums.txt`.
 4. Release workflow updates `src/realm_registry_frontend/src/lib/config.js` with the tag and WASM checksums.
 

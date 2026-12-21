@@ -21,7 +21,7 @@ casals.json                     # The environments (local, production): every id
 Canister ids, hosts and per-environment behaviour live in `casals.json` only
 (read live ids with `casals export`). Canisters get theirs at runtime —
 `configure` / `set_canister_config_json` for backends, the conductor-written
-`/canister_ids.js` (`network`, `portal_url`, ids; `geister_api_url` for the assistant service, which a local network has none of unless it names one) for frontends. Never add a
+`/canister_ids.js` (`network`, `portal_url`, ids; `geister_api_url` for the assistant service, which a local network has none of unless it names one; `ggg_mcp_url` for the ggg-mcp server members connect their AI to, the old shared host unless it names one) for frontends. Never add a
 table keyed by network name to code, scripts, workflows or docs; CI rejects id
 literals outside `casals.json`.
 
@@ -61,9 +61,10 @@ dist (`npm run build --workspace=realm_registry_frontend`), then `casals up -e
 production` from the Casals repo converges the `realm-registry-frontend` canister
 (see `docs/OPERATIONS.md`). Never `dfx deploy` a canister the conductor controls.
 
-**Note:** `dfx build realm_registry_backend` may need an explicit basilisk step first if
-it produces no WASM — run
-`python -m basilisk realm_registry_backend src/realm_registry_backend/main.py`, then
+**Note:** `dfx build realm_registry_backend` may need an explicit build step first if
+it produces no WASM — run `python scripts/pack_registry_backend.py` (add
+`--variant test` for a registry with `can_test_mode` or test flags; see
+[Build variants](#build-variants-production-vs-test)), then
 `gzip -kf .basilisk/realm_registry_backend/realm_registry_backend.wasm` before
 `dfx canister install …` on a **local** replica.
 
@@ -147,6 +148,9 @@ Portal URL pattern: `{portal_base}/r/{slug}` (e.g. `https://gos.earth/r/my-realm
 
 **`resolve_slug`** returns slug → realm_id, frontend_canister_id, GOS metadata for the portal router.
 
+**`list_pending_pretty_hostnames`** and **`set_pretty_hostname_status`** are for controllers only: the pending list
+names every claimed slug with its backend, an unlisted realm's too.
+
 ## Deploy pipeline API surface
 
 ### Registry backend (`request_deployment`)
@@ -156,13 +160,54 @@ Entry point for the wizard. Accepts a JSON manifest (realm name, network, artifa
 Flow in `main.py`:
 
 1. Optional invitation-mode gate (`ActivatedPrincipal`).
-2. Credit check (≥ 5).
-3. Resolve installer canister ID for the target network (`_INSTALLER_IDS` or manifest override).
-4. Inter-canister call: `installer.enqueue_deployment(manifest_json)`.
-5. On success: `create_deployment_hold(caller, job_id, 5)`.
-6. If job status is `provisioning`: schedule async `installer.provision_via_casals(job_id)`.
+2. Version gate: a Realms GOS release below the minimum is refused (below).
+3. Credit check (≥ 5).
+4. Resolve installer canister ID for the target network (`_INSTALLER_IDS` or manifest override).
+5. Inter-canister call: `installer.enqueue_deployment(manifest_json)`.
+6. On success: `create_deployment_hold(caller, job_id, 5)`.
+7. If job status is `provisioning`: schedule async `installer.provision_via_casals(job_id)`.
 
 Returns JSON with `job_id`, `credits_held`, `status`.
+
+**Which GOS a new realm may use.** The registry admin decides: `enabled_gos`, a list of GOS ids, Realms GOS only
+until a controller sets another, as with invitation mode: `configure('{"enabled_gos": ["realms-gos", "monad-gos"]}')`,
+or that key in the registry's `configure` row of the sheet (`get_env_config` and `get_runtime_flags` read it; `[]` turns
+every GOS off; only a list is taken). The wizard shows a GOS that is off as "Not available"; `request_deployment` refuses
+it before any credit or installer call, and the installer takes deployments only from the registry or a controller. The
+manifest's `gos.implementation` is taken stripped, blank meaning Realms GOS, and must be exactly an id that is on: the
+installer gives only blank or `realms-gos` the Realms GOS setup steps and every other value the Monad GOS `enter_setup`
+(`realm_installer/bootstrap.py`), so an odd spelling (`Monad-GOS`) is refused (`core/gos_availability.py`). It governs
+new deployments only, not upgrades or `retry_deployment` of a job filed earlier. **Before turning Monad GOS on**, the
+platform's sheet needs a stand template that installs it: today every `casals*.json` has one `stand_template`, pinned to
+`realm-backend`, so a Monad GOS job would install Realms GOS and run Monad GOS's `enter_setup` on it. With `@main` (demo,
+test) that fails and releases the credits; the `@0.7.0` pin of production and staging still has `enter_setup`, so there
+the job may finish as a half-set-up realm (no founder admin, infrastructure or frontend access) and keep them.
+
+**Minimum Realms GOS version.** New realms are deployed only on `main` or a release at or above the registry's
+minimum, 0.8.1 until a controller sets another: `configure('{"min_realms_gos_version": "0.8.2"}')`, or that key in the
+registry's `configure` row of the sheet, then `casals up` (also an init field; `get_env_config` reads it).
+`list_versions` leaves out the releases below it and names it (`min_version`), so the wizard and ggg-mcp offer only
+those; `request_deployment` refuses a manifest whose `deploy_version` or `gos.version` is below it, before any credit
+or installer call. Releases are written and ordered as semver, `v` or not, a pre-release below its release, no
+leading zeros (`08.1.0` is refused, as a minimum too) (`core/release_versions.py`). It governs new deployments only,
+not upgrades, and every manifest but Monad GOS's (`gos.implementation` exactly `monad-gos` once stripped, as the
+installer matches it): any other spelling is installed from the Realms GOS stand template, so it is held to the
+minimum too. The manifest's version does not pick the wasm on
+the Casals path: the sheet's `stand_template` pin does (`realm-backend@…` in `casals*.json`), so keep that pin at or
+above the minimum.
+
+**Unlisted realms.** The wizard's "Unlisted" box sets `realm.unlisted: true` in the manifest (absent is listed). The
+installer passes it to `register_realm` (the JSON form of its last argument), so the registry keeps the realm off
+`list_listings`, `get_listings` and `list_realms` from its registration on, and to the realm as a `setup_step` realm
+of its own, which an older release may refuse without failing the deployment. From then on the realm publishes the
+setting with its listing (`listing_publish` `unlisted`), so its admins, or its members by vote, as its codex says, can
+change it. `get_realm` reports it as `unlisted : opt bool`, which My Dashboard shows as an "Unlisted" tag; it is `opt`
+so a newer portal still decodes an older registry's record (`[]`, shown as nothing rather than as "listed"). Unlisted
+is not private: `get_realm`, `resolve_slug` and the realm itself answer anyone with its address. A
+`list_listings` page counts the rows it left out (`unlisted`); the globe's counts line shows their sum in gray.
+Because `list_realms` and `list_listings` leave unlisted realms out, ops tools that need every realm do not see them
+either: realms-gos `scripts/cycleops/generate_csv.py` (the CycleOps CSV) and the platform dashboard's
+`realms/[realmId]` page both read `list_realms`.
 
 **Settlement callbacks** (installer → registry, accepted only from the configured `installer_id`):
 
@@ -311,11 +356,108 @@ python3 -m venv .venv-basilisk
   ic-python-db==0.11.0 ic-python-logging==0.3.4
 export PATH="$PWD/.venv-basilisk/bin:$PATH"
 
-python -m basilisk realm_registry_backend src/realm_registry_backend/main.py
+python scripts/pack_registry_backend.py                    # production (default)
+python scripts/pack_registry_backend.py --variant test     # test: can_test_mode, test flags
 python -m basilisk realm_installer src/realm_installer/main.py
 ```
 
 Registry/installer use the **default** CPython template (not the Cedar realm-backend template).
+Never build the registry with a plain `python -m basilisk realm_registry_backend …`: it
+packs whichever variant `core/build_variant.py` holds, unchecked.
+
+## Build variants: production vs test
+
+The realm registry backend and the portal (`realm_registry_frontend`) each come in two
+builds, like the realm backend and frontend in realms-gos (its AGENTS.md, "Build
+variants"). What the production build cannot do is decided when it is built, not by a
+setting: a `can_test_mode` or `flag:test_mode` row left in the registry's storage, a
+controller's call or a `?testmode=1&ii_bypass=1` URL finds nothing to switch on. Only a
+code upgrade to the test build can (which is why the module hash matters, below). In
+the portal the test code is left out of the production bundle. In the registry, the test
+half of the variant module is absent from the production wasm, and every test path
+(`set_test_flags_json`, the `skip_credits` branches, the flag inheritance) is switched off
+by the production module's constant answers.
+
+### The registry
+
+**Production is the default.** `scripts/build_variants/{production,test}.py` live outside
+the packed tree; `scripts/pack_registry_backend.py --variant …` copies one over
+`src/realm_registry_backend/core/build_variant.py`, packs, and copies production back
+whatever happened. It then byte-scans the wasm for the test-only symbols
+(`TEST_ONLY_SYMBOLS`, defined only in `test.py`): a production wasm holding them fails,
+and so does a test wasm missing them. `--check <file.wasm[.gz]> --variant …` runs the same
+scan on a wasm that exists already, without building; the release runs it on both
+published assets after the last copy, so neither can carry the other's build.
+
+| | Production | Test |
+|---|---|---|
+| Test flags (`test_mode`, `ii_bypass`, `user_self_registration`, …) | refused when set; stored ones read as off | taken anywhere but network `ic` |
+| `can_test_mode` (no credit checks; installed realms may take test settings) | refused when configured; a stored one reads as off | as configured |
+| `disable_card_billing`, `assistant_experimental_notice` | taken | taken |
+| `build_variant` in `get_env_config`, `get_runtime_flags`, `/version` | `production` | `test` |
+| Test-only symbols in the wasm | absent | present |
+
+A release attaches both: `realm-registry-backend-<tag>.wasm.gz` (production) and
+`realm-registry-backend-test-<tag>.wasm.gz` (test), each with its module hash in
+`checksums.txt`. Up to v0.7.0 they are `realm_registry_backend.wasm.gz` and
+`realm_registry_backend-test.wasm.gz`.
+
+**Which runs where.** A local stack, whose sheet sets `can_test_mode: true`, needs the
+test build: `realms mundus up` and realms-gos's `scripts/e2e_gaas.sh` pack it from
+source. `casals.json`'s `local` and `production` environments share one
+`realm-registry-backend` wasm row, so the local environment cannot pin the `-test` asset
+on its own yet (a separate local sheet, or a per-environment wasm in Casals, would); until
+then it keeps the one-build release it pins. None of the mainnet sheets (production,
+staging, test, demo) sets `can_test_mode`, and the demo's test settings are the realms'
+own (realms-gos's test realm build), not the registry's. **But the live staging registry
+has `can_test_mode: true`** (anonymous `get_env_config`, 3 Dec 2026; production's is
+`false`): it is stored outside the sheet, since `casals.staging.json`'s `configure` row
+never sends the key and `casals up` compares only the keys a row declares.
+demo.gos.earth served that registry then; it has its own since (`casals export -e demo`).
+The production build would turn it off at the
+upgrade: deployments start charging credits (card billing is disabled on staging, so
+testers need vouchers), and a job enqueued before the upgrade without a hold no longer
+settles as `skipped_can_test_mode`. **Staging's move to a two-build release is therefore
+a decision, not a pin bump:** the production registry (credits as in production) or the
+test one.
+
+In the unit tests, a plain import is the production build; a test that needs
+`can_test_mode` or test flags asks for the `registry_test_build` fixture
+(`tests/conftest.py`). `tests/backend/test_build_variants.py` covers both builds and the
+packer.
+
+### The portal
+
+```bash
+npm run build --workspace=realm_registry_frontend                         # production (default)
+GAAS_BUILD_VARIANT=test npm run build --workspace=realm_registry_frontend # test
+python3 scripts/check_portal_variant.py src/realm_registry_frontend/dist production|test
+```
+
+`GAAS_BUILD_VARIANT` unset or empty is production; only the exact value `test` opts in, and
+any other value fails the build (`scripts/build-variant.js`). It becomes the compile-time
+constant `__GAAS_TEST_BUILD__`. The test identities (`auth.js`, `test-identities.js`), the
+test-flags panel, the test-mode banner, the `?testmode=1` / `?ii_bypass=1` / `VITE_TEST_MODE_*`
+overrides (`config.js`) and the registry's test flags (`stores/registryRuntimeFlags.js`)
+all check it first, **as a literal**: the bundler drops a branch behind `false`, but it
+cannot see that a call such as `getTestModeIIBypass()` returns false. A production bundle
+therefore holds none of that code, and reads every test flag as off whatever the registry
+answers. The two ordinary flags (card billing, the assistant notice) work in both.
+
+`scripts/check_portal_variant.py` scans a dist for two sentinels placed inside the test code:
+`GAAS_PORTAL_TEST_BUILD_AUTH` (read by `_createTestIdentity`, the one entry to every
+test-identity login) and `GAAS_PORTAL_TEST_FLAGS_PANEL` (the panel's dialog). A production
+dist must hold neither, a test dist both. CI builds and checks both variants on every PR;
+a release attaches `realm-registry-frontend-<tag>.tar.gz` (production) and
+`realm-registry-frontend-test-<tag>.tar.gz` (test), each with its manifest and bundle hash.
+
+Every mainnet environment serves the production portal (the registry test flags of
+production and staging, which demo.gos.earth then shared, were all off on 3 Dec 2026; test's
+were not read). A local stack, whose sign-in uses the test identities, builds the test one:
+`realms mundus up` and realms-gos's `scripts/e2e_gaas.sh` set `GAAS_BUILD_VARIANT=test`.
+The same rule holds for the dev server: `GAAS_BUILD_VARIANT=test npm start
+--workspace=realm_registry_frontend` for `?testmode=1` and the `VITE_TEST_MODE_*` overrides;
+without it they are ignored.
 
 ## Tests
 

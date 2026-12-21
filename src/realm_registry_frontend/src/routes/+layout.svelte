@@ -7,12 +7,20 @@
   import { ensureRegistryRuntimeFlags } from '$lib/stores/registryRuntimeFlags.js';
   import { syncAuthSession } from '$lib/stores/authSession.js';
   import TestModeBanner from '$lib/components/TestModeBanner.svelte';
+  import DemoDataBanner from '$lib/components/DemoDataBanner.svelte';
+  import StagingNotice from '$lib/components/StagingNotice.svelte';
+  import { CONFIG } from '$lib/config.js';
+  import { isStagingEnvironment, showsDemoDataBanner } from '$lib/demo-environment.js';
   import RegistryAssistant from '$lib/components/RegistryAssistant.svelte';
   import DeployProgressModal from '$lib/components/DeployProgressModal.svelte';
   import { assistantChrome } from '$lib/assistant-chrome.js';
   import { deployProgress, closeDeployProgress } from '$lib/stores/deployProgress.js';
   import '../index.scss';
   import '$lib/theme/tokens.css';
+
+  // The demo portal shows the demo notice and staging its one-line notice, never the test-mode one.
+  const demoEnvironment = showsDemoDataBanner(CONFIG.gos_environment);
+  const stagingEnvironment = isStagingEnvironment(CONFIG.gos_environment);
 
   // Flag to track if i18n is ready
   let i18nReady = false;
@@ -49,7 +57,13 @@
 </script>
 
 {#if browser && i18nReady}
-  <TestModeBanner />
+  {#if stagingEnvironment}
+    <StagingNotice />
+  {:else if demoEnvironment}
+    <DemoDataBanner />
+  {:else if __GAAS_TEST_BUILD__}
+    <TestModeBanner />
+  {/if}
   <div
     class="app-shell"
     class:full-viewport={pathLocksScroll($page.url.pathname)}

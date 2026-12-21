@@ -853,11 +853,15 @@ export function buildPointMarkers(
 }
 
 /**
+ * The counts line. `unlisted` realms (which the registry only counts) are in the realm total and
+ * nowhere else: their members, zones and stages stay theirs.
  * @param {object[]} realms
  * @param {Record<string, { zones: object[] }>} realmZoneData
+ * @param {number} [unlisted]
  */
-export function computeKpis(realms, realmZoneData) {
-  const totalRealms = realms.length;
+export function computeKpis(realms, realmZoneData, unlisted = 0) {
+  const hidden = Math.max(0, Number(unlisted) || 0);
+  const totalRealms = realms.length + hidden;
   const totalUsers = realms.reduce((sum, r) => sum + (r.users_count || 0), 0);
 
   const locationClusters = new Set();
@@ -881,5 +885,6 @@ export function computeKpis(realms, realmZoneData) {
     totalUsers,
     locationClusters: locationClusters.size,
     stageCounts,
+    unlisted: hidden,
   };
 }

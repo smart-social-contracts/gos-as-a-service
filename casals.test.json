@@ -409,7 +409,7 @@
             ],
             "content": "frontend/realm-assets/main",
             "files": {
-              "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_backend:\"$stand.backend\",internet_identity:\"https://identity.ic0.app\"};\n"
+              "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_backend:\"$stand.backend\",file_registry:\"$canister:file-registry\",internet_identity:\"https://identity.ic0.app\"};\n"
             },
             "health": [
               {

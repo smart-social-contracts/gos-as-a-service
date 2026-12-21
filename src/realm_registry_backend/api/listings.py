@@ -7,11 +7,17 @@ A listing with no canister behind it is published by a principal named in the
 A listing's summary lives on its ``RealmRecord``; its details (manifesto and
 zones) live in a separate stable map keyed by listing id, read one listing at
 a time, and carry a revision so readers only fetch them again when it changes.
+
+An unlisted listing (``unlisted``, which its publisher sets) is left out of the
+pages and the details: the directory and the globe never show it, and a page
+says only how many it left out. Unlisted is not private: the realm itself, its
+``get_realm`` and its slug still answer anyone who has its address.
 """
 
 import json
 
-from core.env_config import get_installer_id, get_listing_publishers
+from api import activity, activity_poll
+from core.env_config import get_installer_id, get_listing_publishers, is_can_test_mode
 from core.models import RealmRecord
 
 STAGES = ("alpha", "beta", "production", "deprecation", "terminated")
@@ -28,6 +34,11 @@ _TEXT_MAX = {
     "background_source": 512,
 }
 _HTTPS_FIELDS = ("logo", "background", "background_source")
+# Images a local stack's file registry serves (http://<canister>.localhost:<port>/...), which a registry that may run
+# in test mode takes too: a local stack has no https, and its portal's CSP allows http://*.localhost:* images.
+_LOCAL_IMAGE_FIELDS = ("logo", "background")
+_LOCAL_HOSTS = ("localhost", "127.0.0.1")
+_HOST_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
 _ZONE_TEXT_MAX = {"name": 80, "location_name": 80, "zone_type": 32}
 _ID_CHARS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
 _HEX_CHARS = frozenset("0123456789abcdef")
@@ -37,6 +48,26 @@ _HEX_CHARS = frozenset("0123456789abcdef")
 def _is_listing_id(value: str) -> bool:
     """Lowercase words of letters and digits joined by single dashes."""
     return all(part and set(part) <= _ID_CHARS for part in value.split("-"))
+
+
+def _is_local_http_url(value: str) -> bool:
+    """``http://`` on localhost, 127.0.0.1 or a ``*.localhost`` name, with an optional port and nothing else in
+    the authority: what a local stack serves its files at."""
+    if not value.startswith("http://"):
+        return False
+    authority = value[len("http://"):].split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    host, colon, port = authority.partition(":")
+    if colon and not (port.isdigit() and len(port) <= 5):
+        return False
+    labels = host.split(".")
+    return host in _LOCAL_HOSTS or (labels[-1] == "localhost" and all(
+        label and set(label) <= _HOST_CHARS for label in labels[:-1]))
+
+
+def _image_url_ok(key: str, value: str) -> bool:
+    if value.startswith("https://"):
+        return True
+    return key in _LOCAL_IMAGE_FIELDS and is_can_test_mode() and _is_local_http_url(value)
 
 
 def _is_h3_index(value: str) -> bool:
@@ -163,7 +194,7 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
         if record is None and not texts.get("name"):
             raise ValueError("name is required")
         for key in _HTTPS_FIELDS:
-            if texts.get(key) and not texts[key].startswith("https://"):
+            if texts.get(key) and not _image_url_ok(key, texts[key]):
                 raise ValueError(f"{key} must be an https URL")
         manifesto = None
         if "manifesto" in payload:
@@ -189,9 +220,12 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
                 details["revision"] = int(stored.get("revision") or 0) + 1
         users_count = max(0, int(payload.get("users_count") or 0))
         last_activity_at = max(0, int(payload.get("last_activity_at") or 0))
+        if "unlisted" in payload and not isinstance(payload["unlisted"], bool):
+            raise ValueError("unlisted must be true or false")
     except (TypeError, ValueError) as e:
         return {"success": False, "error": str(e)}
 
+    was_shown = activity.shows(record)
     if record is None:
         record = RealmRecord(
             id=listing_id, name=texts["name"], url="", backend_url="", logo="",
@@ -208,6 +242,9 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
         record.users_count = users_count
     if "last_activity_at" in payload:
         record.last_activity_at = last_activity_at
+    if "unlisted" in payload:
+        record.unlisted = payload["unlisted"]
+        activity_poll.listing_changed(record, was_shown, int(now))
     if details is not None:
         _details.insert(listing_id, json.dumps(details, separators=(",", ":")))
         record.revision = details["revision"]
@@ -244,7 +281,9 @@ def listing_summary(record) -> dict:
 
 
 def list_listings(from_id: int, count: int) -> dict:
-    """One page of listing summaries in id order; ``next`` is the cursor for the following page."""
+    """One page of listing summaries in id order; ``next`` is the cursor for the following page. An unlisted listing
+    is left out, so a page can be short, or empty, while ``next`` is set; ``unlisted`` counts those this page left
+    out, and the sum over the pages is how many the registry holds."""
     count = max(1, min(int(count or PAGE_MAX), PAGE_MAX))
     from_id = max(1, int(from_id or 1))
     page = RealmRecord.load_some(from_id, count)
@@ -253,20 +292,23 @@ def list_listings(from_id: int, count: int) -> dict:
         candidate = int(page[-1]._id) + 1
         if candidate <= RealmRecord.max_id():
             next_id = candidate
+    hidden = sum(1 for r in page if r.unlisted)
     return {
         "success": True,
-        "listings": [listing_summary(r) for r in page],
+        "listings": [listing_summary(r) for r in page if not r.unlisted],
         "next": next_id,
+        "unlisted": hidden,
     }
 
 
 def get_listing_details(ids: list) -> dict:
-    """Manifesto and zones for up to DETAILS_BATCH_MAX listings."""
+    """Manifesto and zones for up to DETAILS_BATCH_MAX listings. An unlisted one is left out, as if unknown."""
     if not isinstance(ids, list) or len(ids) > DETAILS_BATCH_MAX:
         return {"success": False, "error": f"Pass a list of at most {DETAILS_BATCH_MAX} ids"}
     found = {}
     for listing_id in ids:
         listing_id = str(listing_id)
-        if RealmRecord[listing_id] is not None:
+        record = RealmRecord[listing_id]
+        if record is not None and not record.unlisted:
             found[listing_id] = _load_details(listing_id)
     return {"success": True, "listings": found}

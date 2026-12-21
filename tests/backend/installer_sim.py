@@ -130,6 +130,9 @@ class SimulatedIC:
         self.traps = []
         self.observe = True  # record every status a poller would see (reads every job after each event)
         self.provision_kicks = []  # job ids the installer armed a provision kick for
+        self.calls = []  # every call the installer made, in order
+        self.realm_refuses = None  # (call) -> an error text the realm answers with, or None to accept it
+        self.realm_fields = {}  # what each requested manifest's ``realm`` holds besides its name
 
     # -- the ic.* surface the installer uses --------------------------------
     def time(self):
@@ -197,6 +200,7 @@ class SimulatedIC:
 
     # -- the world the installer talks to -----------------------------------
     def _answer(self, call):
+        self.calls.append(call)
         if call.target == CASALS_ID:
             return {"Ok": json.dumps(self._casals(call))}
         if call.target == REGISTRY_ID:
@@ -208,6 +212,9 @@ class SimulatedIC:
             return {"Ok": f'(vec {{ principal "{backend}" }})'}
         if call.method == "read" and call.args[0] == "status":
             return {"Ok": json.dumps({"ok": True, "status": "setup"})}
+        refusal = self.realm_refuses(call) if self.realm_refuses else None
+        if refusal:
+            return {"Ok": json.dumps({"ok": False, "error": refusal})}
         return {"Ok": json.dumps({"ok": True})}
 
     def _casals(self, call):
@@ -248,7 +255,8 @@ class SimulatedIC:
         return json.dumps(reply)
 
 
-def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_s=900, setup=None, kick_passes=True):
+def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_s=900, setup=None, kick_passes=True,
+             realm_fields=None, realm_refuses=None):
     """Request ``realms`` a few seconds apart and let the installer run; return the simulated IC.
 
     ``heartbeat_phase_s`` places the installer's first provision heartbeat
@@ -256,9 +264,13 @@ def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_
     request is arbitrary). ``setup(sim)`` may schedule extra events with
     ``sim.at(seconds, action)`` before the run starts. ``kick_passes=False``
     records the provision kicks the installer arms (``sim.provision_kicks``)
-    without running the passes, to look at the heartbeat alone.
+    without running the passes, to look at the heartbeat alone. ``realm_fields`` go into each
+    manifest's ``realm``; ``realm_refuses(call)`` gives the error a realm backend answers a call with,
+    or None to accept it.
     """
     sim = SimulatedIC(installer)
+    sim.realm_fields = dict(realm_fields or {})
+    sim.realm_refuses = realm_refuses
     installer.ic = sim
     installer.Duration = lambda seconds: seconds
     installer.Principal = _FakePrincipal
@@ -293,21 +305,21 @@ def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_
     installer._arm_provision_heartbeat(heartbeat_phase_s or 0)
 
     for number in range(realms):
-        sim.at(number * request_gap_s, lambda number=number: sim.run(_request_deployment(installer, number)))
+        sim.at(number * request_gap_s, lambda number=number: sim.run(_request_deployment(installer, number, sim.realm_fields)))
     if setup:
         setup(sim)
     sim.run_until(run_s)
     return sim
 
 
-def _request_deployment(installer, number):
+def _request_deployment(installer, number, realm_fields=None):
     """What the registry's request_deployment does: enqueue the job, then hold the credits for it."""
     from realm_registry_backend.api import credits
 
     founder = f"{FOUNDER}-{number}"
     manifest = {
         "network": "local",
-        "realm": {"name": f"realm {number}"},
+        "realm": {"name": f"realm {number}", **(realm_fields or {})},
         "casals": {"section": "Deployments"},
         "registry_canister_id": REGISTRY_ID,
         "file_registry_canister_id": FILE_REGISTRY_ID,

@@ -6,6 +6,7 @@ import test from 'node:test';
 import {
   acceptBrandingAssetUrl,
   acceptedRealmBackgroundUrl,
+  acceptedRealmImageUrl,
   acceptSplashLogoUrl,
   brandingLogoUrls,
   BRANDING_LOGO_PATHS,
@@ -14,6 +15,8 @@ import {
   formatCount,
   formatLastActivity,
   resolvedRealmBackgroundUrl,
+  resolvedRealmLogoUrl,
+  isLocalHttpUrl,
   HOST_SPLASH_MARK_PATH,
   isLeftoverBrandingBytes,
   isLeftoverPlatformLogoPath,
@@ -54,6 +57,19 @@ test('a listing background wins over the frontend one', () => {
     'https://aaaaa-aa.icp0.io/custom/background.png'
   );
   assert.equal(resolvedRealmBackgroundUrl({ background: 'http://x/y.jpg' }), '');
+});
+
+test('a local portal shows a listing image a local file registry serves, and no other http one', () => {
+  const photo = 'http://74rwa-a3777-77775-aaaia-cai.localhost:8001/listings/x/background.jpg?v=1';
+  const logo = 'http://localhost:8001/listings/x/logo.svg';
+  assert.equal(resolvedRealmBackgroundUrl({ background: photo }, true), photo);
+  assert.equal(resolvedRealmLogoUrl({ logo }, true), logo);
+  assert.equal(resolvedRealmBackgroundUrl({ background: photo }, false), '');
+  assert.equal(resolvedRealmLogoUrl({ logo }, false), null);
+  for (const other of ['http://x/y.jpg', 'http://localhost.example.org/y.jpg', 'http://u:p@x.localhost:8001/y.jpg']) {
+    assert.equal(resolvedRealmBackgroundUrl({ background: other }, true), '', other);
+  }
+  assert.equal(isLocalHttpUrl('https://x.localhost/y.jpg'), false);
 });
 
 test('brandingLogoUrls is empty without a frontend canister', () => {
@@ -282,6 +298,23 @@ test('a realm background whose fetch fails is checked again next time', async ()
   assert.equal(knownRealmBackgroundUrl(realm), undefined);
   const photo = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 5, 6]);
   assert.equal(await acceptedRealmBackgroundUrl(realm, okPngFetch(photo)), realm.background);
+});
+
+test('a realm logo is downloaded and checked once, however many entries show it', async () => {
+  const logo = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7]);
+  const fetched = [];
+  const fetchLogo = async (url, ...rest) => {
+    fetched.push(url);
+    return okPngFetch(logo)(url, ...rest);
+  };
+  const north = { id: 'n', name: 'Northbridge', logo: 'https://north.example/once/logo.png' };
+  const lake = { id: 'l', name: 'Lakeside', frontend_canister_id: 'eeeee-ee' };
+  const shown = [north, north, lake, north, { id: 'gone', name: 'Eastwick' }];
+
+  const urls = await Promise.all(shown.map((realm) => acceptedRealmImageUrl(resolvedRealmLogoUrl(realm), fetchLogo)));
+
+  assert.deepEqual(urls, [north.logo, north.logo, 'https://eeeee-ee.icp0.io/custom/logo.png', north.logo, '']);
+  assert.deepEqual(fetched, [north.logo, 'https://eeeee-ee.icp0.io/custom/logo.png']);
 });
 
 test('only the listing\'s own photo carries its credit', () => {

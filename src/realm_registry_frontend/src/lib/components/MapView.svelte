@@ -91,7 +91,12 @@
   let rotateRaf = null;
   /** @type {ResizeObserver | null} */
   let resizeObserver = null;
-  const AUTO_ROTATE_DEG_PER_FRAME = 0.012;
+  /** Degrees a second: 0.012 a frame at 60 frames a second, whatever the screen's refresh rate (a 120 Hz screen
+   * turned it twice as fast, and a slow one, such as a browser drawing without a GPU, hardly at all). */
+  const AUTO_ROTATE_DEG_PER_SECOND = 0.72;
+  /** Longest step one frame may take, so the globe does not jump after the tab was hidden. */
+  const AUTO_ROTATE_MAX_STEP_S = 0.25;
+  let lastRotateAt = 0;
   const AUTO_ROTATE_RESUME_MS = 5000;
   /** Below this zoom the view is globe-like; above it MapLibre flattens toward mercator. */
   const GLOBE_VIEW_MAX_ZOOM = 5.5;
@@ -560,12 +565,14 @@
     }, AUTO_ROTATE_RESUME_MS);
   }
 
-  function tickRotate() {
+  function tickRotate(now = performance.now()) {
     rotateRaf = requestAnimationFrame(tickRotate);
+    const elapsed = lastRotateAt ? Math.min((now - lastRotateAt) / 1000, AUTO_ROTATE_MAX_STEP_S) : 0;
+    lastRotateAt = now;
     if (!map || !autoRotate || reducedMotion) return;
     if (map.getZoom() > GLOBE_VIEW_MAX_ZOOM) return;
     const center = map.getCenter();
-    map.setCenter([center.lng + AUTO_ROTATE_DEG_PER_FRAME, center.lat]);
+    map.setCenter([center.lng + AUTO_ROTATE_DEG_PER_SECOND * elapsed, center.lat]);
   }
 
   function applyGlobeLook() {

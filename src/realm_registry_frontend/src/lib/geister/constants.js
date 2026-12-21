@@ -1,5 +1,5 @@
 import { CONFIG } from '$lib/config.js';
-import { resolveGeisterApiOrigin } from '$lib/config-resolvers.js';
+import { resolveGeisterApiOrigin, resolveGggMcpOrigin } from '$lib/config-resolvers.js';
 import { runtimeCanisterIds } from '$lib/network.js';
 
 const viteEnv = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
@@ -19,12 +19,10 @@ export const API_URL = `${API_HOST}api/ask`;
 export const SUGGESTIONS_API_URL = `${API_HOST}suggestions`;
 export const ASSISTANTS_API_URL = `${API_HOST}api/personas/assistants`;
 export const CONVERSATIONS_API_URL = `${API_HOST}api/conversations`;
-/** Same Geister MCP connector URL used by Connect Claude (and any MCP client). */
-export const MCP_URL = 'https://geister-mcp.realmsgos.dev/mcp';
-/** The Geister MCP server's origin. A local end-to-end build sets VITE_GEISTER_MCP_ORIGIN to a local one. */
-export const MCP_ORIGIN =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_GEISTER_MCP_ORIGIN) ||
-  'https://geister-mcp.realmsgos.dev';
+/** This deployment's ggg-mcp server (see resolveGggMcpOrigin). */
+export const MCP_ORIGIN = resolveGggMcpOrigin(viteEnv, runtimeCanisterIds());
+/** The connector URL Connect Claude (and any MCP client) is given. */
+export const MCP_URL = `${MCP_ORIGIN}/mcp`;
 export const CHAT_REQUEST_TIMEOUT_MS = 360_000;
 
 /** Geister network for this registry deploy. */

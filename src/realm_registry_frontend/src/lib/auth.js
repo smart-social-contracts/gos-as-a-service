@@ -3,6 +3,7 @@ import { AuthClient } from '@icp-sdk/auth/client';
 import { CONFIG, getTestModeIIBypass } from '$lib/config.js';
 import { clearAuthSession, setAuthSession } from '$lib/stores/authSession.js';
 import {
+  TEST_BUILD_AUTH_SENTINEL,
   createTestIdentityFromIndex,
   getStoredTestIdentityIndex,
   normalizeTestIdentityIndex,
@@ -10,6 +11,11 @@ import {
   testIdentityLabel,
   testIdentityPrincipal,
 } from '$lib/test-identities.js';
+
+// Every test-identity path below is guarded by __GAAS_TEST_BUILD__ itself, not only by
+// getTestModeIIBypass(): the bundler cannot see that a call returns false, but it drops a
+// branch behind a literal false, so a production build leaves the test identities out
+// (AGENTS.md, "Build variants").
 
 const II_URL = CONFIG.internet_identity_url;
 
@@ -99,6 +105,12 @@ function _publishTestAuth(identity, index) {
 }
 
 async function _createTestIdentity({ identityIndex = null } = {}) {
+  if (!__GAAS_TEST_BUILD__) {
+    throw new Error('Test identities are not available in production builds');
+  }
+  // Anchors the sentinel to the code path it certifies: it reaches the bundle only
+  // if this function survives, which is what scripts/check_portal_variant.py measures.
+  globalThis.__GAAS_TEST_AUTH__ = TEST_BUILD_AUTH_SENTINEL;
   const idx = _normalizeIdentityIndex(identityIndex);
   _testIdentity = createTestIdentityFromIndex(idx);
   _testIdentityIndex = idx;
@@ -129,12 +141,13 @@ function _createTestAuthClientMock() {
 }
 
 export function getTestIdentityIndex() {
+  if (!__GAAS_TEST_BUILD__) return null;
   if (_testIdentityIndex != null) return _testIdentityIndex;
   return getStoredTestIdentityIndex();
 }
 
 export async function ensureTestAuth() {
-  if (!getTestModeIIBypass()) return null;
+  if (!(__GAAS_TEST_BUILD__ && getTestModeIIBypass())) return null;
   if (_ensureTestAuthPromise) return _ensureTestAuthPromise;
 
   _ensureTestAuthPromise = (async () => {
@@ -157,6 +170,9 @@ export async function ensureTestAuth() {
 }
 
 export async function switchTestIdentity(identityIndex) {
+  if (!__GAAS_TEST_BUILD__) {
+    throw new Error('Test identities are not available in production builds');
+  }
   _ensureTestAuthPromise = null;
   const idx = _normalizeIdentityIndex(identityIndex);
   setStoredTestIdentityIndex(idx);
@@ -168,7 +184,7 @@ export async function switchTestIdentity(identityIndex) {
 }
 
 export function initializeAuthClient() {
-  if (getTestModeIIBypass()) {
+  if (__GAAS_TEST_BUILD__ && getTestModeIIBypass()) {
     if (!authClient) {
       authClient = _createTestAuthClientMock();
       console.log('[TEST MODE] Auth client initialized (mock)');
@@ -187,7 +203,7 @@ export function initializeAuthClient() {
 }
 
 export async function login({ identityIndex = null, rememberMe = null } = {}) {
-  if (getTestModeIIBypass()) {
+  if (__GAAS_TEST_BUILD__ && getTestModeIIBypass()) {
     const urlParams = new URLSearchParams(window.location.search);
     const asParam = urlParams.get('as');
     const pemParam = urlParams.get('pem');
@@ -243,7 +259,7 @@ export async function login({ identityIndex = null, rememberMe = null } = {}) {
 }
 
 export async function logout() {
-  if (getTestModeIIBypass()) {
+  if (__GAAS_TEST_BUILD__ && getTestModeIIBypass()) {
     _testLoggedIn = false;
     _testIdentity = null;
     _testIdentityIndex = null;
@@ -262,7 +278,7 @@ export async function logout() {
 }
 
 export async function isAuthenticated() {
-  if (getTestModeIIBypass()) {
+  if (__GAAS_TEST_BUILD__ && getTestModeIIBypass()) {
     return _testLoggedIn;
   }
   return (await getIdentity()) !== null;
@@ -279,7 +295,7 @@ export async function getPrincipal() {
  * @returns {Promise<import('@icp-sdk/core/agent').Identity | null>}
  */
 export async function getIdentity() {
-  if (getTestModeIIBypass()) {
+  if (__GAAS_TEST_BUILD__ && getTestModeIIBypass()) {
     return _testLoggedIn && _testIdentity ? _testIdentity : null;
   }
   try {
@@ -293,7 +309,7 @@ export async function getIdentity() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('pageshow', (event) => {
-    if (!event.persisted || !getTestModeIIBypass()) return;
+    if (!event.persisted || !(__GAAS_TEST_BUILD__ && getTestModeIIBypass())) return;
     void ensureTestAuth();
   });
 }

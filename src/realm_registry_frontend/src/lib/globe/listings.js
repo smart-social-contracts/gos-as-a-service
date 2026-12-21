@@ -33,16 +33,23 @@ export function listingToRealm(listing) {
   };
 }
 
-/** Every listing, page by page. */
+/**
+ * Every listing, page by page, and how many realms the registry left out because they are unlisted
+ * (each page counts its own; a registry that does not count them gives 0). A page can be short, or
+ * empty, while `next` is set.
+ * @returns {Promise<{ realms: object[], unlisted: number }>}
+ */
 export async function fetchListings(backend) {
   const listings = [];
+  let unlisted = 0;
   let cursor = 1;
   while (cursor != null) {
     const page = parseReply(await backend.list_listings(BigInt(cursor), BigInt(PAGE)));
     listings.push(...page.listings);
+    unlisted += Number(page.unlisted) || 0;
     cursor = page.next;
   }
-  return listings.map(listingToRealm);
+  return { realms: listings.map(listingToRealm), unlisted };
 }
 
 function browserStorage() {

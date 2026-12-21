@@ -73,17 +73,36 @@ export function resolveRealmAssetUrl(realm, assetPath) {
   return `${base}/${path.replace(/^\//, '')}`;
 }
 
-export function resolvedRealmLogoUrl(realm) {
-  const own = String(realm.logo || '').trim();
-  if (own.startsWith('https://')) return own;
-  return resolveRealmAssetUrl(realm, '/custom/logo.png') || null;
+/**
+ * An http URL on localhost, 127.0.0.1 or a `*.localhost` name: what a local stack's file registry serves its files at,
+ * and what a registry that may run in test mode takes as a listing image (api/listings.py `_is_local_http_url`).
+ */
+export function isLocalHttpUrl(url) {
+  let parsed;
+  try {
+    parsed = new URL(String(url || ''));
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:' || parsed.username || parsed.password) return false;
+  const host = parsed.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost');
 }
 
-/** The listing's own https background, else the one its frontend serves. */
-export function resolvedRealmBackgroundUrl(realm) {
-  const own = String(realm.background || '').trim();
+/** A listing's own image URL the portal may load: https, or a local stack's http one on a local portal. */
+function ownImageUrl(value, local = isLocalDevelopment()) {
+  const own = String(value || '').trim();
   if (own.startsWith('https://')) return own;
-  return resolveRealmAssetUrl(realm, '/custom/background.png') || '';
+  return local && isLocalHttpUrl(own) ? own : '';
+}
+
+export function resolvedRealmLogoUrl(realm, local = isLocalDevelopment()) {
+  return ownImageUrl(realm.logo, local) || resolveRealmAssetUrl(realm, '/custom/logo.png') || null;
+}
+
+/** The listing's own background (https, or a local stack's on a local portal), else the one its frontend serves. */
+export function resolvedRealmBackgroundUrl(realm, local = isLocalDevelopment()) {
+  return ownImageUrl(realm.background, local) || resolveRealmAssetUrl(realm, '/custom/background.png') || '';
 }
 
 /** Paths a realm frontend may serve for its branding logo. */
@@ -353,35 +372,45 @@ export async function acceptBrandingAssetUrl(url, fetchImpl = globalThis.fetch) 
 }
 
 /** @type {Map<string, Promise<string>>} */
-const backgroundChecks = new Map();
+const imageChecks = new Map();
 /** @type {Map<string, string>} */
-const backgroundResults = new Map();
+const imageResults = new Map();
+
+/**
+ * A realm's logo or background URL once it is known to be a real image (`acceptBrandingAssetUrl`), else ''.
+ * Each URL is downloaded and checked once per page, however many cards and Activity entries show it; a failed
+ * fetch is retried next time.
+ * @param {string | null} url
+ * @param {typeof fetch} [fetchImpl]
+ * @returns {Promise<string>}
+ */
+export function acceptedRealmImageUrl(url, fetchImpl = globalThis.fetch) {
+  if (!url) return Promise.resolve('');
+  let check = imageChecks.get(url);
+  if (!check) {
+    check = acceptBrandingAssetUrl(url, fetchImpl).then(
+      (ok) => {
+        imageResults.set(url, ok ? url : '');
+        return ok ? url : '';
+      },
+      () => {
+        imageChecks.delete(url);
+        return '';
+      }
+    );
+    imageChecks.set(url, check);
+  }
+  return check;
+}
 
 /**
  * The realm's background photo URL once it is known to be a real image, else ''.
- * Each URL is downloaded and checked once per page; a failed fetch is retried next time.
  * @param {object} realm
  * @param {typeof fetch} [fetchImpl]
  * @returns {Promise<string>}
  */
 export function acceptedRealmBackgroundUrl(realm, fetchImpl = globalThis.fetch) {
-  const url = resolvedRealmBackgroundUrl(realm || {});
-  if (!url) return Promise.resolve('');
-  let check = backgroundChecks.get(url);
-  if (!check) {
-    check = acceptBrandingAssetUrl(url, fetchImpl).then(
-      (ok) => {
-        backgroundResults.set(url, ok ? url : '');
-        return ok ? url : '';
-      },
-      () => {
-        backgroundChecks.delete(url);
-        return '';
-      }
-    );
-    backgroundChecks.set(url, check);
-  }
-  return check;
+  return acceptedRealmImageUrl(resolvedRealmBackgroundUrl(realm || {}), fetchImpl);
 }
 
 /**
@@ -391,7 +420,12 @@ export function acceptedRealmBackgroundUrl(realm, fetchImpl = globalThis.fetch) 
  */
 export function knownRealmBackgroundUrl(realm) {
   const url = resolvedRealmBackgroundUrl(realm || {});
-  return url ? backgroundResults.get(url) : '';
+  return url ? imageResults.get(url) : '';
+}
+
+/** What a realm without a logo shows instead: the first letter of its name, or '?' when it has none. */
+export function realmInitial(name) {
+  return (name || '?').charAt(0).toUpperCase();
 }
 
 /** The photo credit to show beside this URL: only the listing's own photo carries one. */
