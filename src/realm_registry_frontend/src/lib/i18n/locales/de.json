@@ -106,9 +106,13 @@
     "privacy": "Privacy",
     "terms": "Terms",
     "report": "Report content",
-    "collapse": "Hide details",
-    "expand": "Show details",
-    "close": "Hide this notice until you close the tab"
+    "hide": "Hide",
+    "hide_hint": "Hide this notice until you close the tab"
+  },
+  "staging_notice": {
+    "text": "Staging: Testumgebung",
+    "hide": "Ausblenden",
+    "hide_hint": "Diesen Hinweis ausblenden, bis du den Tab schließt"
   },
   "footer": {
     "built_on_ic": "Aufgebaut auf dem Internet Computer",
@@ -189,7 +193,11 @@
     "topup_credits": "Credits",
     "topup_total": "Gesamt",
     "topup_button": "Mit Karte bezahlen",
-    "processing": "Wird verarbeitet..."
+    "processing": "Wird verarbeitet...",
+    "unlisted": "Nicht gelistet",
+    "unlisted_hint": "Nicht im Verzeichnis und nicht auf dem Globus. Nicht privat: Wer die Adresse kennt, kann es öffnen.",
+    "listed": "Gelistet",
+    "listing_label": "Verzeichnis"
   },
   "assistant": {
     "title": "AI Assistant",
@@ -344,5 +352,8 @@
       "votes": "{count, plural, one {# Stimme} other {# Stimmen}}",
       "tenders": "{count, plural, one {# neue Ausschreibung} other {# neue Ausschreibungen}}"
     }
+  },
+  "realm_subnet": {
+    "label": "Subnetz"
   }
 }

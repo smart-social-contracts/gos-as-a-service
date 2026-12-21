@@ -13,14 +13,25 @@ function realmVisitUrl(record) {
   return '';
 }
 
-function recordToRow(record) {
+/** A registry RealmRecord as the dashboard keeps it. */
+export function recordToRow(record) {
   return {
     id: record.id,
     name: record.name || record.id,
     url: realmVisitUrl(record),
     frontend_canister_id: record.frontend_canister_id || '',
     listing_status: record.listing_status || 'live',
+    unlisted: unlistedFromRecord(record),
   };
+}
+
+/**
+ * Whether the registry keeps the realm off the directory and the globe: true or false, or null when the registry
+ * does not say. `unlisted` is Candid `opt bool`: `[true]`/`[false]`, or `[]` from a registry that predates the field.
+ */
+export function unlistedFromRecord(record) {
+  const value = record?.unlisted;
+  return Array.isArray(value) && typeof value[0] === 'boolean' ? value[0] : null;
 }
 
 /** Registry listing status: "setup" | "live" (absent ⇒ live). */
@@ -105,10 +116,49 @@ export function registryEntryForDeployment(deployment, registryByBackend) {
   return registryByBackend.get(backend) || null;
 }
 
-/** Prefer federation portal URL from registry; fall back to deployment icp0 link. */
-export function preferredVisitUrl(deployment, registryEntry) {
+/** True for the backend canister's own address, which a registry row without a portal URL falls back to. */
+function isBackendCanisterUrl(url, backendId) {
+  const id = (backendId || '').trim().toLowerCase();
+  if (!id) return false;
+  const host = url.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  return host === `${id}.icp0.io` || host === `${id}.ic0.app`;
+}
+
+/**
+ * Where "Visit Realm" goes: the realm's portal URL (`<portal>/r/<slug>`), as the registry
+ * records it, else as the deployment manifest asked for it; the job's raw `<frontend>.icp0.io`
+ * link only when neither is known.
+ *
+ * @param {object|null} deployment
+ * @param {object|null} registryEntry - registry row for the realm, if listed
+ * @param {string} [manifestPortalUrl] - `federation.portal_url` from the deployment manifest
+ */
+export function preferredVisitUrl(deployment, registryEntry, manifestPortalUrl = '') {
   const fromRegistry = (registryEntry?.url || '').trim();
-  if (fromRegistry) return fromRegistry.replace(/\/+$/, '') + '/';
+  if (fromRegistry && !isBackendCanisterUrl(fromRegistry, registryEntry?.id || deployment?.backend_canister_id)) {
+    return fromRegistry.replace(/\/+$/, '') + '/';
+  }
+  const fromManifest = String(manifestPortalUrl ?? '').trim();
+  if (fromManifest) return fromManifest.replace(/\/+$/, '') + '/';
   const fromJob = (deployment?.realm_url || '').trim();
   return fromJob || null;
+}
+
+/**
+ * The registry's row for one realm, by its backend canister id; null when the
+ * registry does not list it (yet) or cannot be reached.
+ *
+ * @param {string} backendId
+ * @returns {Promise<object|null>}
+ */
+export async function fetchRegistryEntry(backendId) {
+  const id = (backendId || '').trim();
+  if (!id) return null;
+  try {
+    const { backend } = await import('$lib/canisters.js');
+    const result = await backend.get_realm(id);
+    return result?.Ok ? recordToRow(result.Ok) : null;
+  } catch {
+    return null;
+  }
 }

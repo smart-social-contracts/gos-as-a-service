@@ -169,6 +169,20 @@ Flow in `main.py`:
 
 Returns JSON with `job_id`, `credits_held`, `status`.
 
+**Which GOS a new realm may use.** The registry admin decides: `enabled_gos`, a list of GOS ids, Realms GOS only
+until a controller sets another, as with invitation mode: `configure('{"enabled_gos": ["realms-gos", "monad-gos"]}')`,
+or that key in the registry's `configure` row of the sheet (`get_env_config` and `get_runtime_flags` read it; `[]` turns
+every GOS off; only a list is taken). The wizard shows a GOS that is off as "Not available"; `request_deployment` refuses
+it before any credit or installer call, and the installer takes deployments only from the registry or a controller. The
+manifest's `gos.implementation` is taken stripped, blank meaning Realms GOS, and must be exactly an id that is on: the
+installer gives only blank or `realms-gos` the Realms GOS setup steps and every other value the Monad GOS `enter_setup`
+(`realm_installer/bootstrap.py`), so an odd spelling (`Monad-GOS`) is refused (`core/gos_availability.py`). It governs
+new deployments only, not upgrades or `retry_deployment` of a job filed earlier. **Before turning Monad GOS on**, the
+platform's sheet needs a stand template that installs it: today every `casals*.json` has one `stand_template`, pinned to
+`realm-backend`, so a Monad GOS job would install Realms GOS and run Monad GOS's `enter_setup` on it. With `@main` (demo,
+test) that fails and releases the credits; the `@0.7.0` pin of production and staging still has `enter_setup`, so there
+the job may finish as a half-set-up realm (no founder admin, infrastructure or frontend access) and keep them.
+
 **Minimum Realms GOS version.** New realms are deployed only on `main` or a release at or above the registry's
 minimum, 0.8.1 until a controller sets another: `configure('{"min_realms_gos_version": "0.8.2"}')`, or that key in the
 registry's `configure` row of the sheet, then `casals up` (also an init field; `get_env_config` reads it).
@@ -187,7 +201,9 @@ installer passes it to `register_realm` (the JSON form of its last argument), so
 `list_listings`, `get_listings` and `list_realms` from its registration on, and to the realm as a `setup_step` realm
 of its own, which an older release may refuse without failing the deployment. From then on the realm publishes the
 setting with its listing (`listing_publish` `unlisted`), so its admins, or its members by vote, as its codex says, can
-change it. Unlisted is not private: `get_realm`, `resolve_slug` and the realm itself answer anyone with its address. A
+change it. `get_realm` reports it as `unlisted : opt bool`, which My Dashboard shows as an "Unlisted" tag; it is `opt`
+so a newer portal still decodes an older registry's record (`[]`, shown as nothing rather than as "listed"). Unlisted
+is not private: `get_realm`, `resolve_slug` and the realm itself answer anyone with its address. A
 `list_listings` page counts the rows it left out (`unlisted`); the globe's counts line shows their sum in gray.
 Because `list_realms` and `list_listings` leave unlisted realms out, ops tools that need every realm do not see them
 either: realms-gos `scripts/cycleops/generate_csv.py` (the CycleOps CSV) and the platform dashboard's
@@ -397,7 +413,8 @@ own (realms-gos's test realm build), not the registry's. **But the live staging 
 has `can_test_mode: true`** (anonymous `get_env_config`, 3 Dec 2026; production's is
 `false`): it is stored outside the sheet, since `casals.staging.json`'s `configure` row
 never sends the key and `casals up` compares only the keys a row declares.
-demo.gos.earth serves that registry too. The production build would turn it off at the
+demo.gos.earth served that registry then; it has its own since (`casals export -e demo`).
+The production build would turn it off at the
 upgrade: deployments start charging credits (card billing is disabled on staging, so
 testers need vouchers), and a job enqueued before the upgrade without a hold no longer
 settles as `skipped_can_test_mode`. **Staging's move to a two-build release is therefore
@@ -435,7 +452,7 @@ a release attaches `realm-registry-frontend-<tag>.tar.gz` (production) and
 `realm-registry-frontend-test-<tag>.tar.gz` (test), each with its manifest and bundle hash.
 
 Every mainnet environment serves the production portal (the registry test flags of
-production and staging, which demo.gos.earth shares, were all off on 3 Dec 2026; test's
+production and staging, which demo.gos.earth then shared, were all off on 3 Dec 2026; test's
 were not read). A local stack, whose sign-in uses the test identities, builds the test one:
 `realms mundus up` and realms-gos's `scripts/e2e_gaas.sh` set `GAAS_BUILD_VARIANT=test`.
 The same rule holds for the dev server: `GAAS_BUILD_VARIANT=test npm start

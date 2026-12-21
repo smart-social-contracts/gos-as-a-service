@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import DeploymentProgress from '$lib/components/DeploymentProgress.svelte';
+  import RealmSubnet from '$lib/components/RealmSubnet.svelte';
   import DeploymentManifestPanel from '$lib/components/DeploymentManifestPanel.svelte';
   import { deploymentJobUrl, loadDeploymentRow, startDeploymentJobPolling } from '$lib/deployment-tracker.js';
   import { fetchDeploymentManifest } from '$lib/installer-queue.js';
@@ -26,6 +27,8 @@
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
   import { getDestroyProgress, deploymentToDestroyRecord } from '$lib/realm-destroy-progress.js';
   import { saveDestroyRecord } from '$lib/realm-destroy-records.js';
+  import { fetchRegistryEntry, preferredVisitUrl } from '$lib/user-created-realms.js';
+  import { _ } from 'svelte-i18n';
 
   let userPrincipal = null;
   let loading = true;
@@ -41,6 +44,10 @@
   /** @type {{ stageIndex: number, startedAt: number, error?: string } | null} */
   let destroyState = null;
   let realmStage = null;
+  /** Registry row for the deployed realm (its portal URL), once the job is complete. */
+  let registryEntry = null;
+  /** The realm's subnet, once RealmSubnet has read it. */
+  let deploymentSubnet = '';
   let stopPolling = () => {};
   let manifestRaw = null;
   let manifestLoading = false;
@@ -90,6 +97,16 @@
       })
     : null;
   $: failureError = uniqueErrorText(deployment?.error || '');
+  $: manifestPortalUrl = String(parseDeploymentManifest(manifestRaw)?.federation?.portal_url ?? '');
+  $: visitUrl = deployment ? preferredVisitUrl(deployment, registryEntry, manifestPortalUrl) : null;
+
+  async function loadRegistryEntry(row) {
+    if ((row?.raw_status || '').toLowerCase() !== 'completed' || !row.backend_canister_id) {
+      registryEntry = null;
+      return;
+    }
+    registryEntry = await fetchRegistryEntry(row.backend_canister_id);
+  }
 
   async function loadManifest() {
     if (!jobId || !userPrincipal) return;
@@ -156,9 +173,15 @@
       deployment = row;
       recordDeploymentStageObservation(jobId, row);
       if ((row.raw_status || '').toLowerCase() === 'completed' && row.backend_canister_id) {
-        realmStage = await fetchRealmStage(row.backend_canister_id);
+        const [stage, entry] = await Promise.all([
+          fetchRealmStage(row.backend_canister_id),
+          fetchRegistryEntry(row.backend_canister_id),
+        ]);
+        realmStage = stage;
+        registryEntry = entry;
       } else {
         realmStage = null;
+        registryEntry = null;
       }
     } catch (err) {
       console.error('Failed to load deployment:', err);
@@ -205,6 +228,9 @@
           } catch (_) { /* non-fatal */ }
           if (!manifestRaw && !manifestLoading) {
             await loadManifest();
+          }
+          if (!registryEntry) {
+            await loadRegistryEntry(row);
           }
         }
       });
@@ -339,10 +365,34 @@
           </span>
         </div>
       {/if}
+      {#if deployment.raw_status === 'completed' && deployment.backend_canister_id}
+        <!-- Hidden until the subnet is read, and for good when it can't be: no empty row. -->
+        <div class="meta-row" class:pending-row={!deploymentSubnet}>
+          <span class="meta-label">Subnet</span>
+          <RealmSubnet
+            canisterId={deployment.backend_canister_id}
+            showLabel={false}
+            bind:subnetId={deploymentSubnet}
+          />
+        </div>
+      {/if}
       {#if realmStage}
         <div class="meta-row">
           <span class="meta-label">Lifecycle stage</span>
           <span>{stageLabel(realmStage)}</span>
+        </div>
+      {/if}
+      {#if registryEntry && registryEntry.unlisted !== null}
+        <!-- No row while the registry predates the flag: it cannot say, so neither do we. -->
+        <div class="meta-row">
+          <span class="meta-label">{$_('dashboard.listing_label')}</span>
+          {#if registryEntry.unlisted}
+            <span>
+              {$_('dashboard.unlisted')} · <span class="listing-hint">{$_('dashboard.unlisted_hint')}</span>
+            </span>
+          {:else}
+            <span>{$_('dashboard.listed')}</span>
+          {/if}
         </div>
       {/if}
 
@@ -375,8 +425,8 @@
       {/if}
 
       <div class="actions">
-        {#if deployment.raw_status === 'completed' && deployment.realm_url}
-          <a href={deployment.realm_url} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+        {#if deployment.raw_status === 'completed' && visitUrl}
+          <a href={visitUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
             Visit Realm →
           </a>
         {/if}
@@ -488,6 +538,14 @@
     gap: 1rem;
     font-size: 0.875rem;
     color: #525252;
+  }
+
+  .listing-hint {
+    color: #6b7280;
+  }
+
+  .pending-row {
+    display: none;
   }
 
   .meta-label {

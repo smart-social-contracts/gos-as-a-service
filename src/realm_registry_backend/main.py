@@ -303,6 +303,7 @@ class RealmRecord(Record):
     created_at: float64
     frontend_canister_id: text
     listing_status: text
+    unlisted: Opt[bool]
 
 class AddRealmResult(Variant, total=False):
     Ok: text
@@ -402,6 +403,7 @@ def _realm_record(r: dict) -> RealmRecord:
         created_at=float(r.get("created_at", 0.0)),
         frontend_canister_id=r.get("frontend_canister_id", ""),
         listing_status=r.get("listing_status") or "live",
+        unlisted=bool(r.get("unlisted", False)),
     )
 
 
@@ -812,7 +814,12 @@ def request_deployment(manifest_json: text) -> Async[text]:
         network = manifest.get("network", "")
         realm_name = manifest.get("name", "unknown")
 
-        from core.env_config import get_min_realms_gos_version, is_can_test_mode
+        from core.env_config import get_enabled_gos, get_min_realms_gos_version, is_can_test_mode
+        from core.gos_availability import deployment_gos_error
+
+        gos_error = deployment_gos_error(manifest, get_enabled_gos())
+        if gos_error:
+            return json.dumps({"success": False, "error": gos_error})
 
         version_error = deployment_version_error(manifest, get_min_realms_gos_version())
         if version_error:
@@ -1292,7 +1299,8 @@ def list_activated_principals() -> text:
 @update
 def configure(args_json: text) -> GenericResult:
     """Controller-only. Set descriptor env: portal_url, billing_url, can_test_mode, min_realms_gos_version (the
-    oldest Realms GOS release a new realm may be deployed on), ... (core/env_config.py)."""
+    oldest Realms GOS release a new realm may be deployed on), enabled_gos (the GOS a new realm may be deployed on,
+    core/gos_availability.py), ... (core/env_config.py)."""
     try:
         from core.env_config import configure_registry
 

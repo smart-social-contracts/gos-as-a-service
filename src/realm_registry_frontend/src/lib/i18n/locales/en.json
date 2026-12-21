@@ -94,9 +94,13 @@
     "privacy": "Privacy",
     "terms": "Terms",
     "report": "Report content",
-    "collapse": "Hide details",
-    "expand": "Show details",
-    "close": "Hide this notice until you close the tab"
+    "hide": "Hide",
+    "hide_hint": "Hide this notice until you close the tab"
+  },
+  "staging_notice": {
+    "text": "Staging: test environment",
+    "hide": "Hide",
+    "hide_hint": "Hide this notice until you close the tab"
   },
   "footer": {
     "terms": "Terms",
@@ -209,7 +213,11 @@
     "topup_credits": "Credits",
     "topup_total": "Total",
     "topup_button": "Pay with Card",
-    "processing": "Processing..."
+    "processing": "Processing...",
+    "unlisted": "Unlisted",
+    "unlisted_hint": "Kept off the directory and the globe. Not private: anyone with its address can open it.",
+    "listed": "Listed",
+    "listing_label": "Listing"
   },
   "assistant": {
     "title": "AI Assistant",
@@ -383,5 +391,8 @@
       "votes": "{count, plural, one {# vote} other {# votes}}",
       "tenders": "{count, plural, one {# new tender} other {# new tenders}}"
     }
+  },
+  "realm_subnet": {
+    "label": "Subnet"
   }
 }

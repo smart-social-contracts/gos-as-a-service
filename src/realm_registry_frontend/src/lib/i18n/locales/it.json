@@ -97,9 +97,13 @@
     "privacy": "Privacy",
     "terms": "Terms",
     "report": "Report content",
-    "collapse": "Hide details",
-    "expand": "Show details",
-    "close": "Hide this notice until you close the tab"
+    "hide": "Hide",
+    "hide_hint": "Hide this notice until you close the tab"
+  },
+  "staging_notice": {
+    "text": "Staging: ambiente di test",
+    "hide": "Nascondi",
+    "hide_hint": "Nascondi questo avviso finché non chiudi la scheda"
   },
   "footer": {
     "built_on_ic": "Costruito su Internet Computer",
@@ -177,7 +181,11 @@
     "topup_credits": "Crediti",
     "topup_total": "Totale",
     "topup_button": "Paga con Carta",
-    "processing": "Elaborazione..."
+    "processing": "Elaborazione...",
+    "unlisted": "Non elencato",
+    "unlisted_hint": "Fuori dall'elenco e dal globo. Non è privato: chiunque abbia il suo indirizzo può aprirlo.",
+    "listed": "Elencato",
+    "listing_label": "Elenco"
   },
   "assistant": {
     "title": "AI Assistant",
@@ -332,5 +340,8 @@
       "votes": "{count, plural, one {# voto} other {# voti}}",
       "tenders": "{count, plural, one {# nuova gara} other {# nuove gare}}"
     }
+  },
+  "realm_subnet": {
+    "label": "Subnet"
   }
 }

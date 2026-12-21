@@ -38,6 +38,7 @@ export const idlFactory = ({ IDL }) => {
     'listing_status' : IDL.Text,
     'backend_url' : IDL.Text,
     'frontend_canister_id' : IDL.Text,
+    'unlisted' : IDL.Opt(IDL.Bool),
     'users_count' : IDL.Nat64,
   });
   const GetRealmResult = IDL.Variant({ 'Ok' : RealmRecord, 'Err' : IDL.Text });
