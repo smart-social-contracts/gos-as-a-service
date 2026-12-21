@@ -174,6 +174,7 @@ test('formDataFromSpec fills the wizard form', () => {
     subnet_id: '',
     manifesto: 'We are the neighbours of the river.',
     welcome_message: 'Welcome to Riverside Commons!',
+    unlisted: false,
   });
 });
 
@@ -304,4 +305,47 @@ test('specHash differs when the user changes a field', async () => {
   const after = await specHash(specFromFormData({ ...form, welcome_message: 'Hello!' }, spec));
 
   assert.notEqual(before, after);
+});
+
+// ── Unlisted ──────────────────────────────────────────────────────────
+
+test('an assistant may ask for an unlisted realm; the box starts as it asked', () => {
+  const { spec } = readAssistantRequest(rawRequest({ spec: { ...rawRequest().spec, unlisted: true } }));
+  assert.equal(spec.unlisted, true);
+  assert.equal(formDataFromSpec(spec).unlisted, true);
+
+  const listed = readAssistantRequest(rawRequest()).spec;
+  assert.equal('unlisted' in listed, false);
+  assert.equal(formDataFromSpec(listed).unlisted, false);
+});
+
+test('a spec that says listed is the spec it was before: unlisted false is dropped', () => {
+  const { spec } = readAssistantRequest(rawRequest({ spec: { ...rawRequest().spec, unlisted: false } }));
+  assert.equal('unlisted' in spec, false);
+});
+
+test('unlisted must be true or false', () => {
+  for (const wrong of ['yes', 1, null]) {
+    assert.throws(() => readAssistantRequest(rawRequest({ spec: { ...rawRequest().spec, unlisted: wrong } })), /malformed/);
+  }
+});
+
+test('the spec the form deploys says unlisted only when the box is ticked', () => {
+  const { spec } = readAssistantRequest(rawRequest());
+  const form = formDataFromSpec(spec);
+  assert.equal('unlisted' in specFromFormData(form, spec), false);
+  assert.equal(specFromFormData({ ...form, unlisted: true }, spec).unlisted, true);
+});
+
+// Computed with Python as above: an untouched unlisted request keeps its hash, and ticking the box changes it.
+test('specHash of an unlisted spec matches the Python reference, and the box changes the hash', async () => {
+  const unlisted = { ...rawRequest().spec, platform: { gos: 'realms-gos', version: 'latest' }, unlisted: true };
+  assert.equal(await specHash(unlisted), 'a7861eff8e2bd314efba9985c89c16b95f32b6629639b685c5b585f4afa118ea');
+
+  const { spec } = readAssistantRequest(rawRequest());
+  const form = formDataFromSpec(spec);
+  assert.notEqual(
+    await specHash(specFromFormData(form, spec)),
+    await specHash(specFromFormData({ ...form, unlisted: true }, spec)),
+  );
 });

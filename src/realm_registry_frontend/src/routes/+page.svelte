@@ -12,6 +12,7 @@
   import RegistryHeader from '$lib/components/RegistryHeader.svelte';
   import RegistryEdgeTabs from '$lib/components/RegistryEdgeTabs.svelte';
   import RegistryKpiLine from '$lib/components/RegistryKpiLine.svelte';
+  import ActivityPanel from '$lib/components/ActivityPanel.svelte';
   import RealmPanel from '$lib/components/RealmPanel.svelte';
   import RegistryFooter from '$lib/components/RegistryFooter.svelte';
   import RegistryMobileChrome from '$lib/components/RegistryMobileChrome.svelte';
@@ -28,6 +29,8 @@
   let realms = [];
   let filteredRealms = [];
   let realmZoneData = {};
+  // Realms the registry leaves out of the directory: only their number, which a filter cannot reach.
+  let unlistedCount = 0;
   let loading = true;
   let globeLoading = true;
   let error = null;
@@ -36,6 +39,7 @@
   let filterStage = '';
   let sortBy = 'users_desc';
   let panelOpen = false;
+  let activityOpen = false;
   let selectedRealmId = null;
   let activeManifestoRealm = null;
 
@@ -90,6 +94,7 @@
   }
 
   $: debouncedSearchQuery, filterStage, sortBy, realms, applyFilters();
+  $: shownUnlisted = debouncedSearchQuery.trim() || filterStage ? 0 : unlistedCount;
 
   let searchDebounceTimer;
   $: {
@@ -103,7 +108,7 @@
     try {
       loading = true;
       error = null;
-      realms = await fetchListings(backend);
+      ({ realms, unlisted: unlistedCount } = await fetchListings(backend));
       filteredRealms = realms;
       // Paint the globe as soon as the directory is back; manifestos and zone
       // hexes fill in afterwards.
@@ -154,6 +159,19 @@
   }
 
   function handleMapSelect(event) {
+    selectRealm(event.detail.realmId);
+  }
+
+  // The Activity panel and the realm panel share the left side: one opens, the other closes.
+  $: if (panelOpen) activityOpen = false;
+
+  function toggleActivity() {
+    activityOpen = !activityOpen;
+    if (activityOpen) panelOpen = false;
+  }
+
+  function handleActivitySelect(event) {
+    activityOpen = false;
     selectRealm(event.detail.realmId);
   }
 
@@ -294,12 +312,14 @@
     {userPrincipal}
     {authLoading}
     {casalsUrl}
+    {activityOpen}
+    on:toggleActivity={toggleActivity}
     on:login={handleLogin}
     on:logout={handleLogout}
   />
 
   <RegistryEdgeTabs
-    {panelOpen}
+    panelOpen={panelOpen || activityOpen}
     on:togglePanel={() => (panelOpen = !panelOpen)}
   />
 
@@ -329,7 +349,7 @@
       </div>
     {/if}
     {#if !loading}
-      <RegistryKpiLine realms={filteredRealms} {realmZoneData} />
+      <RegistryKpiLine realms={filteredRealms} {realmZoneData} unlisted={shownUnlisted} />
     {/if}
     {#if invitationMode && !authLoading && !isLoggedIn && !alphaNoticeDismissed}
       <div class="alpha-notice-slot">
@@ -338,6 +358,14 @@
       </div>
     {/if}
   </main>
+
+  <ActivityPanel
+    open={activityOpen}
+    {backend}
+    {realms}
+    on:close={() => (activityOpen = false)}
+    on:select={handleActivitySelect}
+  />
 
   <RealmPanel
     open={panelOpen}
@@ -359,6 +387,7 @@
     {panelOpen}
     realms={filteredRealms}
     {realmZoneData}
+    unlisted={shownUnlisted}
     {version}
     {commitHash}
     on:togglePanel={() => (panelOpen = !panelOpen)}

@@ -24,6 +24,26 @@
         }
     },
     {
+        // GET /.well-known/ii-app-metadata — the name and logo Internet Identity
+        // shows on its sign-in screen. II reads the document and the logo
+        // cross-origin, so both need CORS; the logo URL in it must stay relative
+        // (II takes it only from this origin) and must be a raster image (II
+        // refuses SVG). Placed after `.well-known/*` so the JSON content-type wins.
+        "match": ".well-known/ii-app-metadata",
+        "ignore": false,
+        "headers": {
+            "Content-Type": "application/json",
+            "Access-Control-Allow-Origin": "*",
+        }
+    },
+    {
+        // The logo named in ii-app-metadata (logo_sphere_only.svg as a PNG).
+        "match": "ii-app-logo.png",
+        "headers": {
+            "Access-Control-Allow-Origin": "*",
+        }
+    },
+    {
         // GET /version — build provenance for "estado de los entornos"
         // (gos-as-a-service#39). The extension-less `version` asset is written
         // into dist/ by the postbuild script; without this rule the asset

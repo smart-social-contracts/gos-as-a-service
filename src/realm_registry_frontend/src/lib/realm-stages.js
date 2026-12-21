@@ -47,6 +47,25 @@ export const REALM_STAGES = [
 
 const DIMMED_MARKER = '#64748B';
 
+/** The counts line's gray part: the realms that keep off the directory and the globe. Not a stage. */
+export const UNLISTED_PART = { id: 'unlisted', label: 'Unlisted', marker: '#9CA3AF', labelKey: 'globe.unlisted' };
+
+/**
+ * The parts of the counts line under the totals: Unlisted first, in gray, then each stage that has
+ * realms, in the stages' order. A part with no realms is left out.
+ * @param {{ stageCounts: Record<string, number>, unlisted?: number }} kpis
+ */
+export function kpiStageParts(kpis) {
+  const stages = REALM_STAGES.filter((stage) => kpis.stageCounts[stage.id] > 0).map((stage) => ({
+    id: stage.id,
+    label: stage.label,
+    marker: stage.marker,
+    labelKey: `stages.${stage.id}.label`,
+    count: kpis.stageCounts[stage.id],
+  }));
+  return kpis.unlisted > 0 ? [{ ...UNLISTED_PART, count: kpis.unlisted }, ...stages] : stages;
+}
+
 /** @param {string | undefined | null} stageId */
 export function stageMeta(stageId) {
   if (!stageId) return null;

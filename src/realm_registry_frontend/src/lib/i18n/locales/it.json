@@ -31,8 +31,7 @@
     "back": "Indietro",
     "body_before": "Questo sito è costruito e mantenuto da ",
     "body_after": ". Segui quel link per metterti in contatto.",
-    "link": "realmsgos.org",
-    "footer": "Costruito e mantenuto da realmsgos.org"
+    "link": "realmsgos.org"
   },
   "modal": {
     "title": "Crea un Reame",
@@ -69,6 +68,7 @@
     "kpi_realms": "{count} reami",
     "kpi_users": "{count} utenti",
     "kpi_locations": "{count} posizioni",
+    "unlisted": "Non elencati",
     "zone_users": "{count} utenti in questa zona",
     "realm_influence": "{count} reame con influenza",
     "realms_influence": "{count} reami con influenza",
@@ -90,6 +90,20 @@
     "title": "Modalità test attiva",
     "description": "Questa applicazione è in esecuzione in modalità test. Alcune funzionalità possono comportarsi diversamente rispetto alla produzione.",
     "dismiss_label": "Chiudi avviso modalità test"
+  },
+  "demo_data_banner": {
+    "title": "Demo with simulated data.",
+    "body": "The cities and realms here are simulated, not services of any real city or public body. Amounts in EUR and all tokens are play money with no value. Please don't enter real personal data.",
+    "privacy": "Privacy",
+    "terms": "Terms",
+    "report": "Report content",
+    "hide": "Hide",
+    "hide_hint": "Hide this notice until you close the tab"
+  },
+  "staging_notice": {
+    "text": "Staging: ambiente di test",
+    "hide": "Nascondi",
+    "hide_hint": "Nascondi questo avviso finché non chiudi la scheda"
   },
   "footer": {
     "built_on_ic": "Costruito su Internet Computer",
@@ -167,7 +181,11 @@
     "topup_credits": "Crediti",
     "topup_total": "Totale",
     "topup_button": "Paga con Carta",
-    "processing": "Elaborazione..."
+    "processing": "Elaborazione...",
+    "unlisted": "Non elencato",
+    "unlisted_hint": "Fuori dall'elenco e dal globo. Non è privato: chiunque abbia il suo indirizzo può aprirlo.",
+    "listed": "Elencato",
+    "listing_label": "Elenco"
   },
   "assistant": {
     "title": "AI Assistant",
@@ -219,7 +237,8 @@
     "offline_status": "Offline",
     "checking": "Checking…",
     "check_again": "Check again",
-    "history_sign_in": "Sign in with Internet Identity to save and browse conversation history."
+    "history_sign_in": "Sign in with Internet Identity to save and browse conversation history.",
+    "answers_can_be_wrong": "Le risposte possono essere errate."
   },
   "stages": {
     "alpha": {
@@ -289,5 +308,40 @@
   },
   "mcpConsent": {
     "prepare_desc": "Può anche preparare un nuovo reame che tu approvi e paghi."
+  },
+  "activity": {
+    "open": "Mostra attività",
+    "close": "Nascondi attività",
+    "title": "Attività",
+    "today": "Oggi",
+    "yesterday": "Ieri",
+    "network": "In tutta la rete: {counts}",
+    "empty": "Ancora niente. Qui compare ciò che cambia nei realm elencati.",
+    "error": "Impossibile caricare l’attività.",
+    "retry": "Riprova",
+    "older": "Mostra precedenti",
+    "loading": "Caricamento…",
+    "notes": "Note di rilascio",
+    "kind": {
+      "realm_listed": "{realm} è entrato nell’elenco",
+      "realm_removed": "{realm} è uscito dall’elenco",
+      "version_released": "Pubblicato Realms GOS {version}",
+      "realm_upgraded": "{realm} è passato alla versione {version}",
+      "stage_changed": "{realm} è passato a {stage}",
+      "realm_renamed": "{previous} ora si chiama {name}",
+      "department_created": "{realm} ha creato il dipartimento {department}",
+      "department_removed": "{realm} ha chiuso il dipartimento {department}",
+      "realm_day": "{realm}: {counts}"
+    },
+    "counts": {
+      "realms": "{count, plural, one {# realm elencato} other {# realm elencati}}",
+      "members": "{count, plural, one {# nuovo membro} other {# nuovi membri}}",
+      "proposals": "{count, plural, one {# nuova proposta} other {# nuove proposte}}",
+      "votes": "{count, plural, one {# voto} other {# voti}}",
+      "tenders": "{count, plural, one {# nuova gara} other {# nuove gare}}"
+    }
+  },
+  "realm_subnet": {
+    "label": "Subnet"
   }
 }

@@ -31,8 +31,7 @@
     "back": "Volver",
     "body_before": "Este sitio web está construido y mantenido por ",
     "body_after": ". Sigue ese enlace para ponerte en contacto.",
-    "link": "realmsgos.org",
-    "footer": "Construido y mantenido por realmsgos.org"
+    "link": "realmsgos.org"
   },
   "modal": {
     "title": "Crear un Reino",
@@ -69,6 +68,7 @@
     "kpi_realms": "{count} reinos",
     "kpi_users": "{count} usuarios",
     "kpi_locations": "{count} ubicaciones",
+    "unlisted": "No listados",
     "zone_users": "{count} usuarios en esta zona",
     "realm_influence": "{count} reino con influencia",
     "realms_influence": "{count} reinos con influencia",
@@ -100,8 +100,19 @@
     "description": "Esta aplicación se ejecuta en modo de prueba. Algunas funciones pueden comportarse de forma diferente a la producción.",
     "dismiss_label": "Descartar aviso de modo de prueba"
   },
-  "legal": {
-    "last_updated": "Última actualización"
+  "demo_data_banner": {
+    "title": "Demo con datos simulados.",
+    "body": "Las ciudades y los realms de aquí son simulados, no servicios de ninguna ciudad ni organismo público real. Los importes en EUR y todos los tokens son dinero de juego sin valor. Por favor, no introduzcas datos personales reales.",
+    "privacy": "Privacidad",
+    "terms": "Condiciones",
+    "report": "Denunciar contenido",
+    "hide": "Ocultar",
+    "hide_hint": "Ocultar este aviso hasta cerrar la pestaña"
+  },
+  "staging_notice": {
+    "text": "Staging: entorno de pruebas",
+    "hide": "Ocultar",
+    "hide_hint": "Ocultar este aviso hasta que cierres la pestaña"
   },
   "footer": {
     "terms": "Términos",
@@ -184,11 +195,15 @@
     "topup_credits": "Créditos",
     "topup_total": "Total",
     "topup_button": "Pagar con Tarjeta",
-    "processing": "Procesando..."
+    "processing": "Procesando...",
+    "unlisted": "No listado",
+    "unlisted_hint": "Fuera del directorio y del globo. No es privado: cualquiera con su dirección puede abrirlo.",
+    "listed": "Listado",
+    "listing_label": "Directorio"
   },
   "assistant": {
-    "title": "AI Assistant",
-    "toggle": "AI Assistant",
+    "title": "Asistente de IA",
+    "toggle": "Asistente de IA",
     "empty": "",
     "placeholder": "Type your message…",
     "send": "Send",
@@ -236,7 +251,8 @@
     "offline_status": "Offline",
     "checking": "Checking…",
     "check_again": "Check again",
-    "history_sign_in": "Sign in with Internet Identity to save and browse conversation history."
+    "history_sign_in": "Sign in with Internet Identity to save and browse conversation history.",
+    "answers_can_be_wrong": "Las respuestas pueden ser erróneas."
   },
   "stages": {
     "alpha": {
@@ -306,5 +322,40 @@
   },
   "mcpConsent": {
     "prepare_desc": "También puede preparar un reino nuevo para que lo apruebes y lo pagues tú."
+  },
+  "activity": {
+    "open": "Mostrar actividad",
+    "close": "Ocultar actividad",
+    "title": "Actividad",
+    "today": "Hoy",
+    "yesterday": "Ayer",
+    "network": "En toda la red: {counts}",
+    "empty": "Aún nada. Aquí aparece lo que cambia en los realms listados.",
+    "error": "No se pudo cargar la actividad.",
+    "retry": "Reintentar",
+    "older": "Ver anteriores",
+    "loading": "Cargando…",
+    "notes": "Notas de la versión",
+    "kind": {
+      "realm_listed": "{realm} se unió al directorio",
+      "realm_removed": "{realm} salió del directorio",
+      "version_released": "Publicado Realms GOS {version}",
+      "realm_upgraded": "{realm} se actualizó a {version}",
+      "stage_changed": "{realm} pasó a {stage}",
+      "realm_renamed": "{previous} ahora se llama {name}",
+      "department_created": "{realm} creó el departamento {department}",
+      "department_removed": "{realm} cerró el departamento {department}",
+      "realm_day": "{realm}: {counts}"
+    },
+    "counts": {
+      "realms": "{count, plural, one {# realm listado} other {# realms listados}}",
+      "members": "{count, plural, one {# miembro nuevo} other {# miembros nuevos}}",
+      "proposals": "{count, plural, one {# propuesta nueva} other {# propuestas nuevas}}",
+      "votes": "{count, plural, one {# voto} other {# votos}}",
+      "tenders": "{count, plural, one {# licitación nueva} other {# licitaciones nuevas}}"
+    }
+  },
+  "realm_subnet": {
+    "label": "Subred"
   }
 }

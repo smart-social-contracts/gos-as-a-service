@@ -19,11 +19,13 @@ import test from 'node:test';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const banner = readFileSync(join(here, 'components/TestModeBanner.svelte'), 'utf8');
+const inset = readFileSync(join(here, 'top-banner-inset.js'), 'utf8');
 const header = readFileSync(join(here, 'components/RegistryHeader.svelte'), 'utf8');
 const realmPanel = readFileSync(join(here, 'components/RealmPanel.svelte'), 'utf8');
 const appHtml = readFileSync(join(here, '../app.html'), 'utf8');
 const layout = readFileSync(join(here, '../routes/+layout.svelte'), 'utf8');
 const home = readFileSync(join(here, '../routes/+page.svelte'), 'utf8');
+const realmPage = readFileSync(join(here, '../routes/r/[slug]/[...path]/+page.svelte'), 'utf8');
 
 test('dismiss is a native button wired to dismissBanner', () => {
 	assert.match(banner, /<button[^>]*type="button"/);
@@ -60,9 +62,16 @@ test('globe home insets map shell below the fixed test banner', () => {
 	assert.match(realmPanel, /\.realm-panel \{[\s\S]*top:\s*var\(--test-mode-banner-height,\s*0px\)/);
 });
 
+test('an embedded realm starts below the fixed banner, not under it', () => {
+	// The demo banner shows on /r/… too; over the iframe it covered the realm's own header and menu.
+	assert.match(realmPage, /\.portal-shell \{[\s\S]*?box-sizing:\s*border-box[\s\S]*?padding-top:\s*var\(--test-mode-banner-height,\s*0px\)[\s\S]*?\}/);
+	assert.match(realmPage, /\.realm-frame \{[\s\S]*?min-height:\s*calc\(100dvh - var\(--test-mode-banner-height,\s*0px\)\)/);
+});
+
 test('banner height is measured from the live element, not a hard-coded rem value', () => {
-	assert.match(banner, /ResizeObserver/);
-	assert.match(banner, /getBoundingClientRect\(\)\.height/);
+	assert.match(banner, /use:topBannerInset/);
+	assert.match(inset, /ResizeObserver/);
+	assert.match(inset, /getBoundingClientRect\(\)\.height/);
 	assert.doesNotMatch(banner, /2\.75rem/);
 });
 
