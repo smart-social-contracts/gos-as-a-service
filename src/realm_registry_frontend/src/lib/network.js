@@ -121,7 +121,7 @@ export function detectNetwork(hostname, gaasEnvOverride, runtimeOverride) {
  * Resolve a canister ID for this deployment.
  *
  * Order: the conductor-written `/canister_ids.js`, the build-time gaas-env
- * descriptor (`gaas new --output-file`, one environment), then the dfx env
+ * descriptor (`gaas new --output-file`, one environment), then the build env
  * (`CANISTER_ID_*`, a local replica).
  *
  * @param {string} name - Canister name (e.g. 'realm_registry_backend')

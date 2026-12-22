@@ -14,7 +14,7 @@
     {
         // Internet Identity fetches this to validate `derivationOrigin` claims from
         // realm frontends. Must be JSON + CORS-readable by the II canister. This rule
-        // is placed AFTER `.well-known/*` because dfx applies matching header rules
+        // is placed AFTER `.well-known/*` because the asset canister applies matching header rules
         // last-match-wins, so the JSON content-type must override the text/plain above.
         "match": ".well-known/ii-alternative-origins",
         "ignore": false,
@@ -81,7 +81,7 @@
     {
         "match": "**/*",
 
-        // Disabled: dfx "standard" certifies a large Permissions-Policy /
+        // Disabled: the "standard" policy certifies a large Permissions-Policy /
         // X-XSS-Protection / X-Frame-Options set that custom-domain gateways
         // intermittently fail to verify (HTTP 503 Response Verification Error
         // on staging.gos.earth). Explicit headers below are certified instead.

@@ -27,7 +27,6 @@ concurrency:
 env:
   PYTHON_VERSION: "3.11"
   NODE_VERSION: "20"
-  DFX_VERSION: "0.32.0"
   CASALS_VERSION: "main"
   REALMS_VERSION: "main"
   # The whole GaaS environment is `casals.json`; the Casals e2e harness builds it
@@ -74,14 +73,6 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      # dfx only mints the shared identity; the replica and every deploy go through icp.
-      - name: Install dfx
-        run: |
-          curl -fsSL "https://github.com/dfinity/sdk/releases/download/${DFX_VERSION}/dfx-${DFX_VERSION}-x86_64-linux.tar.gz" -o /tmp/dfx.tar.gz
-          tar -xzf /tmp/dfx.tar.gz -C /usr/local/bin
-          rm /tmp/dfx.tar.gz
-          dfx --version
-
       - name: Install icp-cli and ic-wasm
         run: |
           npm install -g @icp-sdk/icp-cli @icp-sdk/ic-wasm
@@ -96,20 +87,12 @@ jobs:
           python3 -m pip install -r gos-as-a-service/requirements-dev.txt
           python3 -m basilisk --version || true
 
-      # icp keeps its own identity store. Mint the e2e identity with dfx and
-      # import the same key into icp under the name the harness and
-      # deploy_realm.py expect (`local-dev`), so both CLIs act as one principal.
-      - name: Create the local-dev identity (dfx + icp)
+      # A throwaway identity under the name the harness and deploy_realm.py
+      # expect (`local-dev`).
+      - name: Create the local-dev identity
         run: |
-          export TERM=xterm
-          export DFX_WARNING=-mainnet_plaintext_identity
-          dfx identity new local-dev --storage-mode plaintext
-          dfx identity export local-dev > /tmp/local-dev.pem
-          icp identity import local-dev --from-pem /tmp/local-dev.pem --storage plaintext
-          icp_principal=$(icp identity principal --identity local-dev)
-          dfx_principal=$(dfx identity get-principal --identity local-dev)
-          echo "icp=$icp_principal dfx=$dfx_principal"
-          test "$icp_principal" = "$dfx_principal"
+          icp identity new local-dev --storage plaintext
+          echo "local-dev: $(icp identity principal --identity local-dev)"
 
       # The Casals harness starts the local replica, funds local-dev, then grades
       # the sheet (fresh, idempotent, runtime_stand) and leaves it up. The sheet

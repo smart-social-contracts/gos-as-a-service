@@ -77,7 +77,7 @@ test('getCanisterId falls back to the gaas-env descriptor for its own network', 
 	);
 });
 
-test('getCanisterId falls back to the dfx env on a local replica', () => {
+test('getCanisterId falls back to the build env on a local replica', () => {
 	assert.equal(
 		getCanisterId('realm_registry_backend', {
 			hostname: 'localhost',

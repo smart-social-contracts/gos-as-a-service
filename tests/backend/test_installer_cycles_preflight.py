@@ -86,8 +86,8 @@ def test_insufficient_conductor_returns_actionable_error():
     assert err.startswith("insufficient cycles:")
     assert CASALS_ID in err
     assert "shortfall" in err
-    assert f"dfx cycles top-up {CASALS_ID}" in err
-    assert "--network ic" in err
+    assert f"icp canister top-up {CASALS_ID} --amount" in err
+    assert "-n ic" in err
 
 
 def test_insufficient_file_registry_returns_actionable_error():
@@ -104,7 +104,7 @@ def test_insufficient_file_registry_returns_actionable_error():
     assert err is not None
     assert "file_registry" in err
     assert FR_ID in err
-    assert f"dfx cycles top-up {FR_ID}" in err
+    assert f"icp canister top-up {FR_ID} --amount" in err
     assert "needs 2.0T" in err
 
 

@@ -11,7 +11,7 @@ exclude = '''
   | dist
   | .venv-basilisk
   | .basilisk
-  | .dfx
+  | .icp
 )/
 '''
 

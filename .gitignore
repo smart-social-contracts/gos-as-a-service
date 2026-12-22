@@ -2,7 +2,7 @@ node_modules/
 dist/
 .svelte-kit/
 .basilisk/
-.dfx/
+.icp/cache/
 .external-wasms/
 .external-assets/
 __pycache__/

@@ -17,21 +17,12 @@ TALLY_URL = "https://tally.so/r/GxQ8QL"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
-def dfx_call(method: str, arg: str, query: bool = False) -> str:
-    cmd = [
-        "dfx",
-        "canister",
-        "call",
-        REGISTRY_BACKEND,
-        method,
-        arg,
-        "--network",
-        "test",
-    ]
+def icp_call(method: str, arg: str, query: bool = False) -> str:
+    # test.gos.earth is on mainnet.
+    cmd = ["icp", "canister", "call", REGISTRY_BACKEND, method, arg, "-n", "ic"]
     if query:
         cmd.append("--query")
-    env = {**os.environ, "TERM": "xterm", "DFX_WARNING": "-mainnet_plaintext_identity"}
-    return subprocess.check_output(cmd, env=env, text=True, cwd=REPO_ROOT)
+    return subprocess.check_output(cmd, env={**os.environ, "TERM": "xterm"}, text=True, cwd=REPO_ROOT)
 
 
 def build_auth_payload() -> tuple[str, str, str]:
@@ -101,18 +92,18 @@ async def main() -> None:
     principal, identity_json, delegation_json = build_auth_payload()
     print(f"Test principal: {principal}")
 
-    activated = dfx_call("is_principal_activated", f'("{principal}")', query=True)
+    activated = icp_call("is_principal_activated", f'("{principal}")', query=True)
     print(f"is_principal_activated: {activated.strip()}")
     if "activated" in activated and "not_activated" not in activated:
-        dfx_call("deactivate_principal", f'("{principal}")')
+        icp_call("deactivate_principal", f'("{principal}")')
         print("Deactivated principal for clean gate test")
 
-    dfx_call("set_invitation_mode", '("true")')
-    dfx_call(
+    icp_call("set_invitation_mode", '("true")')
+    icp_call(
         "set_canister_config_json",
         '("{\\"test_flags\\": {\\"ii_bypass\\": false, \\"test_mode\\": true}}")',
     )
-    print(f"get_invitation_mode: {dfx_call('get_invitation_mode', '()', query=True).strip()}")
+    print(f"get_invitation_mode: {icp_call('get_invitation_mode', '()', query=True).strip()}")
 
     checks: dict[str, bool] = {}
     async with async_playwright() as p:
@@ -152,8 +143,8 @@ async def main() -> None:
 
         await browser.close()
 
-    dfx_call("set_invitation_mode", '("false")')
-    dfx_call(
+    icp_call("set_invitation_mode", '("false")')
+    icp_call(
         "set_canister_config_json",
         '("{\\"test_flags\\": {\\"ii_bypass\\": true, \\"test_mode\\": true}}")',
     )

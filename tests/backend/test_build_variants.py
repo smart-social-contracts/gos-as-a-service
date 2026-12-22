@@ -108,7 +108,7 @@ def test_no_plain_basilisk_build_of_the_registry():
     """Every from-source build goes through the packer, which picks and checks a variant."""
     plain = "basilisk realm_registry_backend"
     for rel in (
-        "dfx.json",
+        "icp.yaml",
         ".github/workflows/release.yml",
         ".github/workflows/ci.yml",
     ):

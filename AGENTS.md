@@ -45,9 +45,9 @@ A deleted canister ID **cannot be reused**. The replacement frontend would be a 
 
 **Other frontends are not DNS-mapped** (`casals_frontend`, file-registry UI, realm UIs). They can be destroyed and recreated with new IDs. Only the DNS-mapped frontends must survive a full rebuild.
 
-Never `dfx canister delete` on these canisters (or any fat canister) — leftover cycles are burned, and you would still have to remap DNS. Wipe assets in place (`reinstall`) or let `casals destroy` sweep cycles to the deployer.
+Never delete these canisters (`icp canister delete`), nor any fat canister — leftover cycles are burned, and you would still have to remap DNS. Wipe assets in place (`reinstall`) or let `casals destroy` sweep cycles to the deployer.
 
-**Destroy:** portal/realm teardown uses `delegated_destroy` (installer → Casals) without a multisig vote; the installer **refuses** destroy when `casals_canister_id` is unset (no raw IC delete). Operators and agents must **never** run `dfx canister delete`. Use `casals destroy` or Casals `destroy_stand` / `destroy_canister`. Casals Cycles ops destroy for non-controllers goes through Motoko `DestroyStand` / `DestroyCanister`. Multisig `SetCanisterControllers` only works when the multisig is already an IC controller of the target.
+**Destroy:** portal/realm teardown uses `delegated_destroy` (installer → Casals) without a multisig vote; the installer **refuses** destroy when `casals_canister_id` is unset (no raw IC delete). Operators and agents must **never** run `icp canister delete` on them. Use `casals destroy` or Casals `destroy_stand` / `destroy_canister`. Casals Cycles ops destroy for non-controllers goes through Motoko `DestroyStand` / `DestroyCanister`. Multisig `SetCanisterControllers` only works when the multisig is already an IC controller of the target.
 
 ## Registry / wizard UI
 
@@ -59,14 +59,14 @@ or users will see stale behaviour (e.g. deployment stuck at "Queued" while the j
 actually installing extensions on-chain). The deploy is the sheet's: rebuild the
 dist (`npm run build --workspace=realm_registry_frontend`), then `casals up -e
 production` from the Casals repo converges the `realm-registry-frontend` canister
-(see `docs/OPERATIONS.md`). Never `dfx deploy` a canister the conductor controls.
+(see `docs/OPERATIONS.md`). Never `icp deploy` a canister the conductor controls.
 
-**Note:** `dfx build realm_registry_backend` may need an explicit build step first if
-it produces no WASM — run `python scripts/pack_registry_backend.py` (add
-`--variant test` for a registry with `can_test_mode` or test flags; see
-[Build variants](#build-variants-production-vs-test)), then
-`gzip -kf .basilisk/realm_registry_backend/realm_registry_backend.wasm` before
-`dfx canister install …` on a **local** replica.
+**Note:** `icp deploy realm_registry_backend` builds the **production** variant
+(icp.yaml runs `python scripts/pack_registry_backend.py`). For a registry with
+`can_test_mode` or test flags, pack with `--variant test` (see
+[Build variants](#build-variants-production-vs-test)) and install that wasm with
+`icp canister install realm_registry_backend --wasm .basilisk/realm_registry_backend/realm_registry_backend.wasm`
+on a **local** network.
 
 **Hard-refresh** the browser (Ctrl+Shift+R) after deploy — asset canisters cache aggressively.
 
@@ -92,16 +92,17 @@ There is one path per environment: `casals up -e <env>` on `casals.json`,
 then publish (`docs/OPERATIONS.md`). The sheet installs `release:` artifacts.
 `local` is a fresh replica; `production` is `gos.earth`. The
 conductor is the controller of every canister it manages, so an imperative
-`dfx deploy --network …` is not a shortcut — it fails, and if it did not it
+`icp deploy -e …` is not a shortcut — it fails, and if it did not it
 would leave the sheet lying.
 
-For a local replica without the conductor (single-canister iteration):
+For a local network without the conductor (single-canister iteration; `icp.yaml`):
 
 ```bash
 export PATH="$PWD/.venv-basilisk/bin:$PATH"
-dfx start --background --clean
-dfx deploy realm_registry_backend
-npm run build --workspace=realm_registry_frontend && dfx deploy realm_registry_frontend
+icp network start -d
+icp deploy realm_registry_backend
+export CANISTER_ID_REALM_REGISTRY_BACKEND=$(icp canister status realm_registry_backend -i)
+npm run build --workspace=realm_registry_frontend && icp deploy realm_registry_frontend
 ```
 
 ## Credits system
@@ -229,7 +230,7 @@ either: realms-gos `scripts/cycleops/generate_csv.py` (the CycleOps CSV) and the
 | `cancel_deployment(job_id)` | update | Cancel queued job (configured registry or controller only) |
 | `retry_deployment(job_id)` | update | **Resume** a failed job from its failed step (owner or controller) |
 
-The off-chain **realms-deployer** worker polls pending jobs, downloads release artifacts, runs `dfx` installs, and reports back. Casals path is triggered when `provision_via_casals` is enabled and the job enters `provisioning` status.
+The off-chain **realms-deployer** worker polls pending jobs, downloads release artifacts, installs them, and reports back. Casals path is triggered when `provision_via_casals` is enabled and the job enters `provisioning` status.
 
 #### Failed deploys resume; they never replay
 
@@ -324,28 +325,25 @@ Registry backend and installer are Basilisk canisters. Use agent endpoints for l
 ### `__browse__` — read-only (query)
 
 ```bash
-export TERM=xterm DFX_WARNING=-mainnet_plaintext_identity
-dfx identity use deployer
-
-dfx canister call <realm-registry-backend> __browse__ \
-  '("{\"action\": \"schema\"}")' --query --network ic
+icp canister call <realm-registry-backend> __browse__ \
+  '("{\"action\": \"schema\"}")' --query -n ic
 ```
 
 ### `__shell__` — Python REPL (update)
 
-Requires your dfx identity to be a **canister controller**:
+Requires your identity to be a **canister controller**:
 
 ```bash
-dfx canister call <realm-registry-backend> __shell__ \
+icp canister call <realm-registry-backend> __shell__ \
   '("from realm_registry_backend.core.models import RealmRecord; print(len(list(RealmRecord.instances())))")' \
-  --network ic --identity deployer
+  -n ic --identity <controller identity>
 ```
 
 List realms quickly:
 
 ```bash
-dfx canister call <realm-registry-backend> list_realms '()' \
-  --query --network ic
+icp canister call <realm-registry-backend> list_realms '()' \
+  --query -n ic
 ```
 
 ## Basilisk builds
@@ -469,19 +467,19 @@ python3 -m pytest tests/backend/ -q
 # Frontend
 npm ci && npm test --workspace=realm_registry_frontend
 
-# Integration (requires deployed realm_installer on local replica)
-dfx start --background --clean
-dfx deploy realm_installer realm_registry_backend
+# Integration (requires deployed realm_installer on a local network)
+icp network start -d
+icp deploy realm_installer realm_registry_backend
 python3 tests/integration/test_realm_installer_api.py
 ```
 
 `realm_registry_backend` and `realm_installer` declare `service : (text) -> {…}`
-(their `@init` takes a config JSON string), so a plain `dfx deploy <name>` needs
-an argument or it fails with **"Expected arguments but found none"**. `dfx.json`
-carries `"init_arg": "(\"\")"` for both — an empty config, which both `@init`
-bodies skip. A new Basilisk canister with init parameters needs the same entry;
-`tests/backend/test_dfx_init_args.py` fails if one is missing.
+(their `@init` takes a config JSON string), so an install needs an argument or it
+fails with **"Expected arguments but found none"**. `icp.yaml` carries
+`init_args: '("")'` for both — an empty config, which both `@init` bodies skip. A
+new Basilisk canister with init parameters needs the same entry;
+`tests/backend/test_icp_init_args.py` fails if one is missing.
 
 ## Relationship to Realms GOS
 
-The **realms** repo consumes GaaS release artifacts. Its `dfx.json` may reference remote WASM URLs from this repo's GitHub Releases for registry/installer when running local mundus stacks. Live test/demo/staging canister IDs remain in **this** repo's `canister_ids.json`.
+The **realms** repo consumes GaaS release artifacts. Its deployment descriptors may reference remote WASM URLs from this repo's GitHub Releases for registry/installer when running local mundus stacks. Live test/demo/staging canister IDs remain in **this** repo's `canister_ids.json`.

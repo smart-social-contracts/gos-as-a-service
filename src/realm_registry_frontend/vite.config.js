@@ -39,7 +39,7 @@ function getBuildValues() {
 // Canister ids, the network and the portal origin are NOT baked into the
 // bundle: the conductor writes /canister_ids.js into the deployed asset
 // canister (casals.json, realm-registry-frontend `files`), and a local replica
-// supplies CANISTER_ID_* through dfx's env (vite-plugin-environment below).
+// supplies CANISTER_ID_* in the build's environment (vite-plugin-environment below).
 // One dist serves every environment.
 
 const buildValues = getBuildValues();

@@ -6,7 +6,7 @@
  * build step. Values are stamped from the repo checkout at build time; when a
  * value is unknown (no git, no version.txt) the field is omitted honestly.
  * Self-contained on purpose: this package must stay dependency-free so
- * `dfx deploy file_registry_frontend` stays trivial.
+ * deploying file_registry_frontend stays trivial.
  */
 import { execSync } from 'child_process';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
