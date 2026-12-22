@@ -26,14 +26,6 @@ jobs:
           node-version: "20"
           cache: npm
 
-      - name: Install dfx
-        run: |
-          DFX_VERSION=0.32.0
-          curl -fsSL "https://github.com/dfinity/sdk/releases/download/${DFX_VERSION}/dfx-${DFX_VERSION}-x86_64-linux.tar.gz" -o /tmp/dfx.tar.gz
-          tar -xzf /tmp/dfx.tar.gz -C /usr/local/bin
-          rm /tmp/dfx.tar.gz
-          dfx --version
-
       - name: Basilisk venv
         run: |
           python3 -m venv .venv-basilisk
@@ -86,8 +78,7 @@ jobs:
       - name: Build frontend
         run: |
           npm ci --legacy-peer-deps
-          dfx generate realm_registry_backend
-          dfx generate realm_installer
+          # The committed declarations, which ci.yml checks against the .did files (scripts/generate_declarations.sh)
           # At the Casals release the conductors run, not main: the bundle format must not depend on the day of the tag.
           git clone --depth 1 --branch v0.7.0 https://github.com/smart-social-contracts/Casals /tmp/casals
           # The portal comes in two builds (AGENTS.md, "Build variants"); each dist is checked for its variant

@@ -38,8 +38,8 @@ export const idlFactory = ({ IDL }) => {
     'listing_status' : IDL.Text,
     'backend_url' : IDL.Text,
     'frontend_canister_id' : IDL.Text,
-    'unlisted' : IDL.Opt(IDL.Bool),
     'users_count' : IDL.Nat64,
+    'unlisted' : IDL.Opt(IDL.Bool),
   });
   const GetRealmResult = IDL.Variant({ 'Ok' : RealmRecord, 'Err' : IDL.Text });
   const CreditTransactionRecord = IDL.Record({
@@ -109,6 +109,7 @@ export const idlFactory = ({ IDL }) => {
         [],
       ),
     'configure' : IDL.Func([IDL.Text], [GenericResult], []),
+    'configure_activity' : IDL.Func([IDL.Text], [IDL.Text], []),
     'create_invitation_codes' : IDL.Func([IDL.Text], [IDL.Text], []),
     'deactivate_principal' : IDL.Func([IDL.Text], [GenericResult], []),
     'deduct_credits' : IDL.Func(
@@ -121,6 +122,7 @@ export const idlFactory = ({ IDL }) => {
         [IDL.Text],
         [],
       ),
+    'deployment_retried' : IDL.Func([IDL.Text, IDL.Text], [IDL.Text], []),
     'deployment_succeeded' : IDL.Func([IDL.Text, IDL.Text], [IDL.Text], []),
     'get_credits' : IDL.Func([IDL.Text], [GetCreditsResult], ['query']),
     'get_env_config' : IDL.Func([], [IDL.Text], ['query']),
@@ -139,10 +141,9 @@ export const idlFactory = ({ IDL }) => {
     'is_principal_activated' : IDL.Func([IDL.Text], [GenericResult], ['query']),
     'issue_voucher' : IDL.Func([IDL.Text], [IDL.Text], []),
     'list_activated_principals' : IDL.Func([], [IDL.Text], ['query']),
+    'list_activity' : IDL.Func([IDL.Nat, IDL.Nat], [IDL.Text], ['query']),
     'list_invitation_codes' : IDL.Func([], [IDL.Text], ['query']),
     'list_listings' : IDL.Func([IDL.Nat, IDL.Nat], [IDL.Text], ['query']),
-    'list_activity' : IDL.Func([IDL.Nat, IDL.Nat], [IDL.Text], ['query']),
-    'configure_activity' : IDL.Func([IDL.Text], [IDL.Text], []),
     'list_pending_pretty_hostnames' : IDL.Func([], [IDL.Text], ['query']),
     'list_realms' : IDL.Func([], [IDL.Vec(RealmRecord)], ['query']),
     'list_versions' : IDL.Func([], [IDL.Text], ['query']),

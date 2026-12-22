@@ -13,7 +13,9 @@ concurrency:
 env:
   PYTHON_VERSION: "3.10"
   NODE_VERSION: "20"
-  DFX_VERSION: "0.32.0"
+  # DFINITY's candid tool, for the frontend's declarations (scripts/generate_declarations.sh)
+  DIDC_VERSION: "0.6.2"
+  DIDC_SHA256: "9990d2646a2b023df50c8765fd34e43951ba947303d3ce9d06590b2d58e89469"
   # icp-cli: an npm version (npm view @icp-sdk/icp-cli versions), as in realms-gos CI.
   ICP_CLI_VERSION: "1.11.0"
   # `icp network start` fetches its network launcher through api.github.com; unauthenticated
@@ -86,18 +88,18 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - name: Install dfx
+      - name: Install didc
         run: |
-          curl -fsSL "https://github.com/dfinity/sdk/releases/download/${DFX_VERSION}/dfx-${DFX_VERSION}-x86_64-linux.tar.gz" -o /tmp/dfx.tar.gz
-          tar -xzf /tmp/dfx.tar.gz -C /usr/local/bin
-          rm /tmp/dfx.tar.gz
-          dfx --version
+          curl -fsSL "https://github.com/dfinity/candid/releases/download/didc-v${DIDC_VERSION}/didc-x86_64-unknown-linux-gnu.tar.xz" -o /tmp/didc.tar.xz
+          echo "${DIDC_SHA256}  /tmp/didc.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/didc.tar.xz -C /tmp
+          sudo install /tmp/didc-x86_64-unknown-linux-gnu/didc /usr/local/bin/didc
+          didc --version
       - name: Install npm deps
         run: npm ci --legacy-peer-deps
-      - name: Generate candid declarations
-        run: |
-          dfx generate realm_registry_backend
-          dfx generate realm_installer
+      # The build uses the committed declarations: they must be what the .did files make.
+      - name: Check the candid declarations
+        run: scripts/generate_declarations.sh --check
       - name: Frontend unit tests
         run: npm run test:unit --workspace=realm_registry_frontend
       - name: Frontend build (production, the default)

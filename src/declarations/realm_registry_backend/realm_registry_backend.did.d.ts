@@ -353,11 +353,12 @@ export interface RealmRecord {
   'listing_status' : string,
   'backend_url' : string,
   'frontend_canister_id' : string,
-  'unlisted' : [] | [boolean],
   'users_count' : bigint,
+  'unlisted' : [] | [boolean],
 }
 export interface RealmRegistryService {
   'deployment_failed' : ActorMethod<[string, string, string], string>,
+  'deployment_retried' : ActorMethod<[string, string], string>,
   'deployment_succeeded' : ActorMethod<[string, string], string>,
   'register_realm' : ActorMethod<
     [string, string, string, string, string],
@@ -543,10 +544,12 @@ export interface _SERVICE {
     GenericResult
   >,
   'configure' : ActorMethod<[string], GenericResult>,
+  'configure_activity' : ActorMethod<[string], string>,
   'create_invitation_codes' : ActorMethod<[string], string>,
   'deactivate_principal' : ActorMethod<[string], GenericResult>,
   'deduct_credits' : ActorMethod<[string, bigint, string], DeductCreditsResult>,
   'deployment_failed' : ActorMethod<[string, string, string], string>,
+  'deployment_retried' : ActorMethod<[string, string], string>,
   'deployment_succeeded' : ActorMethod<[string, string], string>,
   'get_credits' : ActorMethod<[string], GetCreditsResult>,
   'get_env_config' : ActorMethod<[], string>,
@@ -561,10 +564,9 @@ export interface _SERVICE {
   'is_principal_activated' : ActorMethod<[string], GenericResult>,
   'issue_voucher' : ActorMethod<[string], string>,
   'list_activated_principals' : ActorMethod<[], string>,
+  'list_activity' : ActorMethod<[bigint, bigint], string>,
   'list_invitation_codes' : ActorMethod<[], string>,
   'list_listings' : ActorMethod<[bigint, bigint], string>,
-  'list_activity' : ActorMethod<[bigint, bigint], string>,
-  'configure_activity' : ActorMethod<[string], string>,
   'list_pending_pretty_hostnames' : ActorMethod<[], string>,
   'list_realms' : ActorMethod<[], Array<RealmRecord>>,
   'list_versions' : ActorMethod<[], string>,
