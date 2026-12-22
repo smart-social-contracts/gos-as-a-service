@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
-import { compile } from 'svelte/compiler';
+import { compile, preprocess } from 'svelte/compiler';
 import { createServer } from 'vite';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -109,9 +109,10 @@ function dashboardTestPlugin() {
     load(id) {
       return id.startsWith('\0mock:') ? mockModules[id.slice('\0mock:'.length)] : null;
     },
-    transform(code, id) {
+    async transform(code, id) {
       if (!id.endsWith('.svelte')) return null;
-      const source = code.replace(/<style[^>]*>[\s\S]*?<\/style>/g, '');
+      // The pages' styles are SCSS, which Svelte's compiler cannot read, and a DOM test needs none.
+      const { code: source } = await preprocess(code, { style: () => ({ code: '' }) }, { filename: id });
       return compile(source, { filename: id, generate: 'dom', css: 'none' }).js;
     },
   };
@@ -191,11 +192,12 @@ test('a dashboard card links to the realm in the portal once the registry answer
     { href: 'https://nhee4-haaaa-aaaas-qhiea-cai.icp0.io', label: 'Visit Realm →' },
   ]);
 
-  registryAnswers.resolve();
-  await waitFor(() => visitLinks(window.document).every((link) => link.href.startsWith(PORTAL)));
-  assert.deepEqual(visitLinks(window.document), [
+  const inThePortal = [
     { href: `${PORTAL}/r/live-realm/`, label: 'Visit Realm →' },
     { href: `${PORTAL}/r/staging-test-20-dec/`, label: 'Continue setup →' },
-  ]);
+  ];
+  registryAnswers.resolve();
+  await waitFor(() => JSON.stringify(visitLinks(window.document)) === JSON.stringify(inThePortal));
+  assert.deepEqual(visitLinks(window.document), inThePortal);
 });
 
