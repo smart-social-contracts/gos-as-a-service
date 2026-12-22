@@ -89,7 +89,7 @@ export function createQuarterVerifier(
 	/** The quarters the realm reports, without the platform's canisters. */
 	let candidates = [];
 	const verified = new Set();
-	const asking = new Map();
+	const asking = new Set();
 	const tries = new Map();
 	let listing = null;
 	let sweep = null;
@@ -126,28 +126,35 @@ export function createQuarterVerifier(
 	}
 
 	/** Ask one canister for its capital, and take it when that is this realm. */
-	function check(id, ask) {
-		if (verified.has(id)) return Promise.resolve();
-		if (!asking.has(id)) {
-			tries.set(id, (tries.get(id) || 0) + 1);
-			asking.set(
-				id,
-				withTimeout(ask(id), timeoutMs)
-					.then(
-						(capital) => {
-							if (capital === backendCanisterId) {
-								verified.add(id);
-								memory.add(id);
-							} else {
-								console.warn(`[delegation] not delegating to ${id}: its capital is '${capital}'`);
-							}
-						},
-						(err) => console.warn(`[delegation] not delegating to ${id}: could not verify it`, err)
-					)
-					.finally(() => asking.delete(id))
-			);
+	async function verify(id, ask) {
+		try {
+			const capital = await withTimeout(ask(id), timeoutMs);
+			if (capital === backendCanisterId) {
+				verified.add(id);
+				memory.add(id);
+			} else if (!verified.has(id)) {
+				console.warn(`[delegation] not delegating to ${id}: its capital is '${capital}'`);
+			}
+		} catch (err) {
+			if (!verified.has(id)) console.warn(`[delegation] not delegating to ${id}: could not verify it`, err);
 		}
-		return asking.get(id);
+	}
+
+	/**
+	 * The quarter the visitor waits for. It has a question of its own, on this thread: the sweep may be asking it
+	 * already, behind the others in the workers. Asked once more at once when it does not confirm.
+	 */
+	async function verifyNow(id) {
+		for (let n = 0; n < TRIES && !verified.has(id); n++) await verify(id, fetchCapital);
+	}
+
+	/** One question of the sweep. */
+	async function check(id) {
+		if (verified.has(id)) return;
+		tries.set(id, (tries.get(id) || 0) + 1);
+		asking.add(id);
+		await verify(id, askers.ask);
+		asking.delete(id);
 	}
 
 	const settled = (id) => verified.has(id) || (tries.get(id) || 0) >= TRIES;
@@ -169,19 +176,22 @@ export function createQuarterVerifier(
 		/** Read the realm's quarters and verify `quarterId`, the one the visitor needs now. */
 		async first(quarterId = '') {
 			const wanted = quarterId && quarterId !== backendCanisterId && !platformCanisterIds.includes(quarterId);
-			await Promise.all([list(), wanted ? check(quarterId, fetchCapital) : null]);
+			const listed = list();
+			// A quarter the realm has named before need not wait for the list to be read again.
+			await Promise.all([wanted && candidates.includes(quarterId) ? null : listed, wanted ? verifyNow(quarterId) : null]);
 			return targets();
 		},
 
 		/** Verify every other quarter. `onStep` runs after each answer. */
 		rest(onStep = () => {}) {
 			sweep ??= (async () => {
+				await listing;
 				for (const id of candidates) if (!verified.has(id) && !asking.has(id)) tries.delete(id);
 				for (let pass = 1; pass <= TRIES; pass++) {
 					const queue = candidates.filter((id) => !verified.has(id) && (tries.get(id) || 0) < pass);
 					const worker = async () => {
 						while (queue.length && !stopped) {
-							await check(queue.shift(), askers.ask);
+							await check(queue.shift());
 							onStep();
 						}
 					};
