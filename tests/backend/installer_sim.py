@@ -133,6 +133,7 @@ class SimulatedIC:
         self.calls = []  # every call the installer made, in order
         self.realm_refuses = None  # (call) -> an error text the realm answers with, or None to accept it
         self.realm_fields = {}  # what each requested manifest's ``realm`` holds besides its name
+        self.pinned = {}  # frontend -> the folders its realm pinned there (frontend_pin)
 
     # -- the ic.* surface the installer uses --------------------------------
     def time(self):
@@ -210,11 +211,17 @@ class SimulatedIC:
         if call.method == "list_permitted":  # the realm's frontend asset canister
             backend = call.target.replace("-frontend", "-backend")
             return {"Ok": f'(vec {{ principal "{backend}" }})'}
+        if call.method == "list_pinned_directories":  # the frontend lists what its realm pinned there
+            return {"Ok": "(vec { " + "; ".join(f'"{p}"' for p in self.pinned.get(call.target, [])) + " })"}
         if call.method == "read" and call.args[0] == "status":
             return {"Ok": json.dumps({"ok": True, "status": "setup"})}
         refusal = self.realm_refuses(call) if self.realm_refuses else None
         if refusal:
             return {"Ok": json.dumps({"ok": False, "error": refusal})}
+        if call.method == "run" and call.args[0] == "frontend_pin":  # the realm pins its folders on its frontend
+            frontend = call.target.replace("-backend", "-frontend")
+            self.pinned[frontend] = ["/ext/", "/custom/"]
+            return {"Ok": json.dumps({"ok": True, "frontend": frontend, "pinned": self.pinned[frontend]})}
         return {"Ok": json.dumps({"ok": True})}
 
     def _casals(self, call):

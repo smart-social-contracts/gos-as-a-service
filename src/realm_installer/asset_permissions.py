@@ -105,3 +105,42 @@ def grant_frontend_access_outcome(
         return "failed", "", missing_commit_grant_error(backend_id, frontend_id, denial)
 
     return "failed", "", f"grant_permission failed: {denial}"
+
+
+# The folders a realm writes on its own frontend at runtime: extension bundles under ``/ext/``, its branding images
+# under ``/custom/``. A website deploy (Casals) replaces every file the new bundle does not hold; the realm's asset
+# canister (ic-frontend) keeps what is under a pinned prefix. The realm holds Commit there and pins them itself
+# (its ``frontend_pin`` operation); the installer asks it to, then reads the frontend's list to check.
+PINNED_PREFIXES = ("/ext/", "/custom/")
+
+
+def pinned_prefixes(decoded: str) -> list:
+    """The prefixes in a decoded ``list_pinned_directories`` reply, e.g. ``(vec { "/ext/"; "/custom/" })``."""
+    out, rest = [], decoded if isinstance(decoded, str) else ""
+    while '"' in rest:
+        _, _, rest = rest.partition('"')
+        text, _, rest = rest.partition('"')
+        out.append(text)
+    return out
+
+
+def pin_folders_outcome(pin_error: str, listed: list) -> tuple:
+    """What the installer records after asking the realm to pin its folders: ``(pinned, warning)``.
+
+    ``pinned`` is True when the frontend lists every one of ``PINNED_PREFIXES``, whatever the realm answered (a realm
+    pinned by another route is as safe). Otherwise ``warning`` says why: a realm release without ``frontend_pin``, a
+    frontend that cannot pin, or one that did not keep them. The realm works either way, so this never fails the
+    deployment; a website deploy before the folders are pinned would delete its extensions' screens.
+    """
+    missing = [p for p in PINNED_PREFIXES if p not in (listed or [])]
+    if not missing:
+        return True, ""
+    err = (pin_error or "").strip()
+    if "frontend_pin" in err and ("no operation" in err.lower() or "unknown" in err.lower()):
+        why = "this realm release has no frontend_pin operation"
+    elif err:
+        why = f"the realm could not pin them: {err[:300]}"
+    else:
+        why = "the realm answered, but the frontend does not list them"
+    return False, (f"{', '.join(missing)} not pinned on the realm's frontend ({why}): a website deploy would "
+                   "delete the files the realm wrote there; pin them before one")
