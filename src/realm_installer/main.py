@@ -35,6 +35,8 @@ from asset_permissions import (
     grant_frontend_access_outcome,
     grant_permission_candid,
     list_permitted_candid,
+    pin_folders_outcome,
+    pinned_prefixes,
     principal_in_candid_vec,
 )
 from deploy_resume import (
@@ -703,6 +705,36 @@ def _frontend_commit_permitted(frontend_id: str, principal_id: str, job_id_val: 
         return False
 
 
+def _pin_realm_folders(job_id_val: str, backend_id: str, frontend_id: str):
+    """Generator: have the realm pin ``/ext/`` and ``/custom/`` on its frontend, then read the frontend's own list.
+
+    The installer holds no Commit on the frontend, so the realm (which does) pins them, through its ``frontend_pin``
+    operation. Returns ``(pinned, warning)`` from ``pin_folders_outcome``; never raises, never fails the step.
+    """
+    pin_error = ""
+    try:
+        _reply, pin_error = yield from _realm_call(backend_id, "frontend_pin", {})
+    except Exception as e:
+        pin_error = str(e)
+    listed = []
+    try:
+        res: CallResult = yield ic.call_raw(Principal.from_str(frontend_id), "list_pinned_directories",
+                                            ic.candid_encode("()"), 0)
+        if not (isinstance(res, dict) and res.get("Err") is not None):
+            raw = unwrap_call_result(res)
+            if isinstance(raw, (bytes, bytearray)):
+                raw = ic.candid_decode(bytes(raw))
+            listed = pinned_prefixes(raw if isinstance(raw, str) else str(raw))
+    except Exception as e:
+        pin_error = pin_error or f"list_pinned_directories failed: {e}"
+    pinned, warning = pin_folders_outcome(pin_error or "", listed)
+    if pinned:
+        jlog(job_id_val).info(f"frontend {frontend_id} keeps {', '.join(listed)} through website deploys")
+    else:
+        jlog(job_id_val).error(warning[:400])
+    return pinned, warning
+
+
 def schedule_registration(job_id_val: str):
     def _register_cb():
         try:
@@ -1258,9 +1290,12 @@ def _execute_grant_frontend_access(task, step, args):
     )
     step.status = status
     if status == "completed":
-        step.result_json = json.dumps({
-            "granted_by": note, "backend": backend_id, "frontend": frontend_id,
-        })[:1990]
+        result = {"granted_by": note, "backend": backend_id, "frontend": frontend_id}
+        pinned, warning = yield from _pin_realm_folders(task.name, backend_id, frontend_id)
+        result["folders_pinned"] = pinned
+        if warning:
+            result["pin_warning"] = warning[:600]
+        step.result_json = json.dumps(result)[:1990]
         jlog(task.name).info(f"step {step.idx} frontend Commit permission in place ({note})")
     else:
         step.error = error[:1990]
