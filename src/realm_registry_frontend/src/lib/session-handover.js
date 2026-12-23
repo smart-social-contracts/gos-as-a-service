@@ -9,6 +9,12 @@
  * once every quarter was asked: it would take a first, narrow one for the whole
  * and conclude that the visitor is a member of no quarter.
  *
+ * Internet Identity's app delegations last five minutes (@icp-sdk/auth v11),
+ * and the realm's extends the portal's, so it lapses with it. Each delivery
+ * first refreshes the portal's own (`identity.refresh`, which mints only when
+ * it is nearly spent) and remembers which one it extended (`deliveredFrom`):
+ * the host re-delivers once the portal's own was replaced.
+ *
  * @param {{
  *   getIdentity: () => Promise<any>,
  *   createVerifier: () => ReturnType<typeof import('./delegation-targets.js').createQuarterVerifier>,
@@ -36,6 +42,8 @@ export function createSessionHandover({
 	/** Deliveries run one after another: a narrower delegation must not land after a wider one. */
 	let line = Promise.resolve();
 	let wideningEpoch = -1;
+	/** The portal's own delegation that the last one delivered extends. */
+	let deliveredFrom = null;
 
 	async function deliver(identity, from, at) {
 		const { sessionKeyDer } = wanted;
@@ -44,14 +52,21 @@ export function createSessionHandover({
 		const targets = from.targets();
 		// One retry: transient net::ERR_NETWORK_CHANGED / chunk-fetch blips
 		// used to surface as a fatal "Login was cancelled" in the iframe.
+		// A delegation with life left to extend: this replaces one that is nearly spent.
+		await identity.refresh?.();
+		if (at !== epoch) return;
+		// Read in the same tick `sign` reads it, so it names the delegation the realm's extends.
+		let base = identity.getDelegation?.();
 		let scoped;
 		try {
 			scoped = await sign(identity, targets, sessionKeyDer);
 		} catch {
 			await new Promise((resolve) => setTimeout(resolve, retryMs));
+			base = identity.getDelegation?.();
 			scoped = await sign(identity, targets, sessionKeyDer);
 		}
 		if (at !== epoch) return;
+		deliveredFrom = base;
 		post({
 			type: 'auth:delegation',
 			payload: {
@@ -129,6 +144,7 @@ export function createSessionHandover({
 		verifier?.stop();
 		verifier = null;
 		wanted = { sessionKeyDer: null, staged: false, quarter: '' };
+		deliveredFrom = null;
 	}
 
 	return {
@@ -143,6 +159,10 @@ export function createSessionHandover({
 		},
 		/** Answer the last request again, e.g. after the visitor signed in. */
 		resend: () => send(false),
+		/** Whether the realm has asked for the session (and the visitor has not signed out since). */
+		wanted: () => Boolean(wanted.sessionKeyDer?.length),
+		/** The portal's own delegation that the last one delivered extends (null before the first). */
+		deliveredFrom: () => deliveredFrom,
 		/** The visitor signed out, or the embed is gone. */
 		forget
 	};

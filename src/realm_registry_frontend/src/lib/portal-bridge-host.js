@@ -7,6 +7,9 @@ import { portalPath } from '$lib/federation.js';
 
 const BRIDGE_VERSION = '1';
 
+/** How often an open embed checks whether the portal's own delegation was replaced. */
+const KEEP_FRESH_INTERVAL_MS = 5000;
+
 /** Canisters a realm must never receive the visitor's delegation for. */
 function platformCanisterIds() {
 	return [
@@ -52,6 +55,7 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 	const dispose = () => {
 		if (disposed) return;
 		disposed = true;
+		clearInterval(keepFreshTimer);
 		handover.forget();
 		window.removeEventListener('message', onWindowMessage);
 		iframe.removeEventListener('load', handshake);
@@ -183,6 +187,29 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 		handshake();
 	};
 	window.addEventListener('message', onWindowMessage);
+
+	// Internet Identity's app delegations last five minutes, and @icp-sdk/auth
+	// replaces the portal's own shortly before it lapses. The realm's delegation
+	// extends the portal's, so it lapses with it: while the realm is on screen,
+	// push a fresh one as soon as the portal's own was replaced. Realm frontends
+	// already deployed only ask again near `expiresAt` (see delegation.js), so the
+	// portal has to be the one that keeps them current.
+	let keepingFresh = false;
+	async function keepEmbedFresh() {
+		if (keepingFresh || disposed || !handover.wanted() || document.visibilityState !== 'visible') return;
+		keepingFresh = true;
+		try {
+			const identity = await getIdentity();
+			// Test identities never rotate, and a signed-out portal has nothing to extend.
+			if (!identity?.refresh) return;
+			// Counts as use, and mints only once the current delegation is nearly spent.
+			await identity.refresh();
+			if (identity.getDelegation() !== handover.deliveredFrom()) await handover.resend();
+		} finally {
+			keepingFresh = false;
+		}
+	}
+	const keepFreshTimer = setInterval(() => void keepEmbedFresh(), KEEP_FRESH_INTERVAL_MS);
 
 	iframe.addEventListener('load', handshake);
 	// Parent usually calls attachPortalBridge from a load handler — run handshake now too.
