@@ -108,6 +108,44 @@ test('the quarter the visitor needs is ready before the others are asked', async
 	assert.deepEqual(v.progress(), { ready: ['q1', 'q2', 'q3'], checked: 3, total: 3, done: true });
 });
 
+test('a quarter the visitor names while the sweep waits for it gets its own question, and a second one', async () => {
+	let asked = 0;
+	const v = verifier('realm', ['q1', 'q2'], {}, {
+		timeoutMs: 5000,
+		askers: { ask: () => new Promise(() => {}), close: () => {} }, // the sweep hangs on both
+		fetchCapital: async () => (++asked === 1 ? '' : 'realm') // the first reply is lost
+	});
+	await v.first();
+	void v.rest();
+	await new Promise((r) => setTimeout(r, 5));
+	await v.first('q2');
+	assert.deepEqual(v.targets(), ['realm', 'q2']);
+	assert.equal(asked, 2);
+	assert.equal(v.progress().done, false, 'the sweep goes on');
+	v.stop();
+});
+
+test('a quarter already listed does not wait for the list to be read again, and a new one does', async () => {
+	const lists = [['q1', 'q2'], ['q1', 'q2', 'q3']];
+	let release = () => {};
+	const v = verifier('realm', [], { q2: 'realm', q3: 'realm' }, {
+		timeoutMs: 5000,
+		fetchQuarterIds: async () => {
+			if (lists.length === 1) await new Promise((r) => (release = r));
+			return lists.shift();
+		}
+	});
+	await v.first();
+	await v.first('q2');
+	assert.deepEqual(v.targets(), ['realm', 'q2']);
+	const added = v.first('q3');
+	const sweep = v.rest();
+	release();
+	await Promise.all([added, sweep]);
+	assert.deepEqual(v.targets(), ['realm', 'q2', 'q3'], 'the sweep waits for the new list');
+	v.stop();
+});
+
 test('a quarter named by the visitor gets no exception', async () => {
 	const asked = [];
 	const options = {

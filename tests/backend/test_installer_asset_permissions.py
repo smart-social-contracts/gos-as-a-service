@@ -14,7 +14,10 @@ _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")
 sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
 
 from asset_permissions import (  # noqa: E402
+    PINNED_PREFIXES,
     grant_frontend_access_outcome,
+    pin_folders_outcome,
+    pinned_prefixes,
     grant_permission_candid,
     is_permission_denied,
     list_permitted_candid,
@@ -108,3 +111,40 @@ def test_transient_grant_failure_is_reported_as_itself():
 def test_missing_grant_error_carries_the_rejection():
     error = missing_commit_grant_error(BACKEND, FRONTEND, DENIAL)
     assert DENIAL in error
+
+
+# ---- The realm's own folders on its frontend: /ext/ (extension bundles) and /custom/ (branding images). A website
+# deploy replaces every file its bundle does not hold; the frontend keeps what is pinned. Staging's realm made through
+# the portal on 20 Dec 2026 had none pinned (list_pinned_directories was vec {}) while serving 24 extensions.
+
+
+def test_the_folders_pinned_are_the_ones_the_realm_writes():
+    assert PINNED_PREFIXES == ("/ext/", "/custom/")
+
+
+def test_the_pinned_list_is_read_from_the_decoded_reply():
+    assert pinned_prefixes('(vec { "/ext/"; "/custom/" })') == ["/ext/", "/custom/"]
+    assert pinned_prefixes("(vec {})") == []
+    assert pinned_prefixes("") == []
+
+
+def test_both_folders_listed_is_pinned_whatever_the_realm_answered():
+    assert pin_folders_outcome("", ["/ext/", "/custom/"]) == (True, "")
+    # Pinned by another route (the realms CLI's mundus pins them too): as safe.
+    assert pin_folders_outcome("unknown operation 'frontend_pin'", ["/custom/", "/ext/", "/x/"]) == (True, "")
+
+
+def test_a_realm_release_without_the_operation_is_named_in_the_warning():
+    pinned, warning = pin_folders_outcome("unknown operation 'frontend_pin'", [])
+    assert pinned is False
+    assert "no frontend_pin operation" in warning and "/ext/" in warning and "/custom/" in warning
+
+
+def test_a_frontend_that_cannot_pin_is_named_in_the_warning():
+    pinned, warning = pin_folders_outcome("the frontend f did not pin /ext/, /custom/: canister has no method", [])
+    assert pinned is False and "could not pin" in warning and "canister has no method" in warning
+
+
+def test_a_folder_missing_from_the_list_is_named():
+    pinned, warning = pin_folders_outcome("", ["/custom/"])
+    assert pinned is False and warning.startswith("/ext/ not pinned") and "does not list" in warning

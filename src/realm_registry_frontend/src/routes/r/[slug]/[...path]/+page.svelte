@@ -12,6 +12,7 @@
   import { authSession } from '$lib/stores/authSession.js';
   import { CONFIG } from '$lib/config.js';
   import { fetchRealmInfo } from '$lib/realm-gos-client.js';
+  import { openFramedRealm } from '$lib/realm-frame.js';
   import { fetchDeploymentJobsFromInstaller } from '$lib/installer-queue.js';
   import { isUnknownSlugError, findJobForSlug, unknownSlugView } from '$lib/unknown-slug.js';
   import {
@@ -173,11 +174,17 @@
 
   async function pollCreatingSlug() {
     try {
-      const data = await resolveSlug(slug, { force: true });
-      slugView = null;
-      error = '';
-      stopCreatingPoll();
-      await applyResolved(data);
+      await openFramedRealm(slug, {
+        resolve: (s) => resolveSlug(s, { force: true }),
+        readInfo: fetchRealmInfo,
+        show: (data) => {
+          slugView = null;
+          error = '';
+          stopCreatingPoll();
+          showRealm(data);
+        },
+        brand: brandRealm
+      });
     } catch (e) {
       if (isUnknownSlugError(e, slug)) {
         let jobs = [];
@@ -200,7 +207,8 @@
     }
   }
 
-  async function applyResolved(data) {
+  /** Put the realm in the frame. The splash stays until it says it is ready, not until `brandRealm`. */
+  function showRealm(data) {
     realm = {
       slug: data.slug,
       backendCanisterId: data.backend_canister_id,
@@ -210,7 +218,11 @@
       logoUrl: '',
       env: CONFIG.deploy_queue_network
     };
-    const logoUrl = (await fetchRealmInfo(data.backend_canister_id))?.logoUrl || '';
+  }
+
+  /** The realm's logo, read from its capital, whenever that answers (realm-frame.js). */
+  function brandRealm(data, logoUrl) {
+    if (realm?.backendCanisterId !== data.backend_canister_id) return;
     realm = { ...realm, logoUrl };
     splashInputsFinal = true;
     writeSplashBrandHint(data.slug || slug, {
@@ -231,8 +243,12 @@
     bridge?.dispose?.();
     bridge = null;
     try {
-      const data = await resolveSlug(slug);
-      await applyResolved(data);
+      await openFramedRealm(slug, {
+        resolve: resolveSlug,
+        readInfo: fetchRealmInfo,
+        show: showRealm,
+        brand: brandRealm
+      });
     } catch (e) {
       if (isUnknownSlugError(e, slug)) {
         let jobs = [];
