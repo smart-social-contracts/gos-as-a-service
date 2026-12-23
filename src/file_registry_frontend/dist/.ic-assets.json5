@@ -1,5 +1,5 @@
 // Asset canister security policy.
-// "standard" applies the dfx default headers (CSP, HSTS, X-Frame-Options,
+// "standard" applies the asset canister's default headers (CSP, HSTS, X-Frame-Options,
 // etc.). The Tailwind CDN script tag and esm.sh imports require a
 // permissive script-src; we override to allow them while keeping the
 // rest of the standard policy.

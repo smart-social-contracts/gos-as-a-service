@@ -13,7 +13,14 @@ concurrency:
 env:
   PYTHON_VERSION: "3.10"
   NODE_VERSION: "20"
-  DFX_VERSION: "0.32.0"
+  # DFINITY's candid tool, for the frontend's declarations (scripts/generate_declarations.sh)
+  DIDC_VERSION: "0.6.2"
+  DIDC_SHA256: "9990d2646a2b023df50c8765fd34e43951ba947303d3ce9d06590b2d58e89469"
+  # icp-cli: an npm version (npm view @icp-sdk/icp-cli versions), as in realms-gos CI.
+  ICP_CLI_VERSION: "1.11.0"
+  # `icp network start` fetches its network launcher through api.github.com; unauthenticated
+  # that is 60 requests an hour per runner address.
+  ICP_CLI_GITHUB_TOKEN: ${{ github.token }}
 
 jobs:
   lint:
@@ -40,14 +47,14 @@ jobs:
           # DFINITY system canisters (Internet Identity, ckBTC, the Candid UI) are
           # public constants, not environment tables, and are the only allowed ids.
           if grep -rnoE '\b[a-z0-9]{5}(-[a-z0-9]{5}){3,10}-[a-z0-9]{3}\b' \
-               scripts .github src dfx.json \
-               --include='*.py' --include='*.yml' --include='*.sh' --include='*.js' --include='*.svelte' --include='dfx.json' --include='ic-domains' --include='ii-alternative-origins' \
+               scripts .github src icp.yaml \
+               --include='*.py' --include='*.yml' --include='*.yaml' --include='*.sh' --include='*.js' --include='*.svelte' --include='ic-domains' --include='ii-alternative-origins' \
                --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.svelte-kit --exclude-dir=declarations --exclude-dir=__pycache__ --exclude-dir=tests --exclude='*.test.js' \
              | grep -vE 'rdmx6-jaaaa-aaaaa-aaadq-cai|mxzaz-hqaaa-aaaar-qaada-cai|n5wcd-faaaa-aaaar-qaaea-cai|rxs6w-5qaaa-aaaah-avp2a-cai'; then
             echo "::error::canister/principal ids belong in casals.json (read them with 'casals export')"; exit 1
           fi
           # Nor a table keyed by the dead environment names.
-          if grep -rnE '"(staging|demo|test)"\s*:\s*"[a-z0-9]{5}-' src scripts dfx.json canister_ids.json \
+          if grep -rnE '"(staging|demo|test)"\s*:\s*"[a-z0-9]{5}-' src scripts canister_ids.json \
                --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=.svelte-kit --exclude-dir=declarations; then
             echo "::error::per-network id table; environments are declared in casals.json only"; exit 1
           fi
@@ -81,18 +88,18 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - name: Install dfx
+      - name: Install didc
         run: |
-          curl -fsSL "https://github.com/dfinity/sdk/releases/download/${DFX_VERSION}/dfx-${DFX_VERSION}-x86_64-linux.tar.gz" -o /tmp/dfx.tar.gz
-          tar -xzf /tmp/dfx.tar.gz -C /usr/local/bin
-          rm /tmp/dfx.tar.gz
-          dfx --version
+          curl -fsSL "https://github.com/dfinity/candid/releases/download/didc-v${DIDC_VERSION}/didc-x86_64-unknown-linux-gnu.tar.xz" -o /tmp/didc.tar.xz
+          echo "${DIDC_SHA256}  /tmp/didc.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/didc.tar.xz -C /tmp
+          sudo install /tmp/didc-x86_64-unknown-linux-gnu/didc /usr/local/bin/didc
+          didc --version
       - name: Install npm deps
         run: npm ci --legacy-peer-deps
-      - name: Generate candid declarations
-        run: |
-          dfx generate realm_registry_backend
-          dfx generate realm_installer
+      # The build uses the committed declarations: they must be what the .did files make.
+      - name: Check the candid declarations
+        run: scripts/generate_declarations.sh --check
       - name: Frontend unit tests
         run: npm run test:unit --workspace=realm_registry_frontend
       - name: Frontend build (production, the default)
@@ -114,12 +121,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - name: Install dfx
-        run: |
-          curl -fsSL "https://github.com/dfinity/sdk/releases/download/${DFX_VERSION}/dfx-${DFX_VERSION}-x86_64-linux.tar.gz" -o /tmp/dfx.tar.gz
-          tar -xzf /tmp/dfx.tar.gz -C /usr/local/bin
-          rm /tmp/dfx.tar.gz
-          dfx --version
+      - name: Install icp-cli
+        run: npm install -g "@icp-sdk/icp-cli@${ICP_CLI_VERSION}"
       - name: Basilisk venv
         run: |
           python3 -m venv .venv-basilisk
@@ -127,18 +130,14 @@ jobs:
           .venv-basilisk/bin/pip install \
             ic-basilisk==0.14.2 ic-basilisk-toolkit==0.5.3 \
             ic-python-db==0.12.0 ic-python-logging==0.3.4
-      - name: Start local replica
-        run: |
-          dfx start --background --clean --host 127.0.0.1:4943
-          sleep 3
-          dfx ping
+      - name: Start the local network
+        run: icp network start -d
       - name: Deploy registry stack
         run: |
           export PATH="$PWD/.venv-basilisk/bin:$PATH"
-          dfx deploy realm_registry_backend --yes
-          dfx deploy realm_installer --yes
+          icp deploy realm_registry_backend realm_installer --yes
       - name: realm_installer API tests
         run: python3 tests/integration/test_realm_installer_api.py
-      - name: Stop local replica
+      - name: Stop the local network
         if: always()
-        run: dfx stop || true
+        run: icp network stop || true

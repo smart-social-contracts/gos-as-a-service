@@ -1,0 +1,45 @@
+# Local development and the CI integration job, with icp-cli. Every other environment is
+# deployed by the Casals conductor from casals.json (docs/OPERATIONS.md); never `icp deploy`
+# a canister the conductor controls.
+#
+# The two backends take their config as one text init argument (`@init` in Basilisk), so
+# each names one: without it the install fails (tests/backend/test_icp_init_args.py).
+
+canisters:
+  - name: realm_registry_backend
+    build:
+      steps:
+        - type: script
+          commands:
+            # The packer picks the build variant (production unless --variant test) and checks it.
+            - python scripts/pack_registry_backend.py
+            - cp .basilisk/realm_registry_backend/realm_registry_backend.wasm "$ICP_WASM_OUTPUT_PATH"
+    init_args: '("")'
+
+  - name: realm_installer
+    build:
+      steps:
+        - type: script
+          commands:
+            - CANISTER_CANDID_PATH=src/realm_installer/realm_installer.did python -m basilisk realm_installer src/realm_installer/main.py
+            - cp .basilisk/realm_installer/realm_installer.wasm "$ICP_WASM_OUTPUT_PATH"
+    init_args: '("")'
+
+  - name: realm_registry_frontend
+    recipe:
+      type: "@dfinity/asset-canister@v2.2.0"
+      configuration:
+        # Built beforehand: npm run build --workspace=realm_registry_frontend
+        dir: src/realm_registry_frontend/dist
+
+  - name: file_registry_frontend
+    recipe:
+      type: "@dfinity/asset-canister@v2.2.0"
+      configuration:
+        dir: src/file_registry_frontend/dist
+
+networks:
+  # The portal signs in with Internet Identity, which the local network then serves.
+  - name: local
+    mode: managed
+    ii: true

@@ -2,7 +2,7 @@
 
 Manages deployment queue, WASM verification, extension/codex installation,
 and realm registration. The off-chain realms-deployer polls for pending jobs,
-deploys via dfx, and reports back.
+deploys, and reports back.
 """
 
 __basilisk_features__ = ["shell", "browse"]

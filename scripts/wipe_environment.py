@@ -19,15 +19,14 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-_DFX_ENV = {
+_ICP_ENV = {
     "TERM": "xterm",
     "NO_COLOR": "1",
-    "DFX_WARNING": "-mainnet_plaintext_identity",
 }
 _MODULE_HASH_RE = re.compile(r"module\s*hash:\s*(0x[0-9a-f]+|none)", re.I)
 
 
-class DfxError(RuntimeError):
+class IcpError(RuntimeError):
     pass
 
 
@@ -38,27 +37,27 @@ class CanisterStatus:
     raw: str
 
 
-def _run_dfx(args: list[str]) -> str:
+def _run_icp(args: list[str]) -> str:
     try:
         result = subprocess.run(
             args,
             capture_output=True,
             text=True,
-            env={**os.environ, **_DFX_ENV},
+            env={**os.environ, **_ICP_ENV},
             check=False,
         )
     except FileNotFoundError as exc:
-        raise DfxError("dfx executable not found; install DFINITY SDK") from exc
+        raise IcpError("icp executable not found; install icp-cli (npm install -g @icp-sdk/icp-cli)") from exc
     if result.returncode != 0:
         detail = result.stderr.strip() or result.stdout.strip()
-        raise DfxError(
-            f"dfx command failed (exit {result.returncode}): {' '.join(args)}\n{detail[-1500:]}"
+        raise IcpError(
+            f"icp command failed (exit {result.returncode}): {' '.join(args)}\n{detail[-1500:]}"
         )
     return result.stdout
 
 
 def parse_module_hash(status_raw: str) -> str | None:
-    """Return module hash from `dfx canister status` output, or None if absent."""
+    """Return module hash from `icp canister status` output, or None if absent."""
     for line in status_raw.splitlines():
         match = _MODULE_HASH_RE.search(line)
         if not match:
@@ -71,11 +70,12 @@ def parse_module_hash(status_raw: str) -> str | None:
 
 
 def canister_status(canister_id: str, network: str, *, identity: str) -> CanisterStatus:
-    raw = _run_dfx(
-        ["dfx", "canister", "--network", network, "status", canister_id, "--identity", identity]
+    raw = _run_icp(
+        ["icp", "canister", "status", canister_id, "-n", network, "--identity", identity]
     ).strip()
     status = "unknown"
     for line in raw.splitlines():
+        line = line.strip()  # icp indents the report's lines
         if line.lower().startswith("status:"):
             status = line.split(":", 1)[1].strip().lower()
             break
@@ -83,10 +83,10 @@ def canister_status(canister_id: str, network: str, *, identity: str) -> Caniste
 
 
 def install_wasm(canister_id: str, wasm_path: str, network: str, mode: str, *, identity: str) -> None:
-    _run_dfx(
+    _run_icp(
         [
-            "dfx", "canister", "--network", network, "install", canister_id,
-            "--wasm", wasm_path, f"--mode={mode}", "--identity", identity, "--yes",
+            "icp", "canister", "install", canister_id, "-n", network,
+            "--wasm", wasm_path, "--mode", mode, "--identity", identity, "--yes",
         ]
     )
 
@@ -94,7 +94,7 @@ def install_wasm(canister_id: str, wasm_path: str, network: str, mode: str, *, i
 # Minimal valid WASM module: WAT `(module)` -> 8 bytes.
 BLANK_WAT = "(module)"
 BLANK_WASM_B64 = "AGFzbQEAAAA="
-# SHA-256 of the WASM bytes; matches `dfx canister status` module hash after install.
+# SHA-256 of the WASM bytes; matches `icp canister status` module hash after install.
 KNOWN_BLANK_WASM_SHA256 = (
     "93a44bbb96c751218e4c00d479e4c14358122a389acca16205b1e4d0dc5f9476"
 )
@@ -197,7 +197,7 @@ def collect_inventory(
     for name, canister_id in canisters.items():
         try:
             status = canister_status(canister_id, network, identity=identity)
-        except DfxError as exc:
+        except IcpError as exc:
             raise SystemExit(
                 f"failed to read status for {name} ({canister_id}): {exc}"
             ) from exc
@@ -246,7 +246,7 @@ def print_wipe_plan(
     print("Wipe plan (no changes — dry run):")
     for row in rows:
         print(
-            f"  dfx canister --network {network} install {row.canister_id} "
+            f"  icp canister install {row.canister_id} -n {network} "
             f"--mode reinstall --wasm {wasm_path} --yes --identity {identity}"
         )
     print()
@@ -328,12 +328,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--network",
         default="ic",
-        help="dfx network (default: ic)",
+        help="icp network (default: ic)",
     )
     parser.add_argument(
         "--identity",
         default="deployer",
-        help="dfx identity (default: deployer)",
+        help="icp identity (default: deployer)",
     )
     parser.add_argument(
         "--dry-run",

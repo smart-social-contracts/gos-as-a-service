@@ -52,7 +52,7 @@ For both, the canister ID is part of the hostname contract — a deleted ID cann
 
 Other frontends (`casals_frontend`, file-registry UI, realm UIs) are **not** DNS-mapped apex targets. They can be destroyed and recreated.
 
-Do not `dfx canister delete` the DNS canisters. See [AGENTS.md](./AGENTS.md#dns-mapped-frontends--why-we-keep-realm_registry_frontend-and-marketplace_frontend).
+Do not delete the DNS canisters (`icp canister delete`). See [AGENTS.md](./AGENTS.md#dns-mapped-frontends--why-we-keep-realm_registry_frontend-and-marketplace_frontend).
 
 ## Deploy cost
 
@@ -61,8 +61,8 @@ Each realm deployment costs **5 credits**. Credits are topped up via Stripe (bil
 ## Development quickstart
 
 ```bash
-# Terminal 1 — local replica
-dfx start --background --clean
+# The local network (icp-cli)
+icp network start -d
 
 # Basilisk venv (Python canister builds)
 python3 -m venv .venv-basilisk
@@ -70,29 +70,25 @@ python3 -m venv .venv-basilisk
   ic-python-db==0.11.0 ic-python-logging==0.3.4
 export PATH="$PWD/.venv-basilisk/bin:$PATH"
 
-# Build backend WASMs. This builds the registry's PRODUCTION build, which refuses
-# can_test_mode and test flags; for those, pack with --variant test and install the wasm
-# with `dfx canister install` (AGENTS.md "Build variants").
-python scripts/pack_registry_backend.py
-python -m basilisk realm_installer src/realm_installer/main.py
+# Build and deploy the backends locally (icp.yaml). This builds the registry's PRODUCTION
+# build, which refuses can_test_mode and test flags; for those, pack with
+# `python scripts/pack_registry_backend.py --variant test` and install the wasm with
+# `icp canister install` (AGENTS.md "Build variants").
+icp deploy realm_registry_backend realm_installer
 
-# Deploy backends locally (dfx deploy rebuilds the registry through dfx.json: production)
-dfx deploy realm_registry_backend realm_installer
-
-# Frontend (production; GAAS_BUILD_VARIANT=test for the test identities and test flags)
+# Frontend (production; GAAS_BUILD_VARIANT=test for the test identities and test flags).
+# A local build finds the backends through CANISTER_ID_* (src/lib/network.js).
 npm install
-dfx generate realm_registry_backend
-dfx generate realm_installer
+export CANISTER_ID_REALM_REGISTRY_BACKEND=$(icp canister status realm_registry_backend -i)
+export CANISTER_ID_REALM_INSTALLER=$(icp canister status realm_installer -i)
 npm run build --workspace=realm_registry_frontend
-dfx deploy realm_registry_frontend
+icp deploy realm_registry_frontend
 ```
 
-Internet Identity sign-in does not work in this dfx setup. The portal signs in with
-`@icp-sdk/auth`, which needs an Internet Identity with revocable sessions (II release-2026-09-11 or
-later), and dfx 0.31's local replica refuses those releases ("imports function
-'msg_caller_info_signer_size' … not exported by the runtime"); the `internet_identity` canister in
-`dfx.json` stays on release-2026-03-09. Use test-mode sign-in here, or a local network from icp-cli
-with its built-in II (`ii: true`). dfx 0.33.1 may run the newer releases; nobody has tried it yet.
+The portal signs in with `@icp-sdk/auth`, which needs an Internet Identity with revocable sessions
+(II release-2026-09-11 or later). The local network in `icp.yaml` uses icp-cli's built-in Internet
+Identity (`ii: true`) rather than an `internet_identity` canister of its own. A test build
+(`GAAS_BUILD_VARIANT=test`) can also use test-mode sign-in.
 
 Backend unit tests run **without** a replica:
 
@@ -123,7 +119,7 @@ python3 -m pytest tests/backend/ -q
 
 ## Relationship to Realms GOS
 
-The **realms** repo references release artifact URLs in its `dfx.json` / mundus deployment descriptors instead of building registry/installer locally. After a GaaS release:
+The **realms** repo references release artifact URLs in its mundus deployment descriptors instead of building registry/installer locally. After a GaaS release:
 
 - Realms pins `deploy_release_tag` and checksums to the new release.
 - Realm deployments pull `realm_backend.wasm.gz` and `realm_frontend.tar.gz` from **realms** releases (unchanged).

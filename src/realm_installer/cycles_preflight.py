@@ -100,7 +100,7 @@ def format_terse_cycles(n: int) -> str:
 
 def format_top_up_command(canister_id: str, shortfall: int) -> str:
     amount = max(shortfall, 0)
-    return f"dfx cycles top-up {canister_id} {amount} --network ic"
+    return f"icp canister top-up {canister_id} --amount {amount} -n ic"
 
 
 def _insufficient_cycles_error(
