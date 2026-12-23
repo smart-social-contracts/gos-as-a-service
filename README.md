@@ -85,6 +85,11 @@ npm run build --workspace=realm_registry_frontend
 icp deploy realm_registry_frontend
 ```
 
+The portal signs in with `@icp-sdk/auth`, which needs an Internet Identity with revocable sessions
+(II release-2026-09-11 or later). The local network in `icp.yaml` uses icp-cli's built-in Internet
+Identity (`ii: true`) rather than an `internet_identity` canister of its own. A test build
+(`GAAS_BUILD_VARIANT=test`) can also use test-mode sign-in.
+
 Backend unit tests run **without** a replica:
 
 ```bash

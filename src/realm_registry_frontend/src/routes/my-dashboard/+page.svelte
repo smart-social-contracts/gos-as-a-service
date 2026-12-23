@@ -261,14 +261,6 @@
   $: visibleDrafts = filterVisibleDrafts(wizardDrafts, deployments);
   $: registryByBackend = indexCreatedRealmsByBackend(createdRealms);
 
-  function registryEntryFor(deployment) {
-    return registryEntryForDeployment(deployment, registryByBackend);
-  }
-
-  function visitUrlFor(deployment) {
-    return preferredVisitUrl(deployment, registryEntryFor(deployment));
-  }
-
   function toggleJobHistory(deploymentId) {
     if (!deploymentId) return;
     expandedJobHistory = {
@@ -1041,8 +1033,10 @@
                 {/if}
                 <ul class="deployment-list">
                   {#each dashboardCards as deployment (deployment.deployment_id)}
-                    {@const registryEntry = deployment.cardKind === 'live' ? registryEntryFor(deployment) : null}
-                    {@const visitUrl = deployment.cardKind === 'live' ? visitUrlFor(deployment) : null}
+                    <!-- registryByBackend is named here, not read inside a helper: the registry answers after the
+                         cards are drawn, and Svelte redraws a card only when a value its markup names changes. -->
+                    {@const registryEntry = deployment.cardKind === 'live' ? registryEntryForDeployment(deployment, registryByBackend) : null}
+                    {@const visitUrl = deployment.cardKind === 'live' ? preferredVisitUrl(deployment, registryEntry) : null}
                     {@const isDestroyCard = deployment.cardKind === 'destroying' || deployment.cardKind === 'destroyed' || deployment.cardKind === 'destroy_failed'}
                     <li
                       class="deployment-item"

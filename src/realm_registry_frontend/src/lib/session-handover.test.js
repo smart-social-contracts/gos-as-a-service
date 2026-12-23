@@ -192,3 +192,66 @@ test('signing is tried twice, then the realm is told', async () => {
 	await never.handover.request({ sessionPublicKeyDer: KEY, staged: true });
 	assert.deepEqual(never.posted, [{ type: 'auth:error', error: 'no key' }]);
 });
+
+/** An @icp-sdk/auth v11 identity: its own delegation is replaced when `refresh` mints a new one. */
+function rotatingIdentity(log) {
+	let current = { minted: 1 };
+	return {
+		mint() {
+			current = { minted: current.minted + 1 };
+		},
+		refresh: async () => log.push('refresh'),
+		getDelegation: () => current
+	};
+}
+
+test('each delivery refreshes the portal delegation first, and remembers the one it extends', async () => {
+	const log = [];
+	const identity = rotatingIdentity(log);
+	const p = portal({
+		getIdentity: async () => identity,
+		sign: async (id, targets, key) => {
+			log.push(`sign ${id.getDelegation().minted}`);
+			return { delegationChain: { targets, key: [...key] }, expiresAt: 7 };
+		}
+	});
+	assert.equal(p.handover.wanted(), false);
+	assert.equal(p.handover.deliveredFrom(), null);
+	void p.handover.request({ sessionPublicKeyDer: KEY, staged: true });
+	assert.equal(p.handover.wanted(), true);
+	await settle();
+	assert.deepEqual(log, ['refresh', 'sign 1']);
+	assert.equal(p.handover.deliveredFrom(), identity.getDelegation());
+
+	// The portal's own was replaced: what was delivered extends the old one until the host resends.
+	identity.mint();
+	assert.notEqual(p.handover.deliveredFrom(), identity.getDelegation());
+	await p.handover.resend();
+	await settle();
+	assert.equal(log.at(-1), 'sign 2');
+	assert.equal(p.handover.deliveredFrom(), identity.getDelegation());
+});
+
+test('signing out forgets the session key and the delegation delivered', async () => {
+	const identity = rotatingIdentity([]);
+	const p = portal({ getIdentity: async () => identity });
+	void p.handover.request({ sessionPublicKeyDer: KEY, staged: true });
+	await settle();
+	assert.notEqual(p.handover.deliveredFrom(), null);
+	p.handover.forget();
+	assert.equal(p.handover.wanted(), false);
+	assert.equal(p.handover.deliveredFrom(), null);
+});
+
+test('a delivery is dropped when the visitor signs out while the portal delegation refreshes', async () => {
+	let refreshed;
+	const identity = { refresh: () => new Promise((resolve) => (refreshed = resolve)), getDelegation: () => ({}) };
+	const p = portal({ getIdentity: async () => identity });
+	void p.handover.request({ sessionPublicKeyDer: KEY, staged: true });
+	await settle();
+	p.handover.forget();
+	refreshed();
+	await settle();
+	assert.deepEqual(p.targets(), []);
+	assert.equal(p.handover.deliveredFrom(), null);
+});
