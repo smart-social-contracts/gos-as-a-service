@@ -249,3 +249,100 @@ def test_an_installer_configured_before_the_limits_existed_has_them_at_their_def
 
     payload = installer.installer_config_payload()
     assert (payload["max_jobs_in_progress"], payload["max_failed_jobs_per_day"]) == (1, 3)
+
+
+# -- a retry holds its turn while the registry takes the credits again --------------------------------------------------
+
+def _two_failed_jobs(installer):
+    sim = simulate(installer, realms=2, request_gap_s=400, run_s=900, manifest_fields=SAME_REQUESTER,
+                   realm_refuses=fails_its_bootstrap)
+    sim.realm_refuses = None
+    sim.caller_id = ONE
+    first, second = sorted(installer.DeploymentJob.instances(), key=lambda j: j.created_at)
+    return sim, first, second
+
+
+def _started(installer, job):
+    """A retry, run up to its call to the registry: (generator, the call)."""
+    run_ = installer.retry_deployment(job.name)
+    return run_, run_.send(None)
+
+
+def _finish(sim, run_, call):
+    try:
+        run_.send(sim._answer(call))
+    except StopIteration as done:
+        return done.value
+    raise AssertionError("the retry asked something more")
+
+
+def test_two_retries_at_once_take_the_credits_once_and_hold_nothing_for_the_refused_one(installer):
+    from realm_registry_backend.core.models import DeploymentCreditHold
+
+    sim, first, second = _two_failed_jobs(installer)
+    run_a, call_a = _started(installer, first)
+    assert installer.DeploymentJob["name", first.name].status == "retrying"
+
+    reply_b = installer.retry_deployment(second.name)
+    with pytest.raises(StopIteration) as refused_b:
+        reply_b.send(None)  # refused before the registry is asked
+    assert "in progress" in json.dumps(refused_b.value.value)
+
+    reply_a = _finish(sim, run_a, call_a)
+    assert "Ok" in reply_a
+    assert [c.method for c in sim.calls if c.method == "deployment_retried"] == ["deployment_retried"]
+    assert DeploymentCreditHold[first.name].status == "held"
+    assert DeploymentCreditHold[second.name].status == "released"  # its credits stay given back
+    assert installer.DeploymentJob["name", second.name].status == "failed"
+
+
+def test_a_job_is_not_deleted_while_its_retry_waits_for_the_registry(installer):
+    from realm_registry_backend.core.models import DeploymentCreditHold
+
+    sim, first, _second = _two_failed_jobs(installer)
+    run_, call = _started(installer, first)
+
+    reply = installer.delete_deployment_job(first.name)
+    assert "cannot delete job with status 'retrying'" in json.dumps(reply)
+
+    assert "Ok" in _finish(sim, run_, call)
+    job = installer.DeploymentJob["name", first.name]
+    assert job.status == "provisioning" and DeploymentCreditHold[first.name].status == "held"
+
+
+def test_a_job_is_not_retried_twice_at_once(installer):
+    sim, first, _second = _two_failed_jobs(installer)
+    _run, _call = _started(installer, first)
+
+    again = installer.retry_deployment(first.name)
+    with pytest.raises(StopIteration) as refused:
+        again.send(None)
+    assert "cannot retry job with status 'retrying'" in json.dumps(refused.value.value)
+
+
+def test_a_retry_the_registry_refuses_leaves_the_job_failed(installer):
+    from realm_registry_backend.core.models import UserCredits
+
+    sim, first, _second = _two_failed_jobs(installer)
+    UserCredits["principal_id", f"{FOUNDER}-0"].balance = 0
+    run_, call = _started(installer, first)
+
+    reply = _finish(sim, run_, call)
+
+    assert "Insufficient credits" in json.dumps(reply)
+    assert installer.DeploymentJob["name", first.name].status == "failed"
+
+
+def test_a_retry_an_upgrade_interrupts_is_failed_again_and_its_credits_given_back(installer):
+    from realm_registry_backend.core.models import DeploymentCreditHold
+
+    sim, first, _second = _two_failed_jobs(installer)
+    run_, call = _started(installer, first)
+    sim._answer(call)  # the registry took the credits again; then the installer was upgraded, the answer lost
+    assert DeploymentCreditHold[first.name].status == "held"
+
+    installer._end_interrupted_retries()
+    sim.run_until(sim.t + 60)
+
+    assert installer.DeploymentJob["name", first.name].status == "failed"
+    assert DeploymentCreditHold[first.name].status == "released"

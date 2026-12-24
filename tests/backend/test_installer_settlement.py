@@ -19,7 +19,8 @@ from realm_registry_backend.api import credits
 from realm_registry_backend.core import env_config, models
 
 OWNER = f"{FOUNDER}-0"
-PATH_AFTER_RETRY = ["provisioning", "failed", "provisioning", "extensions", "registering", "completed"]
+# "retrying" while the registry takes the credits again (retry_deployment).
+PATH_AFTER_RETRY = ["provisioning", "failed", "retrying", "provisioning", "extensions", "registering", "completed"]
 
 
 def the_job(installer):

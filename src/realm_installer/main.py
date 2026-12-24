@@ -2028,6 +2028,7 @@ def _on_init(config_json: text = "") -> None:
 def _on_post_upgrade() -> None:
     _log.info("post_upgrade — resuming in-flight deploys")
     _reindex_job_status()
+    _end_interrupted_retries()
     _resume_in_flight()
     _resume_pending_settlements()
     _schedule_job_ref_backfill()
@@ -2103,6 +2104,21 @@ def _cycles_preflight_gen(manifest: dict, cfg: InstallerConfig):
 
 
 _DAY_S = 86_400
+_DELETED_JOBS_KEPT = 1000  # the newest; the oldest go first
+# A failed job whose retry waits for the registry to take its credits again (retry_deployment).
+RETRYING = "retrying"
+
+
+def _end_interrupted_retries() -> None:
+    """After an upgrade no retry is still waiting for the registry: each job left "retrying" is failed again, and its
+    credits, which the registry may have taken again, are given back."""
+    for job in list(DeploymentJob.instances()):
+        if (job.status or "") == RETRYING:
+            job.status = "failed"
+            job.settlement_notified = 0
+            job.settlement_attempts = 0
+            jlog(job.name).warning("its retry was interrupted by an upgrade: failed again, its credits given back")
+            schedule_registry_settlement(job.name, success=False, reason="the retry was interrupted by an upgrade")
 
 
 def _recorded_stand(canister_ids: dict) -> str:
@@ -2118,7 +2134,6 @@ def _recorded_stand(canister_ids: dict) -> str:
             except ValueError:
                 return ""
     return ""
-_DELETED_JOBS_KEPT = 1000  # the newest; the oldest go first
 
 
 def _remember_deleted_job(job) -> None:
@@ -3320,19 +3335,25 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
         if _settlement_pending(job):
             # The failure's refund may still arrive after the hold is taken again.
             return ResultProvision(Err=ie("the failure is still being settled with the registry; retry in a few minutes"))
+        # The turn is the job's before the registry is asked: "retrying" counts as in progress, the heartbeat does not
+        # pick it up, and the job is neither deleted nor retried again until the registry has answered. So nothing
+        # refuses the retry once the registry has taken the credits again.
+        job.status = RETRYING
         reg_id = (job.registry_canister_id or "").strip()
         if reg_id and not int(job.enqueued_by_controller or 0):  # a controller's job holds no credits
             registry = RealmRegistryService(Principal.from_str(reg_id))
-            result = yield registry.deployment_retried(job_id, (job.caller_principal or "").strip())
-            _registry_accepted(result)
+            try:
+                result = yield registry.deployment_retried(job_id, (job.caller_principal or "").strip())
+                _registry_accepted(result)
+            except Exception as e:
+                back = DeploymentJob["name", job_id]
+                if back is not None and (back.status or "") == RETRYING:
+                    back.status = "failed"  # the registry took nothing: the job is as it was
+                return ResultProvision(Err=ie(str(e)))
         list(DeploymentJob.instances())
         job = DeploymentJob["name", job_id]
-        if job is None or (job.status or "").lower() != "failed":
+        if job is None or (job.status or "") != RETRYING:  # a controller acted on it meanwhile
             return ResultProvision(Err=ie("the job changed while the retry was being settled; look again"))
-        if not ic.is_controller(ic.caller()):
-            busy = _requester_limit_problem(job.caller_principal or "", new_job=False)
-            if busy:  # another retry or request got in while the registry answered
-                return ResultProvision(Err=ie(busy))
         # The next outcome settles again. Same job_id; keep last error so the
         # card can show auto/manual retry.
         job.settlement_notified = 0
