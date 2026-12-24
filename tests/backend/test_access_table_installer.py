@@ -179,6 +179,7 @@ CALLS = {
     "cancel_deployment": lambda i, n: i.cancel_deployment(n["pending"]),
     "finalize_deployment": lambda i, n: i.finalize_deployment(n["completed"]),
     "delete_deployment_job": lambda i, n: i.delete_deployment_job(n["failed"]),
+    "list_abandoned_stands": lambda i, n: i.list_abandoned_stands(),
     "destroy_realm_job": lambda i, n: i.destroy_realm_job(n["completed"]),
     "report_deployment_failure": lambda i, n: i.report_deployment_failure(json.dumps(
         {"job_id": n["pending"], "error": "the stand did not build"})),

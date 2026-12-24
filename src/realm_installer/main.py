@@ -261,6 +261,20 @@ class DeploymentJob(Entity, TimestampedMixin):
     completed_at = Integer(default=0)
 
 
+class DeletedJob(Entity):
+    """A job its owner deleted, by its public label: when it failed, for the limit on failed jobs a day (deleting a
+    job does not give its turn back), and its stand, which nothing removes, for an operator (``list_abandoned_stands``).
+    """
+    __alias__ = "name"
+    name = String(max_length=64)
+    requester = String(max_length=64, default="")
+    status = String(max_length=32, default="")
+    stand = String(max_length=128, default="")
+    backend_canister_id = String(max_length=64, default="")
+    failed_at = Integer(default=0)
+    deleted_at = Integer(default=0)
+
+
 class DeploymentJobRef(Entity):
     """Lightweight index for listing jobs without scanning full manifests."""
     __alias__ = "name"
@@ -2085,6 +2099,33 @@ def _cycles_preflight_gen(manifest: dict, cfg: InstallerConfig):
 
 
 _DAY_S = 86_400
+_DELETED_JOBS_KEPT = 1000  # the newest; the oldest go first
+
+
+def _remember_deleted_job(job) -> None:
+    """Keep what the limit and an operator need of ``job`` before its row goes (``DeletedJob``)."""
+    try:
+        stand = ((json.loads(job.manifest_json or "{}").get("casals") or {}).get("stand") or "")
+    except ValueError:
+        stand = ""
+    label = public_job_label(job.name or "")
+    if DeletedJob["name", label] is None:
+        DeletedJob(name=label, requester=(job.caller_principal or "")[:64], status=(job.status or "")[:32],
+                   stand=str(stand)[:128], backend_canister_id=(job.backend_canister_id or "")[:64],
+                   failed_at=int(job.completed_at or job.created_at or 0), deleted_at=now_s())
+    kept = sorted(DeletedJob.instances(), key=lambda d: int(d.deleted_at or 0))
+    for old in kept[:max(0, len(kept) - _DELETED_JOBS_KEPT)]:
+        old.delete()
+
+
+def _failed_in_the_last_day(requester: str) -> list:
+    """When ``requester``'s jobs failed in the last day, oldest first: the jobs that are there and the ones deleted."""
+    since = now_s() - _DAY_S
+    times = [int(j.completed_at or j.created_at or 0) for j in DeploymentJob.instances()
+             if (j.caller_principal or "") == requester and (j.status or "") in ("failed", "failed_verification")]
+    times += [int(d.failed_at or 0) for d in DeletedJob.instances()
+              if (d.requester or "") == requester and (d.status or "") in ("failed", "failed_verification")]
+    return sorted(t for t in times if t > since)
 
 
 def _requester_limit_problem(requester: str, new_job: bool) -> str:
@@ -2106,10 +2147,7 @@ def _requester_limit_problem(requester: str, new_job: bool) -> str:
                 f"wait until {'they finish' if len(in_progress) > 1 else 'it finishes'}, then try again")
     most_failed = int(cfg.max_failed_jobs_per_day or 0)
     if new_job and most_failed:
-        since = now_s() - _DAY_S
-        failed = sorted(int(j.completed_at or j.created_at or 0) for j in mine
-                        if (j.status or "") in ("failed", "failed_verification")
-                        and int(j.completed_at or j.created_at or 0) > since)
+        failed = _failed_in_the_last_day(requester)
         if len(failed) >= most_failed:
             wait_h = max(1, -(-(failed[-most_failed] + _DAY_S - now_s()) // 3600))
             return (f"{len(failed)} of your deployments failed in the last day: retry one of them from your "
@@ -2236,6 +2274,10 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         label = public_job_label(job_id)
         if any(public_job_label(job.name or "") == label for job in DeploymentJob.instances()):
             return ResultEnqueue(Err=ie("a deployment with this job id already exists; retry in a second"))
+        # Again here, with no await before the job is stored: requests sent together all passed the first check.
+        busy = "" if caller_is_controller else _requester_limit_problem(requester, new_job=True)
+        if busy:
+            return ResultEnqueue(Err=ie(busy))
 
         if preflight_err:
             initial_status = "failed"
@@ -2511,6 +2553,21 @@ def cancel_deployment(job_id: text) -> ResultJobCancel:
         return ResultJobCancel(Err=ie(str(e)))
 
 
+@query
+def list_abandoned_stands() -> text:
+    """Controller-only: the stands of jobs their owners deleted, newest first (``stand``, ``job``, ``requester``,
+    ``status``, ``backend_canister_id``, ``failed_at``, ``deleted_at``). Nothing removes such a stand."""
+    if not ic.is_controller(ic.caller()):
+        return json.dumps({"success": False, "error": "unauthorized: controller only"})
+    rows = sorted(DeletedJob.instances(), key=lambda d: int(d.deleted_at or 0), reverse=True)
+    return json.dumps({"success": True, "stands": [
+        {"stand": d.stand or "", "job": d.name or "", "requester": d.requester or "", "status": d.status or "",
+         "backend_canister_id": d.backend_canister_id or "", "failed_at": int(d.failed_at or 0),
+         "deleted_at": int(d.deleted_at or 0)}
+        for d in rows if d.stand
+    ]})
+
+
 @update
 def finalize_deployment(job_id: text) -> ResultJobCancel:
     """Controller-only: mark a job completed and clear residual step errors.
@@ -2553,6 +2610,7 @@ def delete_deployment_job(job_id: text) -> ResultJobCancel:
         prev = job.status or "pending"
         if prev not in _JOB_DELETABLE_STATUSES:
             return ResultJobCancel(Err=ie(f"cannot delete job with status '{prev}'"))
+        _remember_deleted_job(job)
         job.delete()
         _delete_job_ref(job_id)
         jlog(job_id).info("deleted by its owner")
@@ -3228,6 +3286,10 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
         job = DeploymentJob["name", job_id]
         if job is None or (job.status or "").lower() != "failed":
             return ResultProvision(Err=ie("the job changed while the retry was being settled; look again"))
+        if not ic.is_controller(ic.caller()):
+            busy = _requester_limit_problem(job.caller_principal or "", new_job=False)
+            if busy:  # another retry or request got in while the registry answered
+                return ResultProvision(Err=ie(busy))
         # The next outcome settles again. Same job_id; keep last error so the
         # card can show auto/manual retry.
         job.settlement_notified = 0

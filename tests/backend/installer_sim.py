@@ -53,7 +53,7 @@ def empty_databases(installer):
 
     for entity in (
         installer.DeploymentJob, installer.DeploymentJobRef, installer.DeployTask, installer.DeployStep,
-        installer.InstallerConfig, models.UserCredits, models.DeploymentCreditHold,
+        installer.DeletedJob, installer.InstallerConfig, models.UserCredits, models.DeploymentCreditHold,
         models.CreditTransaction, models.RegistryConfig,
     ):
         for row in list(entity.instances()):

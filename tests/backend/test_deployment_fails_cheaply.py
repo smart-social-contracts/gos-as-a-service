@@ -196,3 +196,56 @@ def test_a_retry_goes_on_with_the_stand_its_job_already_has(installer):
     assert list(sim.stands) == [stand]
     assert {json.loads(c.args[0])["name"] for c in sim.calls[before:] if c.method == "stand_create"} <= {stand}
     assert installs(sim, before) == []  # this order has no packages
+
+
+# -- deleting a failed job gives no turn back; requests sent together; an upgraded installer ----------------------------
+
+def test_deleting_failed_jobs_gives_no_turn_back_and_leaves_their_stands_for_an_operator(installer):
+    sim = simulate(installer, realms=3, request_gap_s=400, run_s=1300, manifest_fields=SAME_REQUESTER,
+                   realm_refuses=fails_its_bootstrap)
+    jobs = list(installer.DeploymentJob.instances())
+    stands = sorted(sim.stands)
+    sim.caller_id = ONE
+    for job in jobs:
+        assert "Ok" in installer.delete_deployment_job(job.name)
+    assert list(installer.DeploymentJob.instances()) == []
+
+    from installer_sim import REGISTRY_ID, _request_deployment
+
+    sim.realm_refuses = None
+    sim.caller_id = REGISTRY_ID  # a new request comes through the registry
+    sim.run(_request_deployment(installer, 3, {}, SAME_REQUESTER))
+    sim.run_until(sim.t + 600)
+    assert refused(sim, "3 of your deployments failed in the last day")
+    assert list(installer.DeploymentJob.instances()) == []
+
+    assert "controller only" in json.loads(installer.list_abandoned_stands())["error"]
+    sim.is_controller = lambda _principal: True
+    listed = json.loads(installer.list_abandoned_stands())["stands"]
+    assert sorted(s["stand"] for s in listed) == stands
+    assert {s["job"] for s in listed} == {installer.public_job_label(j) for j in [job.name for job in jobs]}
+    assert all(s["requester"] == ONE and s["status"] == "failed" and s["failed_at"] and s["deleted_at"]
+               for s in listed)
+
+
+def test_requests_sent_together_still_get_one_deployment_in_progress(installer):
+    sim = simulate(installer, realms=2, request_gap_s=0, manifest_fields=SAME_REQUESTER)
+
+    assert refused(sim, "you have 1 deployment in progress")
+    assert len(list(installer.DeploymentJob.instances())) == 1
+
+
+def test_an_installer_configured_before_the_limits_existed_has_them_at_their_defaults(installer):
+    from ic_python_db import Database
+
+    cfg = installer._config()
+    cfg.casals_section = "Deployments"  # the row as the sheet's configure call left it
+    storage = Database.get_instance()._db_storage.data
+    (key,) = [k for k, v in storage.items() if '"max_jobs_in_progress"' in str(v)]
+    row = json.loads(storage[key])
+    del row["max_jobs_in_progress"], row["max_failed_jobs_per_day"]  # stored before the fields existed
+    storage[key] = json.dumps(row)
+    Database.get_instance().clear_registry()
+
+    payload = installer.installer_config_payload()
+    assert (payload["max_jobs_in_progress"], payload["max_failed_jobs_per_day"]) == (1, 3)

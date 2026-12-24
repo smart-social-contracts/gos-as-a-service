@@ -222,6 +222,7 @@ export const idlFactory = ({ IDL }) => {
     'health' : IDL.Func([], [HealthView], ['query']),
     'http_request' : IDL.Func([HttpRequest], [HttpResponseIncoming], ['query']),
     'http_request_update' : IDL.Func([HttpRequest], [HttpResponseIncoming], []),
+    'list_abandoned_stands' : IDL.Func([], [IDL.Text], ['query']),
     'list_deployment_jobs' : IDL.Func(
         [IDL.Opt(IDL.Nat32), IDL.Opt(IDL.Nat32)],
         [ResultJobsList],

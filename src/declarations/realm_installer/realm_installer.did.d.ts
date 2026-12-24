@@ -538,6 +538,7 @@ export interface _SERVICE {
   'health' : ActorMethod<[], HealthView>,
   'http_request' : ActorMethod<[HttpRequest], HttpResponseIncoming>,
   'http_request_update' : ActorMethod<[HttpRequest], HttpResponseIncoming>,
+  'list_abandoned_stands' : ActorMethod<[], string>,
   'list_deployment_jobs' : ActorMethod<
     [[] | [number], [] | [number]],
     ResultJobsList
