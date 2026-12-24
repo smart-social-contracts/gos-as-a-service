@@ -13,6 +13,7 @@ capture. Everything runs in virtual seconds, so a 4-minute provisioning takes
 milliseconds and is deterministic.
 """
 
+import base64
 import hashlib
 import heapq
 import importlib.util
@@ -139,6 +140,12 @@ class SimulatedIC:
         self.raw_rand_fails = False  # the management canister's raw_rand rejects while True
         self._random_calls = 0
         self.realm_status = "setup"  # what every realm's status read answers; a test launches them with "alpha"
+        self.realm_version = "v0.8.3"  # the release every realm's status read reports
+        self.realm_checks_checksums = True  # its status read's installs_by_checksum
+        self.files = {}  # (namespace, path) -> the bytes the file registry holds there
+        self.manifests = {}  # (package id, version) -> the manifest get_extension_manifest answers with
+        self.chunk_bytes = 128 * 1024  # what one get_file_chunk_icc sends at most
+        self.manifest_fields = {}  # what each requested manifest holds besides the sim's own fields
 
     # -- the ic.* surface the installer uses --------------------------------
     def time(self):
@@ -213,6 +220,8 @@ class SimulatedIC:
             return self._management(call)
         if call.target == CASALS_ID:
             return {"Ok": json.dumps(self._casals(call))}
+        if call.target == FILE_REGISTRY_ID:
+            return {"Ok": json.dumps(self._file_registry(call))}
         if call.target == REGISTRY_ID:
             if self.registry_down:
                 return {"Err": "IC0508: canister is stopped"}
@@ -223,7 +232,8 @@ class SimulatedIC:
         if call.method == "list_pinned_directories":  # the frontend lists what its realm pinned there
             return {"Ok": "(vec { " + "; ".join(f'"{p}"' for p in self.pinned.get(call.target, [])) + " })"}
         if call.method == "read" and call.args[0] == "status":
-            return {"Ok": json.dumps({"ok": True, "status": self.realm_status})}
+            return {"Ok": json.dumps({"ok": True, "status": self.realm_status, "version": self.realm_version,
+                                      **({"installs_by_checksum": True} if self.realm_checks_checksums else {})})}
         refusal = self.realm_refuses(call) if self.realm_refuses else None
         if refusal:
             return {"Ok": json.dumps({"ok": False, "error": refusal})}
@@ -232,6 +242,24 @@ class SimulatedIC:
             self.pinned[frontend] = ["/ext/", "/custom/"]
             return {"Ok": json.dumps({"ok": True, "frontend": frontend, "pinned": self.pinned[frontend]})}
         return {"Ok": json.dumps({"ok": True})}
+
+    def _file_registry(self, call):
+        if call.method == "get_file_chunk_icc":
+            namespace, path, offset, _length = call.args
+            data = self.files.get((namespace, path))
+            if data is None:
+                return {"error": f"Not found: {namespace}/{path}"}
+            start = int(offset or 0)
+            chunk = data[start:start + self.chunk_bytes]
+            return {"content_b64": base64.b64encode(chunk).decode(), "offset": start, "length": len(chunk),
+                    "total_size": len(data), "eof": start + len(chunk) >= len(data)}
+        if call.method == "get_extension_manifest":
+            args = json.loads(call.args[0])
+            manifest = self.manifests.get((args.get("ext_id"), args.get("version")))
+            return manifest if manifest is not None else {"error": "not found"}
+        if call.method == "latest_version":
+            return {"latest": "9.9.9"}
+        return {"error": f"no {call.method} here"}
 
     def _management(self, call):
         if call.method == "raw_rand":
@@ -284,7 +312,7 @@ class SimulatedIC:
 
 
 def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_s=900, setup=None, kick_passes=True,
-             realm_fields=None, realm_refuses=None):
+             realm_fields=None, realm_refuses=None, manifest_fields=None, before=None):
     """Request ``realms`` a few seconds apart and let the installer run; return the simulated IC.
 
     ``heartbeat_phase_s`` places the installer's first provision heartbeat
@@ -293,11 +321,15 @@ def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_
     ``sim.at(seconds, action)`` before the run starts. ``kick_passes=False``
     records the provision kicks the installer arms (``sim.provision_kicks``)
     without running the passes, to look at the heartbeat alone. ``realm_fields`` go into each
-    manifest's ``realm``; ``realm_refuses(call)`` gives the error a realm backend answers a call with,
-    or None to accept it.
+    manifest's ``realm``, ``manifest_fields`` into the manifest itself; ``realm_refuses(call)`` gives the error a
+    realm backend answers a call with, or None to accept it. ``before(sim)`` sets up the simulated world (the file
+    registry's files, the realms' version) before the first request.
     """
     sim = SimulatedIC(installer)
     sim.realm_fields = dict(realm_fields or {})
+    sim.manifest_fields = dict(manifest_fields or {})
+    if before:
+        before(sim)
     sim.realm_refuses = realm_refuses
     installer.ic = sim
     installer.Duration = lambda seconds: seconds
@@ -334,14 +366,15 @@ def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_
     installer._arm_provision_heartbeat(heartbeat_phase_s or 0)
 
     for number in range(realms):
-        sim.at(number * request_gap_s, lambda number=number: sim.run(_request_deployment(installer, number, sim.realm_fields)))
+        sim.at(number * request_gap_s, lambda number=number: sim.run(
+            _request_deployment(installer, number, sim.realm_fields, sim.manifest_fields)))
     if setup:
         setup(sim)
     sim.run_until(run_s)
     return sim
 
 
-def _request_deployment(installer, number, realm_fields=None):
+def _request_deployment(installer, number, realm_fields=None, manifest_fields=None):
     """What the registry's request_deployment does: enqueue the job, then hold the credits for it."""
     from realm_registry_backend.api import credits
 
@@ -354,6 +387,7 @@ def _request_deployment(installer, number, realm_fields=None):
         "file_registry_canister_id": FILE_REGISTRY_ID,
         "requesting_principal": f"{FOUNDER}-{number}",
         "founder": f"{FOUNDER}-{number}",
+        **(manifest_fields or {}),
     }
     result = yield from installer.enqueue_deployment(json.dumps(manifest))
     held = credits.create_deployment_hold(founder, result["Ok"]["job_id"], DEPLOYMENT_COST, "Realm deployment")

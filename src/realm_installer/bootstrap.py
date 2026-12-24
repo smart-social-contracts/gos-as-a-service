@@ -315,10 +315,12 @@ def package_needs_version(version) -> bool:
     return v in ("", "latest", "none")
 
 
-def package_install_call(kind: str, package_id: str, version: str) -> tuple[str, dict]:
-    """The realm operation and arguments that install ``package_id`` at ``version`` from the file registry."""
+def package_install_call(kind: str, package_id: str, version: str, checksum: str = "") -> tuple[str, dict]:
+    """The realm operation and arguments that install ``package_id`` at ``version`` from the file registry; with
+    ``checksum`` (``sha256:<hex>``, the package digest a release's list names), the realm installs it only if the
+    package has that digest."""
     op, key = PACKAGE_INSTALL_OPS[kind]
-    return op, {key: package_id, "version": version}
+    return op, {key: package_id, "version": version, **({"checksum": checksum} if checksum else {})}
 
 
 def gos_implementation(manifest: dict) -> str:

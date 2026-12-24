@@ -218,7 +218,9 @@ from ic_python_db import Database
 from ic_python_logging import get_logger
 from core.models import ActivatedPrincipal, InvitationCode, RegistryConfig, VersionInfo
 from core.release_versions import (
+    PACKAGES_LOCK,
     PACKAGES_LOCK_SHA256,
+    deployment_gos_version,
     deployment_version_error,
     is_offered_release,
     packages_lock_sha256_error,
@@ -889,6 +891,11 @@ def request_deployment(manifest_json: text) -> Async[text]:
         manifest["requesting_principal"] = caller
         manifest["founder"] = caller
         manifest["registry_canister_id"] = str(ic.id())
+        # Which packages the realm installs is the catalog's list for the version, never the caller's.
+        manifest.pop(PACKAGES_LOCK, None)
+        lock = packages_lock_for(manifest)
+        if lock:
+            manifest[PACKAGES_LOCK] = lock
 
         from core.env_config import apply_env_inheritance
 
@@ -923,6 +930,16 @@ def request_deployment(manifest_json: text) -> Async[text]:
         return json.dumps(result)
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)})
+
+
+def packages_lock_for(manifest: dict):
+    """The list of packages a deployment of ``manifest`` installs from, ``{"gos_version", "sha256"}``: the
+    ``packages_lock_sha256`` the catalog keeps for the version the manifest names; None when the version has none."""
+    version = deployment_gos_version(manifest)
+    row = VersionInfo["id", version] if version else None
+    if row is None or not row.packages_lock_sha256:
+        return None
+    return {"gos_version": version, "sha256": row.packages_lock_sha256}
 
 
 def _unwrap_enqueue(raw):

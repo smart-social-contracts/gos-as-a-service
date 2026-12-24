@@ -9,6 +9,7 @@ deploys, and reports back.
 # which check the caller.
 __basilisk_features__ = ["shell"]
 
+import base64
 import json
 import traceback
 from typing import Tuple
@@ -108,6 +109,7 @@ from bootstrap import (
     _resolve_marketplace_canister_id,
 )
 from version_http import version_http_response
+import packages_lock
 from installer_config import (
     InstallerConfig,
     apply_installer_config,
@@ -173,6 +175,8 @@ class FileRegistryService(Service):
     def get_extension_manifest(self, args: text) -> text: ...
     @service_query
     def latest_version(self, args: text) -> text: ...
+    @service_query
+    def get_file_chunk_icc(self, namespace: text, path: text, offset: text, length: text) -> text: ...
 
 class CasalsService(Service):
     """The Casals conductor: JSON text in, JSON text out ({"ok": true, ...} | {"ok": false, "error": …}).
@@ -951,7 +955,7 @@ def _build_steps(task, manifest: dict) -> list:
         _log.info(f"[{public_job_label(task.name)}] step {idx}: extension '{ext_id}'")
         steps.append(DeployStep(
             task=task, idx=idx, kind="extension", label=ext_id,
-            args_json=json.dumps({"id": ext_id, "version": ext.get("version")}),
+            args_json=json.dumps({"id": ext_id, "version": ext.get("version"), **_listed_args(ext)}),
             status="pending",
         ))
         idx += 1
@@ -964,12 +968,21 @@ def _build_steps(task, manifest: dict) -> list:
         _log.info(f"[{public_job_label(task.name)}] step {idx}: codex '{cdx_id}'")
         steps.append(DeployStep(
             task=task, idx=idx, kind="codex", label=cdx_id,
-            args_json=json.dumps({"id": cdx_id, "version": cdx.get("version")}),
+            args_json=json.dumps({"id": cdx_id, "version": cdx.get("version"), **_listed_args(cdx)}),
             status="pending",
         ))
         idx += 1
     _log.info(f"[{public_job_label(task.name)}] built {len(steps)} total steps")
     return steps
+
+
+# What a package step of a deployment with a list of packages carries besides its id and version: the digest it names
+# as ``checksum`` and the list's GOS version, or why the list does not let it be installed.
+_LISTED_KEYS = ("checksum", "gos_version", "not_listed")
+
+
+def _listed_args(package: dict) -> dict:
+    return {k: package[k] for k in _LISTED_KEYS if package.get(k)}
 
 
 def _next_pending(task):
@@ -1117,12 +1130,18 @@ def _setup_stage_problem(backend_id: str):
     realm is in setup. Once it has launched, its governance decides who
     administers it and which packages it installs.
     """
+    _status, problem = yield from _realm_status_in_setup(backend_id)
+    return problem
+
+
+def _realm_status_in_setup(backend_id: str):
+    """Generator: ``(status, problem)``, the realm's ``status`` read and why the realm is not in setup, or ""."""
     reply, error = yield from _realm_call(backend_id, "status", {}, query=True)
     if error:
-        return f"status failed: {error}"
+        return reply, f"status failed: {error}"
     if reply.get("status") != "setup":
-        return "the realm has launched: its governance decides this now"
-    return ""
+        return reply, "the realm has launched: its governance decides this now"
+    return reply, ""
 
 
 def _execute_setup_infrastructure(task, step, args):
@@ -1192,25 +1211,37 @@ def _latest_package_version(registry_id: str, package_id: str):
 def _execute_package_install(task, step, args):
     """``extension_install`` / ``codex_install`` from the realm's file registry (``ext/<id>/<version>``).
 
-    The realm needs an exact version; a step without one installs the latest
-    published. ``codex_install`` runs the codex's init hook itself. Only while
-    the realm is in setup: a retried job never installs on a launched realm.
+    A deployment with a list of packages installs the version the list names and names the list's digest as
+    ``checksum``: the realm installs the package only if it has that digest, and only if the realm checks the
+    checksum and runs the list's GOS version. A package the list does not name fails its step. A deployment without
+    a list installs the version its order names, the latest published when it names none.
+    ``codex_install`` runs the codex's init hook itself. Only while the realm is in setup: a retried job never
+    installs on a launched realm.
     """
     package_id = str(args.get("id") or "").strip()
     if not package_id:
         _fail_step(task, step, f"{step.kind} step names no package")
         return
-    problem = yield from _setup_stage_problem(task.target_canister_id)
+    if args.get("not_listed"):
+        _fail_step(task, step, str(args["not_listed"]))
+        return
+    status, problem = yield from _realm_status_in_setup(task.target_canister_id)
     if problem:
         _fail_step(task, step, problem)
         return
     version = str(args.get("version") or "").strip()
-    if package_needs_version(version):
+    checksum = str(args.get("checksum") or "")
+    if checksum:
+        problem = packages_lock.realm_problem(status, str(args.get("gos_version") or ""))
+        if problem:
+            _fail_step(task, step, problem)
+            return
+    elif package_needs_version(version):
         version = yield from _latest_package_version(task.registry_canister_id, package_id)
-    op, payload = package_install_call(step.kind, package_id, version)
-    jlog(task.name).info(f"step {step.idx} calling {op} {package_id}@{version}")
+    op, payload = package_install_call(step.kind, package_id, version, checksum)
+    jlog(task.name).info(f"step {step.idx} calling {op} {package_id}@{version}" + (f" {checksum}" if checksum else ""))
     reply, error = yield from _realm_call(task.target_canister_id, op, payload)
-    _finish_realm_step(task, step, error, {**reply, "version": version})
+    _finish_realm_step(task, step, error, {**reply, "version": version, **({"checksum": checksum} if checksum else {})})
 
 
 def _execute_enter_setup(task, step, args):
@@ -1411,6 +1442,43 @@ def _schedule_step_runner(task_id: str, delay_s: int = 0):
                 pass
 
     ic.set_timer(Duration(int(delay_s)), _cb)
+
+
+def _read_registry_file(registry_id: str, namespace: str, path: str, limit: int):
+    """Generator: the bytes of ``namespace/path`` in the file registry, read in chunks; a ListError when the registry
+    does not answer with them or the file is larger than ``limit`` bytes."""
+    registry = FileRegistryService(Principal.from_str(registry_id))
+    data = b""
+    while True:
+        try:
+            result: CallResult = yield registry.get_file_chunk_icc(namespace, path, str(len(data)), "")
+            reply = json.loads(unwrap_call_result(result))
+        except Exception as e:
+            raise packages_lock.ListError(
+                f"the file registry did not send {namespace}/{path}: {str(e)[:200]}; nothing was installed")
+        if not isinstance(reply, dict) or "content_b64" not in reply:
+            detail = reply.get("error") if isinstance(reply, dict) else reply
+            raise packages_lock.ListError(
+                f"the file registry did not send {namespace}/{path}: {str(detail)[:200]}; nothing was installed")
+        chunk = base64.b64decode(reply["content_b64"])
+        data += chunk
+        if len(data) > limit:
+            raise packages_lock.ListError(f"{namespace}/{path} is larger than {limit} bytes: nothing was installed")
+        if reply.get("eof") or not chunk:
+            return data
+
+
+def _pin_to_list(packages: dict, ref: dict, kind: str, package: dict) -> bool:
+    """Give ``package`` (an install list entry) the version and digest the list names, or the reason it is not
+    installed. True when the list names it."""
+    try:
+        version, digest = packages_lock.pinned(packages, ref["gos_version"], kind, package.get("id"),
+                                              package.get("version"))
+    except packages_lock.ListError as e:
+        package["not_listed"] = str(e)
+        return False
+    package.update(version=version, checksum=digest, gos_version=ref["gos_version"])
+    return True
 
 
 def _fetch_codex_dependency_ids(registry_id: str, codex_id: str, version=None) -> Async[list]:
@@ -1631,16 +1699,41 @@ def _start_extensions_for_job(job, manifest: dict, baton_canister_id: str = "", 
         if codex_list:
             ext_manifest["codices"] = codex_list
 
+        for package in ext_list + codex_list:  # only the list names a digest, never the order
+            for key in _LISTED_KEYS:
+                package.pop(key, None)
+        packages, lock_ref = None, None
+        try:
+            lock_ref = packages_lock.requested(manifest)
+            if lock_ref is not None:
+                namespace, path = packages_lock.location(lock_ref["gos_version"])
+                data = yield from _read_registry_file(registry_id, namespace, path, packages_lock.BYTES_MAX)
+                packages = packages_lock.read(data, lock_ref)
+                ext_manifest[packages_lock.MANIFEST_KEY] = lock_ref
+                jlog(job.name).info(
+                    f"list of packages of GOS {lock_ref['gos_version']}: {len(packages)} packages, "
+                    f"sha256 {lock_ref['sha256']}")
+        except packages_lock.ListError as e:
+            jlog(job.name).error(str(e))
+            _fail_job(job, str(e))
+            return
+
         seen = {str(e.get("id")) for e in ext_list if e.get("id")}
         for cdx in codex_list:
             cdx_id = (cdx.get("id") or "").strip()
             if not cdx_id:
                 continue
+            if packages is not None and not _pin_to_list(packages, lock_ref, "codex", cdx):
+                continue  # not installed, so neither are its dependencies
             deps = yield from _fetch_codex_dependency_ids(registry_id, cdx_id, cdx.get("version"))
             for dep in deps:
                 if dep not in seen:
                     ext_list.append({"id": dep})
                     seen.add(dep)
+        if packages is not None:
+            for ext in ext_list:
+                if ext.get("id"):
+                    _pin_to_list(packages, lock_ref, "extension", ext)
         if ext_list:
             ext_manifest["extensions"] = ext_list
     else:

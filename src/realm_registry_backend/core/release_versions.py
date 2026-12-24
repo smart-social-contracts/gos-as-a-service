@@ -12,6 +12,9 @@ upgrade of an existing one.
 BRANCH_VERSION = "main"
 MONAD_GOS = "monad-gos"
 PACKAGES_LOCK_SHA256 = "packages_lock_sha256"
+# The list of packages a deployment installs from, as request_deployment names it to the installer:
+# {"gos_version": <the catalog's version>, "sha256": <its packages_lock_sha256>}.
+PACKAGES_LOCK = "packages_lock"
 _HEX = "0123456789abcdef"
 
 
@@ -92,3 +95,13 @@ def packages_lock_sha256_error(value) -> str | None:
         return None
     return (f"{PACKAGES_LOCK_SHA256} is the SHA-256 of the release's packages.lock.json: "
             "64 lowercase hex digits, as sha256sum prints it")
+
+
+def deployment_gos_version(manifest: dict) -> str:
+    """The Realms GOS version a deployment names: ``gos.version``, else ``deploy_version``; "" for none, and for
+    Monad GOS, whose versions are not in this catalog."""
+    gos = manifest.get("gos")
+    gos = gos if isinstance(gos, dict) else {}
+    if str(gos.get("implementation") or "").strip() == MONAD_GOS:
+        return ""
+    return str(gos.get("version") or manifest.get("deploy_version") or "").strip()
