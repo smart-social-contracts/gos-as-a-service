@@ -213,17 +213,6 @@
                   }
                 },
                 {
-                  "$comment": "Portal branding uploads are signed by the end user, who becomes publisher of the fresh namespace (see realm_registry_frontend branding-upload.js).",
-                  "method": "set_config",
-                  "args": {
-                    "auto_grant_publishers": true
-                  },
-                  "converged_when": {
-                    "query": "get_config",
-                    "equals_args": true
-                  }
-                },
-                {
                   "$comment": "First-party listings on the Realms marketplace point at this registry; its review_listing stamps approvals here, so it must be an _approvers publisher.",
                   "method": "grant_publish",
                   "args": {
