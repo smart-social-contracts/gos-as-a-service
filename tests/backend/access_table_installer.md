@@ -30,8 +30,8 @@ decided.
 | enqueue_deployment | refused | refused | refused | refused | allowed | refused | allowed | the configured registry or a controller (AGENTS.md) |
 | take_pre_upgrade_snapshot | refused | refused | refused | refused | refused | allowed | allowed | Casals or a controller (AGENTS.md) |
 | get_pending_deployments | refused | refused | refused | refused | refused | refused | allowed | controller only (AGENTS.md) |
-| get_deployment_job_status | open Q1: code allows | open Q1: code allows | allowed | open Q1: code allows | open Q1: code allows | open Q1: code allows | allowed | names a job |
-| get_deploy_task_status | open Q1: code allows | open Q1: code allows | allowed | open Q1: code allows | open Q1: code allows | open Q1: code allows | allowed | names a job |
+| get_deployment_job_status | allowed | allowed | allowed | allowed | allowed | allowed | allowed | whoever holds the job id, which cannot be guessed |
+| get_deploy_task_status | allowed | allowed | allowed | allowed | allowed | allowed | allowed | whoever holds the job id, which cannot be guessed |
 | get_deployment_manifest | refused | refused | allowed | refused | refused | refused | allowed | the job's owner or a controller |
 | list_deployment_jobs | allowed | allowed | allowed | allowed | allowed | allowed | allowed | answers everybody, each with only their own jobs; a controller with all |
 | cancel_deployment | refused | refused | refused | refused | allowed | refused | allowed | the configured registry or a controller (AGENTS.md) |
@@ -53,7 +53,11 @@ decided.
 
 ## Open questions
 
-- **Q1.** `get_deployment_job_status` and `get_deploy_task_status` answer anyone who names a job id: the requester's
-  principal, the realm's canisters, the steps and their errors. Job ids are `job_<time to the second>_<4 hex digits>`,
-  so they can be guessed for a known time. AGENTS.md says only "poll job state"; the portal polls the requester's own
-  jobs. I would expect the job's owner and controllers (and the registry, if it ever polls).
+None.
+
+## Decided
+
+- **Q1** (24 Dec): whoever holds a job id may follow the job: the portal, the AI connector (ggg-mcp) and the CLI read
+  these as themselves. So a new job id ends in 128 random bits from the management canister's `raw_rand`, drawn before
+  anything is stored; the job's stand and its log lines show it without them (`stand_create_args.public_job_label`).
+  A deploy task id is the job id with `deploy_` before it, so it is as hard to guess. Ids made before keep their form.

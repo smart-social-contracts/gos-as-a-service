@@ -47,17 +47,11 @@ def _principal(column, row):
 # -- driving the installer ---------------------------------------------------------------------------------------------
 
 def _answer(sim, request):
-    """What the installer's calls get back: the simulated world's answer, or the management canister's."""
-    if isinstance(request, installer_sim.Call):
-        if request.method == "orchestra_get" and "stand" not in json.loads(request.args[0]):
-            return {"Ok": json.dumps({"ok": True, "canisters": [], "stands": []})}  # the whole tree
-        return sim._answer(request)
-    method = request.args[1].rsplit(".", 1)[-1]  # basilisk's AsyncInfo: the management canister
-    if method == "canister_status":
-        return {"Ok": {"module_hash": None, "cycles": 10**13}}
-    if method == "take_canister_snapshot":
-        return {"Ok": {"id": b"\x01"}}
-    return {"Ok": None}
+    """What the installer's calls get back: the simulated world's answer (Casals, the registry, the realm and the
+    management canister), and the whole tree when Casals is asked for it."""
+    if request.method == "orchestra_get" and "stand" not in json.loads(request.args[0]):
+        return {"Ok": json.dumps({"ok": True, "canisters": [], "stands": []})}
+    return sim._answer(request)
 
 
 def _run(sim, result):

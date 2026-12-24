@@ -58,7 +58,9 @@ from deploy_resume import (
     task_owner_job,
 )
 from claim_args import build_claim_slug_args
-from stand_create_args import build_stand_create_args, casals_placement_from_cfg, new_job_id, stand_for_new_job
+from stand_create_args import (
+    build_stand_create_args, casals_placement_from_cfg, new_job_id, public_job_label, stand_for_new_job,
+)
 from stand_readiness import (
     stand_baton_id,
     stand_build_gate,
@@ -463,7 +465,8 @@ class ResultCasalsConfig(Variant, total=False):
 # ── Helpers ────────────────────────────────────────────────────────────
 
 def jlog(job_id: str):
-    return _get_logger(job_id)
+    """The log of a job or its deploy task, named without the id's random part: logs are not where ids are handed out."""
+    return _get_logger(public_job_label(job_id))
 
 
 def now_s() -> int:
@@ -908,7 +911,7 @@ def _build_steps(task, manifest: dict) -> list:
         kind = setup_entry_kind(manifest)
         args = (setup_install_args(manifest, backend_id) if kind == "setup_install"
                 else enter_setup_args(manifest, backend_id))
-        _log.info(f"[{task.name}] step {idx}: {kind} backend={backend_id}")
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: {kind} backend={backend_id}")
         steps.append(DeployStep(
             task=task, idx=idx, kind=kind, label=kind,
             args_json=json.dumps(args),
@@ -916,7 +919,7 @@ def _build_steps(task, manifest: dict) -> list:
         ))
         idx += 1
         if uses_realms_bootstrap(manifest):
-            _log.info(f"[{task.name}] step {idx}: founder_admin backend={backend_id}")
+            _log.info(f"[{public_job_label(task.name)}] step {idx}: founder_admin backend={backend_id}")
             steps.append(DeployStep(
                 task=task, idx=idx, kind="founder_admin", label="founder_admin",
                 args_json=json.dumps(founder_admin_args(manifest, backend_id)),
@@ -924,14 +927,14 @@ def _build_steps(task, manifest: dict) -> list:
             ))
             idx += 1
     if uses_realms_bootstrap(manifest) and frontend_id and backend_id:
-        _log.info(f"[{task.name}] step {idx}: setup_infrastructure frontend={frontend_id}")
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: setup_infrastructure frontend={frontend_id}")
         steps.append(DeployStep(
             task=task, idx=idx, kind="setup_infrastructure", label="setup_infrastructure",
             args_json=json.dumps(setup_infrastructure_args(manifest, backend_id, frontend_id)),
             status="pending",
         ))
         idx += 1
-        _log.info(f"[{task.name}] step {idx}: grant_frontend_access backend={backend_id} frontend={frontend_id}")
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: grant_frontend_access backend={backend_id} frontend={frontend_id}")
         steps.append(DeployStep(
             task=task, idx=idx, kind="grant_frontend_access", label="grant_frontend_access",
             args_json=json.dumps({"backend_canister_id": backend_id, "frontend_canister_id": frontend_id}),
@@ -945,7 +948,7 @@ def _build_steps(task, manifest: dict) -> list:
             _log.warning(f"skipping extension with no id: {ext}")
             continue
         ext_id = str(ext_id)
-        _log.info(f"[{task.name}] step {idx}: extension '{ext_id}'")
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: extension '{ext_id}'")
         steps.append(DeployStep(
             task=task, idx=idx, kind="extension", label=ext_id,
             args_json=json.dumps({"id": ext_id, "version": ext.get("version")}),
@@ -958,14 +961,14 @@ def _build_steps(task, manifest: dict) -> list:
             _log.warning(f"skipping codex with no id: {cdx}")
             continue
         cdx_id = str(cdx_id)
-        _log.info(f"[{task.name}] step {idx}: codex '{cdx_id}'")
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: codex '{cdx_id}'")
         steps.append(DeployStep(
             task=task, idx=idx, kind="codex", label=cdx_id,
             args_json=json.dumps({"id": cdx_id, "version": cdx.get("version")}),
             status="pending",
         ))
         idx += 1
-    _log.info(f"[{task.name}] built {len(steps)} total steps")
+    _log.info(f"[{public_job_label(task.name)}] built {len(steps)} total steps")
     return steps
 
 
@@ -1451,9 +1454,9 @@ def _discard_stale_deploy_task(task_id: str, job_id_val: str) -> None:
         for step in list(stale.steps):
             step.delete()
         stale.delete()
-        jlog(job_id_val).warning(f"discarded incomplete deploy task {task_id} before rebuilding")
+        jlog(job_id_val).warning(f"discarded incomplete deploy task {public_job_label(task_id)} before rebuilding")
     except Exception as e:
-        jlog(job_id_val).warning(f"could not discard deploy task {task_id}: {e}")
+        jlog(job_id_val).warning(f"could not discard deploy task {public_job_label(task_id)}: {e}")
 
 
 def _carry_over_completed_steps(job, task) -> None:
@@ -1510,7 +1513,7 @@ def _resume_deploy_task(job) -> bool:
     list(DeployTask.instances())
     task = DeployTask["name", task_id]
     if task is None:
-        jlog(job.name).warning(f"deploy task {task_id} recorded on the job is missing; rebuilding")
+        jlog(job.name).warning(f"deploy task {public_job_label(task_id)} recorded on the job is missing; rebuilding")
         return False
     if not task_belongs_to_job(task.target_canister_id, job.backend_canister_id):
         # Left by the old wall-clock task ids: another job in the same round
@@ -1518,7 +1521,7 @@ def _resume_deploy_task(job) -> bool:
         # this job's own row became unreachable by name. Never re-drive the
         # other realm's steps; rebuild and carry over what this realm did.
         jlog(job.name).warning(
-            f"deploy task {task_id} targets {task.target_canister_id or '–'}, not this job's "
+            f"deploy task {public_job_label(task_id)} targets {task.target_canister_id or '–'}, not this job's "
             f"backend {job.backend_canister_id or '–'} (task id collision); rebuilding"
         )
         return False
@@ -1539,7 +1542,7 @@ def _resume_deploy_task(job) -> bool:
     task.error = ""
     task.completed_at = 0
     job.expected_step_count = len(steps)
-    jlog(job.name).info(f"resuming deploy task {task_id}: {describe_resume(plan)}")
+    jlog(job.name).info(f"resuming deploy task {public_job_label(task_id)}: {describe_resume(plan)}")
     _schedule_step_runner(task_id, 0)
     return True
 
@@ -1653,7 +1656,8 @@ def _start_extensions_for_job(job, manifest: dict, baton_canister_id: str = "", 
         # round), so two stands provisioned together shared one task.
         task_id = deploy_task_id(job.name)
         _discard_stale_deploy_task(task_id, job.name)
-        jlog(job.name).info(f"creating deploy task {task_id} with {len(ext_list)} ext + {len(codex_list)} codex")
+        jlog(job.name).info(
+            f"creating deploy task {public_job_label(task_id)} with {len(ext_list)} ext + {len(codex_list)} codex")
         task = DeployTask(
             name=task_id, status="queued", target_canister_id=job.backend_canister_id,
             registry_canister_id=registry_id, manifest_json=json.dumps(ext_manifest)[:8190], error="",
@@ -1661,11 +1665,11 @@ def _start_extensions_for_job(job, manifest: dict, baton_canister_id: str = "", 
         _build_steps(task, ext_manifest)
         _carry_over_completed_steps(job, task)
         steps = list(task.steps)
-        jlog(job.name).info(f"built {len(steps)} steps for task {task_id}")
+        jlog(job.name).info(f"built {len(steps)} steps for task {public_job_label(task_id)}")
         job.ext_deploy_task_id = task_id
         job.expected_step_count = len(steps)
         _schedule_step_runner(task_id, 0)
-        jlog(job.name).info(f"extension task {task_id} scheduled")
+        jlog(job.name).info(f"extension task {public_job_label(task_id)} scheduled")
     except Exception as e:
         jlog(job.name).error(f"failed to create extension task: {type(e).__name__}: {e}")
         jlog(job.name).error(f"ext_manifest keys: {list(ext_manifest.keys())}, ext_list sample: {ext_list[:3]}")
@@ -1964,6 +1968,15 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         _log.info(f"enqueue: realm='{realm_name}' network={network} manifest_len={len(manifest_json)} extensions={ext_count} codex={bool(codex_info)}")
         _log.info(f"enqueue: realm_info keys={list(realm_info.keys())}")
 
+        # The job id's random part, before anything is stored: whoever holds the id may follow the job.
+        try:
+            secret = unwrap_call_result((yield management_canister.raw_rand()))
+        except Exception as e:
+            _log.error(f"enqueue: raw_rand failed: {e}")
+            secret = None
+        if not isinstance(secret, (bytes, bytearray, list)) or len(secret) < 16:
+            return ResultEnqueue(Err=ie("no random bytes for a job id; nothing was stored, try again"))
+
         epoch_s = ic.time() // 1_000_000_000
         # Manual UTC datetime from epoch — no stdlib time/datetime needed
         s = epoch_s
@@ -1985,7 +1998,7 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         if m <= 2:
             y += 1
         ts = "%04d%02d%02d%02d%02d%02d" % (y, m, d, hh, mm, ss)
-        job_id = new_job_id(timestamp=ts, realm_name=realm_name, requester=requester)
+        job_id = new_job_id(timestamp=ts, realm_name=realm_name, requester=requester, secret=bytes(secret))
         expected_hashes = manifest.get("expected_hashes", {})
         casals_manifest = bool(manifest.get("casals"))
         if casals_manifest:
@@ -2010,9 +2023,11 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
             if preflight_err:
                 jlog(job_id).error(f"cycles preflight rejected: {preflight_err}")
 
-        # Checked after the preflight awaits, with none before the job is created: another
-        # enqueue may have taken this id meanwhile, and overwriting would repoint its canisters.
-        if DeploymentJob["name", job_id] is not None:
+        # Checked after the preflight awaits, with none before the job is created. Jobs of the same requester
+        # and realm name in the same second share a public label, and so a stand (stand_for_new_job): the
+        # second waits, as when they shared an id.
+        label = public_job_label(job_id)
+        if any(public_job_label(job.name or "") == label for job in DeploymentJob.instances()):
             return ResultEnqueue(Err=ie("a deployment with this job id already exists; retry in a second"))
 
         if preflight_err:

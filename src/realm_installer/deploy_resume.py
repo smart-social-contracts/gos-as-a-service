@@ -11,6 +11,8 @@ existing task from its first unfinished step and leaves completed steps alone.
 import hashlib
 import json
 
+from stand_create_args import public_job_label
+
 # A step left ``running`` for longer than this lost its runner (a trap, a
 # canister upgrade, or a dropped timer) and may be re-driven.
 STALE_RUNNING_S = 15 * 60
@@ -296,7 +298,7 @@ def extensions_stall_reason(
     """
     if int(now_s) - int(last_activity_s or 0) < int(stall_s):
         return ""
-    recorded = (recorded_task_id or "").strip()
+    recorded = public_job_label((recorded_task_id or "").strip())  # the reason is logged
     if not recorded:
         return "stuck in the extensions phase with no deploy task recorded"
     if task is None:
