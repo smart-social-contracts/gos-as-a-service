@@ -1,6 +1,6 @@
 /** Persist create-realm wizard drafts on the registry canister. */
 
-import { deployVersionOptions } from './deploy-versions.js';
+import { deployVersionOptions, noDeployVersionsMessage } from './deploy-versions.js';
 import {
   stripWizardMeta,
   withWizardMeta,
@@ -156,7 +156,11 @@ export async function clearDraftDeploymentLink({
 }
 
 /** The wizard's version options: `main`, the registry's catalog and the build default (deploy-versions.js). */
-export async function fetchDeployVersionOptions() {
+/**
+ * The registry's catalog for the wizard: ``options``, the versions it offers, and ``emptyMessage``, what the wizard
+ * says when it offers none (the catalog has none with a list, or could not be read).
+ */
+export async function fetchDeployVersions() {
   let catalog = null;
   try {
     const { backend } = await import('$lib/canisters.js');
@@ -164,5 +168,5 @@ export async function fetchDeployVersionOptions() {
   } catch (e) {
     console.warn('Could not load version catalog:', e);
   }
-  return deployVersionOptions(catalog);
+  return { options: deployVersionOptions(catalog), emptyMessage: noDeployVersionsMessage(catalog) };
 }

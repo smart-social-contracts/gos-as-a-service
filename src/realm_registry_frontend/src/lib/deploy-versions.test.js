@@ -4,10 +4,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
+  DEPLOY_VERSIONS_UNREADABLE,
   NO_DEPLOY_VERSIONS,
   defaultDeployVersion,
   deployVersionOptions,
   isOfferedRelease,
+  noDeployVersionsMessage,
   resumedDeployVersion,
 } from './deploy-versions.js';
 
@@ -126,8 +128,9 @@ test('a new wizard starts on the default the catalog gives', () => {
 
 test('the wizard says so in one sentence when no version can be deployed', () => {
   const page = readFileSync(join(here, '../routes/deploy-gos/+page.svelte'), 'utf-8');
-  assert.match(page, /<p class="deploy-version-none" id="deploy-version" role="status">\{NO_DEPLOY_VERSIONS\}<\/p>/);
-  assert.match(page, /deployVersionOptions\.length === 0\) \{\n\s*errors\.deploy_version = NO_DEPLOY_VERSIONS;/);
+  assert.match(page, /<p class="deploy-version-none" id="deploy-version" role="status">\{noDeployVersions\}<\/p>/);
+  assert.match(page, /deployVersionOptions\.length === 0\) \{\n\s*errors\.deploy_version = noDeployVersions;/);
+  assert.equal((page.match(/emptyMessage: noDeployVersions \} = await fetchDeployVersions\(\)/g) || []).length, 2);
 });
 
 test('the wizard resumes a loaded draft on an offered version', () => {
@@ -137,4 +140,19 @@ test('the wizard resumes a loaded draft on an offered version', () => {
     draftBranch.slice(0, draftBranch.indexOf('draftInitialized = true;')),
     /formData\.deploy_version = resumedDeployVersion\(deployVersionOptions, formData\.deploy_version\);/,
   );
+});
+
+
+test('a catalog that could not be read is said to be unreadable, not empty', () => {
+  for (const unread of [null, undefined, { success: false, error: 'IC0508: canister is stopped' }, { success: true }]) {
+    assert.equal(noDeployVersionsMessage(unread), DEPLOY_VERSIONS_UNREADABLE);
+    assert.deepEqual(deployVersionOptions(unread), []);
+  }
+  assert.equal(DEPLOY_VERSIONS_UNREADABLE, 'The versions of Realms GOS could not be loaded. Please reload the page.');
+});
+
+test('a catalog that was read and offers none says no version is published with its list', () => {
+  assert.equal(noDeployVersionsMessage({ success: true, min_version: '0.8.1', versions: [] }), NO_DEPLOY_VERSIONS);
+  assert.equal(noDeployVersionsMessage({ success: true, versions: [{ version: '0.8.2', is_latest: true }] }),
+    NO_DEPLOY_VERSIONS);
 });

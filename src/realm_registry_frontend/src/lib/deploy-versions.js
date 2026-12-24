@@ -13,6 +13,14 @@ export const NO_DEPLOY_VERSIONS =
   'No version of Realms GOS can be deployed yet: the platform has not published one with its list of packages. ' +
   'Please try again later.';
 
+/** What the wizard says when the catalog could not be read: whether any version is offered is not known. */
+export const DEPLOY_VERSIONS_UNREADABLE = 'The versions of Realms GOS could not be loaded. Please reload the page.';
+
+/** Why the wizard offers no version, given the registry's `list_versions` reply (null when it could not be read). */
+export function noDeployVersionsMessage(catalog) {
+  return catalog?.success === true && Array.isArray(catalog.versions) ? NO_DEPLOY_VERSIONS : DEPLOY_VERSIONS_UNREADABLE;
+}
+
 // Semver without build metadata: numbers without a leading zero, pre-release identifiers non-empty.
 const NUMBER = '(?:0|[1-9]\\d*)';
 const PRE_RELEASE_ID = `(?:${NUMBER}|\\d*[A-Za-z-][0-9A-Za-z-]*)`;
@@ -68,7 +76,7 @@ export function deployVersionLabel(version, isLatest = false) {
 /**
  * The wizard's version options from the registry's `list_versions` reply (null when it could not be read): the
  * catalog's versions that have a list of packages, in its order (newest first), as it writes them. None when the
- * catalog could not be read or offers none (`NO_DEPLOY_VERSIONS`).
+ * catalog could not be read or offers none (`noDeployVersionsMessage`).
  */
 export function deployVersionOptions(catalog) {
   const options = [];

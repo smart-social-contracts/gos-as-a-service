@@ -113,8 +113,10 @@
   let draftLockedForDeploy = false;
   let saveDraftTimer = null;
 
-  // The versions the registry's catalog offers: those with a list of packages (none until it has one).
+  // The versions the registry's catalog offers: those with a list of packages (none until it has one), and what the
+  // wizard says when it offers none.
   let deployVersionOptions = [];
+  let noDeployVersions = NO_DEPLOY_VERSIONS;
   let loadingDeployVersions = true;
 
   let subnetOptions = [];
@@ -172,11 +174,11 @@
   async function initWizardDraft() {
     if (!isLoggedIn || !userPrincipal) return;
     try {
-      const { loadWizardDraft, saveWizardDraft, fetchDeployVersionOptions } = await import(
+      const { loadWizardDraft, saveWizardDraft, fetchDeployVersions } = await import(
         '$lib/wizard-drafts.js'
       );
       loadingDeployVersions = true;
-      deployVersionOptions = await fetchDeployVersionOptions();
+      ({ options: deployVersionOptions, emptyMessage: noDeployVersions } = await fetchDeployVersions());
       loadingDeployVersions = false;
       formData.deploy_version = resumedDeployVersion(deployVersionOptions, formData.deploy_version);
 
@@ -438,8 +440,8 @@
 
   /** Fill the form from the request and open the wizard at Review, or at the first step to fix. */
   async function applyAssistantRequest(request) {
-    const { fetchDeployVersionOptions } = await import('$lib/wizard-drafts.js');
-    deployVersionOptions = await fetchDeployVersionOptions();
+    const { fetchDeployVersions } = await import('$lib/wizard-drafts.js');
+    ({ options: deployVersionOptions, emptyMessage: noDeployVersions } = await fetchDeployVersions());
     loadingDeployVersions = false;
 
     formData = { ...formData, ...formDataFromSpec(request.spec) };
@@ -765,7 +767,7 @@
       if (loadingDeployVersions) {
         errors.deploy_version = 'Loading available versions…';
       } else if (deployVersionOptions.length === 0) {
-        errors.deploy_version = NO_DEPLOY_VERSIONS;
+        errors.deploy_version = noDeployVersions;
       } else if (!formData.deploy_version?.trim()) {
         errors.deploy_version = 'Please select a software version';
       } else if (
@@ -1199,9 +1201,9 @@
           {:else if soleDeployVersion}
             <p class="deploy-version-value" id="deploy-version">{soleDeployVersion.label}</p>
           {:else}
-            <p class="deploy-version-none" id="deploy-version" role="status">{NO_DEPLOY_VERSIONS}</p>
+            <p class="deploy-version-none" id="deploy-version" role="status">{noDeployVersions}</p>
           {/if}
-          {#if errors.deploy_version && errors.deploy_version !== NO_DEPLOY_VERSIONS}
+          {#if errors.deploy_version && errors.deploy_version !== noDeployVersions}
             <span class="error-message">{errors.deploy_version}</span>
           {/if}
         </div>
