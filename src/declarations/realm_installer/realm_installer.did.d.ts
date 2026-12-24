@@ -516,7 +516,6 @@ export interface VersionInfoRecord {
   'frontend_tar_hash' : string,
 }
 export interface _SERVICE {
-  '__browse__' : ActorMethod<[string], string>,
   '__get_candid_interface_tmp_hack' : ActorMethod<[], string>,
   '__shell__' : ActorMethod<[string], string>,
   'backfill_job_refs_batch' : ActorMethod<[], string>,

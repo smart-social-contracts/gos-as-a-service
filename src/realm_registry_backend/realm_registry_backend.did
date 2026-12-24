@@ -199,6 +199,5 @@ service : (text) -> {
   "set_canister_config_json" : (text) -> (text);
   "set_test_flags_json" : (text) -> (text);
   "__shell__" : (text) -> (text);
-  "__browse__" : (text) -> (text) query;
   "__get_candid_interface_tmp_hack" : () -> (text) query;
 }

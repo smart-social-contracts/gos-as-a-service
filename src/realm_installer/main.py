@@ -5,7 +5,9 @@ and realm registration. The off-chain realms-deployer polls for pending jobs,
 deploys, and reports back.
 """
 
-__basilisk_features__ = ["shell", "browse"]
+# Only "shell", which answers controllers alone: the stored rows are read through the canister's own methods,
+# which check the caller.
+__basilisk_features__ = ["shell"]
 
 import json
 import traceback

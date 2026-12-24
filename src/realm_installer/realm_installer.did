@@ -177,6 +177,5 @@ service : (text) -> {
   "report_frontend_verified" : (text) -> (ResultReportFrontend);
   "get_canister_logs" : (opt nat, opt nat, opt text, opt text) -> (vec PublicLogEntry) query;
   "__shell__" : (text) -> (text);
-  "__browse__" : (text) -> (text) query;
   "__get_candid_interface_tmp_hack" : () -> (text) query;
 }

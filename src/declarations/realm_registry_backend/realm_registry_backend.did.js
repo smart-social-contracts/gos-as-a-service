@@ -84,7 +84,6 @@ export const idlFactory = ({ IDL }) => {
     'Err' : IDL.Text,
   });
   return IDL.Service({
-    '__browse__' : IDL.Func([IDL.Text], [IDL.Text], ['query']),
     '__get_candid_interface_tmp_hack' : IDL.Func([], [IDL.Text], ['query']),
     '__shell__' : IDL.Func([IDL.Text], [IDL.Text], []),
     'add_credits' : IDL.Func(

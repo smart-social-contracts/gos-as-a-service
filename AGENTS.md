@@ -2,7 +2,7 @@
 
 Agent guidance for the GOS-as-a-Service platform (registry + installer + wizard UI).
 
-> **WARNING:** `gos.earth` is **LIVE**. Never reinstall production canisters without explicit human instruction. Prefer read-only queries (`__browse__`, `--query`) when investigating production state.
+> **WARNING:** `gos.earth` is **LIVE**. Never reinstall production canisters without explicit human instruction. Prefer read-only queries (`--query`) when investigating production state.
 
 ## Repository layout
 
@@ -318,16 +318,10 @@ Local development can run with `provision_via_casals = 0` (off-Casals path) so c
 
 Full queue E2E: `.github/workflows/gaas-e2e.yml` (`casals up -e local`, then a wizard deploy against the local installer).
 
-## Debugging Python canisters (`__browse__` / `__shell__`)
+## Debugging Python canisters (`__shell__`)
 
-Registry backend and installer are Basilisk canisters. Use agent endpoints for live inspection:
-
-### `__browse__` — read-only (query)
-
-```bash
-icp canister call <realm-registry-backend> __browse__ \
-  '("{\"action\": \"schema\"}")' --query -n ic
-```
+Registry backend and installer are Basilisk canisters. They offer Basilisk's `__shell__` and not its `__browse__`:
+read their rows through their own methods, or through `__shell__` as a controller.
 
 ### `__shell__` — Python REPL (update)
 
