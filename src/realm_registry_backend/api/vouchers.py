@@ -67,7 +67,7 @@ def issue_voucher(checksum: str, credits: int, *, is_controller: bool) -> dict:
         stored = parse_checksum(checksum)
     except ValueError as exc:
         return {"success": False, "error": str(exc)}
-    if Voucher[stored]:
+    if Voucher["checksum", stored]:
         return {"success": False, "error": "voucher already issued"}
     voucher = Voucher(checksum=stored, credits=amount, redeemer="", redeemed_at=0.0)
     logger.info(f"issued voucher #{voucher._id} credits={amount}")
@@ -75,7 +75,7 @@ def issue_voucher(checksum: str, credits: int, *, is_controller: bool) -> dict:
 
 
 def credit_caller(principal_id: str, amount: int, description: str) -> dict:
-    uc = UserCredits[principal_id]
+    uc = UserCredits["principal_id", principal_id]
     if uc:
         uc.balance = (uc.balance or 0) + amount
         uc.total_purchased = (uc.total_purchased or 0) + amount
@@ -104,7 +104,7 @@ def redeem_voucher(code: str, caller: str) -> dict:
         stored = checksum_for_code(code)
     except ValueError:
         return {"success": False, "error": INVALID}
-    voucher = Voucher[stored]
+    voucher = Voucher["checksum", stored]
     if not voucher:
         return {"success": False, "error": INVALID}
     if (voucher.redeemer or "").strip():

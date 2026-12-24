@@ -38,17 +38,17 @@ def _truthy(val: str) -> bool:
 
 
 def get_portal_url() -> str:
-    cfg = RegistryConfig[_PORTAL_URL_KEY]
+    cfg = RegistryConfig["key", _PORTAL_URL_KEY]
     return (cfg.value if cfg else "").strip().rstrip("/")
 
 
 def get_billing_url() -> str:
-    cfg = RegistryConfig[_BILLING_URL_KEY]
+    cfg = RegistryConfig["key", _BILLING_URL_KEY]
     return (cfg.value if cfg else "").strip()
 
 
 def get_billing_service_principal() -> str:
-    cfg = RegistryConfig[_BILLING_SERVICE_PRINCIPAL_KEY]
+    cfg = RegistryConfig["key", _BILLING_SERVICE_PRINCIPAL_KEY]
     return (cfg.value if cfg else "").strip()
 
 
@@ -73,15 +73,15 @@ def is_can_test_mode() -> bool:
     """Return True only when ``can_test_mode`` was explicitly enabled via configure/init, in the test build."""
     if not build_variant.honours_test_settings():
         return False
-    cfg = RegistryConfig[_CAN_TEST_MODE_KEY]
+    cfg = RegistryConfig["key", _CAN_TEST_MODE_KEY]
     if cfg is not None and _truthy(cfg.value):
         return True
-    cfg = RegistryConfig[_OPEN_MODE_KEY]
+    cfg = RegistryConfig["key", _OPEN_MODE_KEY]
     return cfg is not None and _truthy(cfg.value)
 
 
 def get_installer_id() -> str:
-    cfg = RegistryConfig[_INSTALLER_ID_KEY]
+    cfg = RegistryConfig["key", _INSTALLER_ID_KEY]
     return (cfg.value if cfg else "").strip()
 
 
@@ -98,26 +98,26 @@ def get_casals_frontend_canister_id() -> str:
     $canister:casals-frontend``), so a re-minted Casals frontend needs no
     portal rebuild.
     """
-    cfg = RegistryConfig[_CASALS_FRONTEND_KEY]
+    cfg = RegistryConfig["key", _CASALS_FRONTEND_KEY]
     return (cfg.value if cfg else "").strip()
 
 
 def get_listing_publishers() -> list:
     """Principals that may publish listings with no canister behind them."""
-    cfg = RegistryConfig[_LISTING_PUBLISHERS_KEY]
+    cfg = RegistryConfig["key", _LISTING_PUBLISHERS_KEY]
     return [p for p in (cfg.value if cfg else "").split(",") if p]
 
 
 def get_min_realms_gos_version() -> str:
     """The oldest Realms GOS release a new realm may be deployed on."""
-    cfg = RegistryConfig[_MIN_REALMS_GOS_VERSION_KEY]
+    cfg = RegistryConfig["key", _MIN_REALMS_GOS_VERSION_KEY]
     return (cfg.value if cfg else "").strip() or DEFAULT_MIN_REALMS_GOS_VERSION
 
 
 def get_enabled_gos() -> list:
     """The GOS a new realm may be deployed on (core/gos_availability.py): Realms GOS only until a controller sets
     ``enabled_gos``. A stored empty list means none."""
-    cfg = RegistryConfig[_ENABLED_GOS_KEY]
+    cfg = RegistryConfig["key", _ENABLED_GOS_KEY]
     if cfg is None:
         return list(DEFAULT_ENABLED_GOS)
     return [g for g in (cfg.value or "").split(",") if g]
@@ -164,7 +164,7 @@ def apply_env_config(params: dict) -> None:
             _set_key(_CAN_TEST_MODE_KEY, val)
         can_test_mode_written = True
     if can_test_mode_written:
-        old_cfg = RegistryConfig[_OPEN_MODE_KEY]
+        old_cfg = RegistryConfig["key", _OPEN_MODE_KEY]
         if old_cfg:
             old_cfg.delete()
     if "installer_id" in params:
@@ -274,7 +274,7 @@ def settle_deployment_retried(job_id: str, caller: str) -> dict:
 
 
 def _set_key(key: str, value: str) -> None:
-    cfg = RegistryConfig[key]
+    cfg = RegistryConfig["key", key]
     if cfg:
         cfg.value = value
     else:

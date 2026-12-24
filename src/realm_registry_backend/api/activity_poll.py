@@ -78,7 +78,7 @@ def init_poll(due_storage, snapshot_storage) -> None:
 def config() -> dict:
     values = dict(DEFAULTS)
     for name in DEFAULTS:
-        stored = RegistryConfig[_CONFIG_KEY.format(name)]
+        stored = RegistryConfig["key", _CONFIG_KEY.format(name)]
         if stored is not None and stored.value:
             values[name] = int(stored.value)
     return values
@@ -96,7 +96,7 @@ def set_config(params: dict) -> dict:
         changes[name] = value
     for name, value in changes.items():
         key = _CONFIG_KEY.format(name)
-        stored = RegistryConfig[key]
+        stored = RegistryConfig["key", key]
         if stored is None:
             RegistryConfig(key=key, value=str(value))
         else:
@@ -197,7 +197,7 @@ def poll_tick(now: int, read):
 def _polled(realm_id: str) -> bool:
     """Whether to call the realm. One the feed no longer shows (gone from the registry, or unlisted) stops being
     watched; listed again, it is watched from a new baseline (``listing_changed``)."""
-    if activity.shows(RealmRecord[realm_id]):
+    if activity.shows(RealmRecord["id", realm_id]):
         return True
     forget(realm_id)
     return False
@@ -216,7 +216,7 @@ def _ask(read, realm_id: str, name: str):
 def _keep(realm_id: str, answers: dict, now: int) -> None:
     """Keep each answer, then compare it with the one kept before (none: this one is the baseline). Kept first, so an
     entry that fails to be written is lost once, never written again at the next poll."""
-    record = RealmRecord[realm_id]  # read again: the realm may have changed while the calls were out
+    record = RealmRecord["id", realm_id]  # read again: the realm may have changed while the calls were out
     if not activity.shows(record):
         return
     kept = json.loads(_snapshots.get(realm_id) or "{}")

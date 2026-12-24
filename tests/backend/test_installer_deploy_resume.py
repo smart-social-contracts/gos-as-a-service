@@ -515,7 +515,7 @@ def test_the_status_query_never_serves_another_realms_steps():
     assert '"foreign"' in query
     # Operators paste the task id they see on the card; resolve it, don't
     # answer "unknown job_id" as if the record were gone.
-    assert "DeployTask[job_id]" in query
+    assert 'DeployTask["name", job_id]' in query
 
 
 def test_stranded_extension_jobs_are_reported_not_re_driven():

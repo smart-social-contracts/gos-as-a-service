@@ -157,14 +157,14 @@ def _caller_may_manage(record, caller: str, is_controller: bool) -> bool:
 
 
 def caller_may_manage(listing_id: str, caller: str, is_controller: bool) -> bool:
-    record = RealmRecord[listing_id]
+    record = RealmRecord["id", listing_id]
     return record is not None and _caller_may_manage(record, caller, is_controller)
 
 
 def publish_listing(payload: dict, caller: str, is_controller: bool, now: float) -> dict:
     """Create or update a listing; see the module docstring for who may publish what."""
     listing_id = str(payload.get("id") or caller).strip()
-    record = RealmRecord[listing_id]
+    record = RealmRecord["id", listing_id]
 
     if listing_id == caller:
         if record is None:
@@ -308,7 +308,7 @@ def get_listing_details(ids: list) -> dict:
     found = {}
     for listing_id in ids:
         listing_id = str(listing_id)
-        record = RealmRecord[listing_id]
+        record = RealmRecord["id", listing_id]
         if record is not None and not record.unlisted:
             found[listing_id] = _load_details(listing_id)
     return {"success": True, "listings": found}

@@ -18,7 +18,7 @@ def _now() -> float:
 
 def get_user_credits(principal_id: str) -> dict:
     try:
-        uc = UserCredits[principal_id]
+        uc = UserCredits["principal_id", principal_id]
         if uc:
             return {"success": True, "credits": uc.to_dict()}
         return {"success": True, "credits": {
@@ -36,7 +36,7 @@ def add_user_credits(principal_id: str, amount: int,
     if amount > 1000:
         return {"success": False, "error": "Amount cannot exceed 1000"}
     try:
-        uc = UserCredits[principal_id]
+        uc = UserCredits["principal_id", principal_id]
         if uc:
             uc.balance = (uc.balance or 0) + amount
             uc.total_purchased = (uc.total_purchased or 0) + amount
@@ -58,7 +58,7 @@ def deduct_user_credits(principal_id: str, amount: int,
     if amount <= 0:
         return {"success": False, "error": "Amount must be positive"}
     try:
-        uc = UserCredits[principal_id]
+        uc = UserCredits["principal_id", principal_id]
         if not uc:
             return {"success": False, "error": "User has no credits"}
         bal = uc.balance or 0
@@ -103,11 +103,11 @@ def create_deployment_hold(principal_id: str, job_id: str, amount: int,
     if amount <= 0 or not job_id:
         return {"success": False, "error": "Invalid amount or job_id"}
     try:
-        existing = DeploymentCreditHold[job_id]
+        existing = DeploymentCreditHold["job_id", job_id]
         if existing:
             return {"success": existing.status in ("held", "captured"),
                     "hold": existing.to_dict(), "idempotent": True}
-        uc = UserCredits[principal_id]
+        uc = UserCredits["principal_id", principal_id]
         if not uc:
             return {"success": False, "error": "User has no credits"}
         bal = uc.balance or 0
@@ -133,14 +133,14 @@ def capture_deployment_hold(job_id: str, description: str = "Deployment captured
     if not job_id:
         return {"success": False, "error": "job_id required"}
     try:
-        hold = DeploymentCreditHold[job_id]
+        hold = DeploymentCreditHold["job_id", job_id]
         if not hold:
             return {"success": False, "error": f"Hold not found: {job_id}"}
         if hold.status == "captured":
             return {"success": True, "hold": hold.to_dict(), "idempotent": True}
         if hold.status == "released":
             return {"success": False, "error": "Hold already released"}
-        uc = UserCredits[hold.principal_id]
+        uc = UserCredits["principal_id", hold.principal_id]
         if not uc:
             uc = UserCredits(principal_id=hold.principal_id, balance=0,
                              total_purchased=0, total_spent=0)
@@ -157,14 +157,14 @@ def release_deployment_hold(job_id: str, description: str = "Deployment released
     if not job_id:
         return {"success": False, "error": "job_id required"}
     try:
-        hold = DeploymentCreditHold[job_id]
+        hold = DeploymentCreditHold["job_id", job_id]
         if not hold:
             return {"success": False, "error": f"Hold not found: {job_id}"}
         if hold.status == "released":
             return {"success": True, "hold": hold.to_dict(), "idempotent": True}
         if hold.status == "captured":
             return {"success": False, "error": "Hold already captured"}
-        uc = UserCredits[hold.principal_id]
+        uc = UserCredits["principal_id", hold.principal_id]
         if uc:
             uc.balance = (uc.balance or 0) + (hold.amount or 0)
         else:
@@ -190,14 +190,14 @@ def retake_deployment_hold(job_id: str, description: str = "Deployment retried")
     if not job_id:
         return {"success": False, "error": "job_id required"}
     try:
-        hold = DeploymentCreditHold[job_id]
+        hold = DeploymentCreditHold["job_id", job_id]
         if not hold:
             return {"success": False, "error": f"Hold not found: {job_id}"}
         if hold.status == "held":
             return {"success": True, "hold": hold.to_dict(), "idempotent": True}
         if hold.status == "captured":
             return {"success": False, "error": "Hold already captured"}
-        uc = UserCredits[hold.principal_id]
+        uc = UserCredits["principal_id", hold.principal_id]
         amount = hold.amount or 0
         balance = (uc.balance or 0) if uc else 0
         if balance < amount:

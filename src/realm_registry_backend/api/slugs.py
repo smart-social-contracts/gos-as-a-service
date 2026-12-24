@@ -71,7 +71,7 @@ def _portal_base_url(override: str = "") -> str:
     configured = get_portal_url()
     if configured:
         return configured
-    cfg = RegistryConfig["portal_base_url"]
+    cfg = RegistryConfig["key", "portal_base_url"]
     if cfg and cfg.value:
         return cfg.value.rstrip("/")
     return ""
@@ -111,7 +111,7 @@ def claim_slug_by_caller(
         return {"success": False, "error": f"Caller {caller} may not claim a slug for realm {backend_id}"}
     frontend_id = (frontend_canister_id or "").strip()
 
-    realm = RealmRecord[backend_id]
+    realm = RealmRecord["id", backend_id]
     if realm is None:
         return {"success": False, "error": f"Realm '{backend_id}' not registered"}
 
@@ -120,7 +120,7 @@ def claim_slug_by_caller(
     if not frontend_id:
         return {"success": False, "error": "frontend_canister_id required"}
 
-    existing = SlugRecord[normalized]
+    existing = SlugRecord["slug", normalized]
     if existing and existing.realm_id != backend_id:
         return {"success": False, "error": f"Slug '{normalized}' already claimed"}
     if existing is None:
@@ -190,11 +190,11 @@ def claim_slug_by_caller(
 
 def resolve_slug(slug: str) -> dict:
     normalized = normalize_slug(slug)
-    record = SlugRecord[normalized]
+    record = SlugRecord["slug", normalized]
     if record is None:
         return {"success": False, "error": f"Unknown slug '{normalized}'"}
 
-    realm = RealmRecord[record.realm_id]
+    realm = RealmRecord["id", record.realm_id]
     backend_url = realm.backend_url if realm else ""
 
     return {
@@ -236,7 +236,7 @@ def mark_pretty_hostname_status(slug: str, status: str, is_controller: bool) -> 
     if status not in allowed:
         return {"success": False, "error": f"Invalid status '{status}'"}
 
-    record = SlugRecord[normalized]
+    record = SlugRecord["slug", normalized]
     if record is None:
         return {"success": False, "error": f"Unknown slug '{normalized}'"}
 

@@ -393,7 +393,7 @@ _INVITATION_MODE_KEY = "invitation_code_mode"
 
 
 def _is_invitation_mode() -> bool:
-    cfg = RegistryConfig[_INVITATION_MODE_KEY]
+    cfg = RegistryConfig["key", _INVITATION_MODE_KEY]
     return cfg is not None and cfg.value == "true"
 
 
@@ -808,7 +808,7 @@ def request_deployment(manifest_json: text) -> Async[text]:
         caller = str(ic.caller())
 
         if _is_invitation_mode():
-            if not ActivatedPrincipal[caller]:
+            if not ActivatedPrincipal["principal_id", caller]:
                 return json.dumps({"success": False,
                     "error": "Account not activated. Please redeem an invitation code first."})
 
@@ -972,7 +972,7 @@ def publish_version(args_json: text) -> UpgradeResult:
                 vi.is_latest = False
 
         activity.version_published(version, params.get("backend_wasm_url", ""))
-        existing = VersionInfo[version]
+        existing = VersionInfo["id", version]
         if existing:
             existing.backend_wasm_url = params.get("backend_wasm_url", "")
             existing.frontend_tar_url = params.get("frontend_tar_url", "")
@@ -1185,7 +1185,7 @@ def is_principal_activated(principal_id: text) -> GenericResult:
     try:
         if not _is_invitation_mode():
             return {"Ok": "open"}
-        if ActivatedPrincipal[principal_id]:
+        if ActivatedPrincipal["principal_id", principal_id]:
             return {"Ok": "activated"}
         return {"Err": "not_activated"}
     except Exception as e:
@@ -1211,7 +1211,7 @@ def set_invitation_mode(enabled: text) -> GenericResult:
     try:
         if not ic.is_controller(ic.caller()):
             return {"Err": "Only controllers can change invitation mode"}
-        cfg = RegistryConfig[_INVITATION_MODE_KEY]
+        cfg = RegistryConfig["key", _INVITATION_MODE_KEY]
         val = "true" if enabled.strip().lower() in ("true", "1", "yes", "enabled") else "false"
         if cfg:
             cfg.value = val
@@ -1252,7 +1252,7 @@ def revoke_invitation_code(code_hash: text) -> GenericResult:
     try:
         if not ic.is_controller(ic.caller()):
             return {"Err": "Only controllers can revoke invitation codes"}
-        invitation = InvitationCode[code_hash.strip()]
+        invitation = InvitationCode["code_hash", code_hash.strip()]
         if not invitation:
             return {"Err": "Invitation code not found"}
         invitation.is_active = False
@@ -1267,7 +1267,7 @@ def deactivate_principal(principal_id: text) -> GenericResult:
         if not ic.is_controller(ic.caller()):
             return {"Err": "Only controllers can deactivate principals"}
         pid = principal_id.strip()
-        ap = ActivatedPrincipal[pid]
+        ap = ActivatedPrincipal["principal_id", pid]
         if not ap:
             return {"Err": "Principal not found in activated list"}
         ap.delete()

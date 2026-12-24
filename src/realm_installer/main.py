@@ -563,7 +563,7 @@ def schedule_registry_settlement(job_id: str, success: bool, reason: str = "", d
     def _cb():
         try:
             list(DeploymentJob.instances())
-            job = DeploymentJob[job_id]
+            job = DeploymentJob["name", job_id]
             if job is None or int(job.settlement_notified or 0) == 1:
                 return
             reg_id = (job.registry_canister_id or "").strip()
@@ -578,7 +578,7 @@ def schedule_registry_settlement(job_id: str, success: bool, reason: str = "", d
                 result = yield registry.deployment_failed(job_id, msg, caller)
             _registry_accepted(result)
             jlog(job_id).info(f"settlement {'success' if success else 'failure'} callback done")
-            job = DeploymentJob[job_id]
+            job = DeploymentJob["name", job_id]
             if job:
                 job.settlement_notified = 1
                 if success and int(job.snapshot_taken or 0) == 1 and (job.snapshot_id or "").strip():
@@ -592,7 +592,7 @@ def schedule_registry_settlement(job_id: str, success: bool, reason: str = "", d
 def _settlement_not_accepted(job_id: str, success: bool, reason: str, error: Exception) -> None:
     """Count a settlement the registry did not accept, and try again or give up."""
     try:
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return
         attempts = int(job.settlement_attempts or 0) + 1
@@ -626,7 +626,7 @@ def _schedule_snapshot_rollback(job_id: str):
     def _rollback_cb():
         try:
             list(DeploymentJob.instances())
-            job = DeploymentJob[job_id]
+            job = DeploymentJob["name", job_id]
             if job is None:
                 return
             snap_hex = (job.snapshot_id or "").strip()
@@ -651,7 +651,7 @@ def _schedule_snapshot_delete(job_id: str):
     def _delete_cb():
         try:
             list(DeploymentJob.instances())
-            job = DeploymentJob[job_id]
+            job = DeploymentJob["name", job_id]
             if job is None:
                 return
             snap_hex = (job.snapshot_id or "").strip()
@@ -742,7 +742,7 @@ def schedule_registration(job_id_val: str):
     def _register_cb():
         try:
             list(DeploymentJob.instances())
-            j = DeploymentJob[job_id_val]
+            j = DeploymentJob["name", job_id_val]
             if j is None or (j.status or "") in _JOB_TERMINAL_STATUSES:
                 return
             reg_id = j.registry_canister_id
@@ -850,7 +850,7 @@ def schedule_registration(job_id_val: str):
                 except Exception as slug_err:
                     jlog(job_id_val).warning(f"claim_slug error (non-fatal): {slug_err}")
 
-            j = DeploymentJob[job_id_val]
+            j = DeploymentJob["name", job_id_val]
             if j and _set_job_status(j, "completed"):
                 # Dashboard treats any leftover error string as "not finished".
                 j.error = ""
@@ -859,7 +859,7 @@ def schedule_registration(job_id_val: str):
         except Exception as e:
             jlog(job_id_val).error(f"registration failed: {e}")
             try:
-                j = DeploymentJob[job_id_val]
+                j = DeploymentJob["name", job_id_val]
                 if j:
                     _fail_job(j, str(e))
             except Exception:
@@ -1367,7 +1367,7 @@ def _schedule_step_runner(task_id: str, delay_s: int = 0):
         try:
             list(DeployStep.instances())
             list(DeployTask.instances())
-            task = DeployTask[task_id]
+            task = DeployTask["name", task_id]
             if not task or (task.status or "queued") in _TERMINAL_TASK_STATUSES:
                 return
             if (task.status or "queued") == "queued":
@@ -1393,7 +1393,7 @@ def _schedule_step_runner(task_id: str, delay_s: int = 0):
         except Exception as e:
             jlog(task_id).error(f"runner fatal: {e}")
             try:
-                t = DeployTask[task_id]
+                t = DeployTask["name", task_id]
                 if t and (t.status or "queued") not in _TERMINAL_TASK_STATUSES:
                     t.status = "failed"
                     t.error = str(e)[:1990]
@@ -1439,7 +1439,7 @@ def _discard_stale_deploy_task(task_id: str, job_id_val: str) -> None:
     try:
         list(DeployStep.instances())
         list(DeployTask.instances())
-        stale = DeployTask[task_id]
+        stale = DeployTask["name", task_id]
         if stale is None:
             return
         for step in list(stale.steps):
@@ -1502,7 +1502,7 @@ def _resume_deploy_task(job) -> bool:
         return False
     list(DeployStep.instances())
     list(DeployTask.instances())
-    task = DeployTask[task_id]
+    task = DeployTask["name", task_id]
     if task is None:
         jlog(job.name).warning(f"deploy task {task_id} recorded on the job is missing; rebuilding")
         return False
@@ -1766,7 +1766,7 @@ def _serialize_deploy_task(task: DeployTask) -> DeployTaskView:
 def _upsert_job_ref(job: DeploymentJob) -> None:
     if job is None or not (job.name or "").strip():
         return
-    ref = DeploymentJobRef[job.name]
+    ref = DeploymentJobRef["name", job.name]
     if ref is None:
         ref = DeploymentJobRef(name=job.name)
     ref.caller_principal = job.caller_principal or ""
@@ -1774,7 +1774,7 @@ def _upsert_job_ref(job: DeploymentJob) -> None:
 
 
 def _delete_job_ref(job_id: text) -> None:
-    ref = DeploymentJobRef[(job_id or "").strip()]
+    ref = DeploymentJobRef["name", (job_id or "").strip()]
     if ref is not None:
         ref.delete()
 
@@ -1797,7 +1797,7 @@ def _backfill_job_refs_batch(schedule_next: bool = True) -> None:
             if jid == resume:
                 passed = True
             continue
-        if DeploymentJobRef[jid] is None:
+        if DeploymentJobRef["name", jid] is None:
             _upsert_job_ref(job)
         _resolve_job_realm_name(job)
         last_id = jid
@@ -2006,7 +2006,7 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
 
         # Checked after the preflight awaits, with none before the job is created: another
         # enqueue may have taken this id meanwhile, and overwriting would repoint its canisters.
-        if DeploymentJob[job_id] is not None:
+        if DeploymentJob["name", job_id] is not None:
             return ResultEnqueue(Err=ie("a deployment with this job id already exists; retry in a second"))
 
         if preflight_err:
@@ -2025,7 +2025,7 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
                 created_at=now_s(),
                 completed_at=now_s(),
             )
-            _upsert_job_ref(DeploymentJob[job_id])
+            _upsert_job_ref(DeploymentJob["name", job_id])
             schedule_registry_settlement(job_id, success=False, reason=preflight_err)
             return ResultEnqueue(Ok=EnqueueOk(
                 job_id=job_id, status=initial_status, realm_name=realm_name, network=network,
@@ -2044,7 +2044,7 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
             expected_step_count=expected_steps,
             created_at=now_s(),
         )
-        _upsert_job_ref(DeploymentJob[job_id])
+        _upsert_job_ref(DeploymentJob["name", job_id])
         has_hashes = bool(expected_hashes.get("backend_wasm") or expected_hashes.get("frontend_wasm"))
         jlog(job_id).info(f"enqueued for '{realm_name}' on {network} (extensions={ext_count}, codex={bool(codex_info)}, cli_hashes={has_hashes})")
         if should_kick_provision_on_enqueue(
@@ -2079,7 +2079,7 @@ def take_pre_upgrade_snapshot(args: text) -> Async[ResultTakeSnapshot]:
         if not _caller_may_report():
             return ResultTakeSnapshot(Err=ie("unauthorized: controller or Casals only"))
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultTakeSnapshot(Err=ie(f"unknown job_id: {job_id}"))
         if (job.status or "pending") != "pending":
@@ -2140,7 +2140,7 @@ def get_pending_deployments() -> ResultPendingJobs:
 def get_deployment_job_status(job_id: text) -> ResultJobIdStatus:
     try:
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobIdStatus(Err=ie(f"unknown job_id: {job_id}"))
         return ResultJobIdStatus(Ok=_job_to_view(job))
@@ -2158,9 +2158,9 @@ def get_deploy_task_status(job_id: text) -> ResultDeployTaskStatus:
         list(DeploymentJob.instances())
         list(DeployTask.instances())
         list(DeployStep.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
-            direct = DeployTask[job_id]
+            direct = DeployTask["name", job_id]
             if direct is not None:
                 job = task_owner_job(
                     DeploymentJob.instances(), direct.name, direct.target_canister_id,
@@ -2177,7 +2177,7 @@ def get_deploy_task_status(job_id: text) -> ResultDeployTaskStatus:
                 completed_count=nat32(0),
                 total_count=nat32(expected),
             ))
-        task = DeployTask[task_id]
+        task = DeployTask["name", task_id]
         if task is None:
             return ResultDeployTaskStatus(Ok=DeployTaskView(
                 task_id=task_id,
@@ -2206,7 +2206,7 @@ def get_deployment_manifest(job_id: text) -> ResultJobManifest:
     try:
         caller = str(ic.caller())
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobManifest(Err=ie(f"unknown job_id: {job_id}"))
         if not can_view_deployment_manifest(
@@ -2251,7 +2251,7 @@ def list_deployment_jobs(offset: Opt[nat32] = None, limit: Opt[nat32] = None) ->
 
         jobs = []
         for ref in matched:
-            job = DeploymentJob[ref.name]
+            job = DeploymentJob["name", ref.name]
             if job is not None:
                 jobs.append(_job_to_view(job))
         return ResultJobsList(Ok=JobsListOk(jobs=jobs, count=nat32(total)))
@@ -2264,7 +2264,7 @@ def cancel_deployment(job_id: text) -> ResultJobCancel:
         if not _caller_is_registry_or_controller():
             return ResultJobCancel(Err=ie("unauthorized: controller or configured registry only"))
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobCancel(Err=ie(f"unknown job_id: {job_id}"))
         prev = job.status or "pending"
@@ -2293,7 +2293,7 @@ def finalize_deployment(job_id: text) -> ResultJobCancel:
         if not ic.is_controller(ic.caller()):
             return ResultJobCancel(Err=ie("unauthorized: controller only"))
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobCancel(Err=ie(f"unknown job_id: {job_id}"))
         prev = job.status or "pending"
@@ -2315,7 +2315,7 @@ def delete_deployment_job(job_id: text) -> ResultJobCancel:
     try:
         caller = str(ic.caller())
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobCancel(Err=ie(f"unknown job_id: {job_id}"))
         if (job.caller_principal or "") != caller:
@@ -2462,7 +2462,7 @@ def destroy_realm_job(job_id: text) -> Async[ResultJobCancel]:
     try:
         caller = str(ic.caller())
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobCancel(Err=ie(f"unknown job_id: {job_id}"))
         if (job.caller_principal or "") != caller:
@@ -2510,7 +2510,7 @@ def report_deployment_failure(args: text) -> ResultReportFailure:
         if not _caller_may_report():
             return ResultReportFailure(Err=ie("unauthorized: controller or Casals only"))
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultReportFailure(Err=ie(f"unknown: {job_id}"))
         prev = job.status or "pending"
@@ -2637,7 +2637,7 @@ def get_casals_config() -> ResultCasalsConfig:
 
 def _mark_provision_failed(job_id: str, reason: str):
     try:
-        j = DeploymentJob[job_id]
+        j = DeploymentJob["name", job_id]
         if j:
             _fail_job(j, reason or "deployment failed")
     except Exception:
@@ -2682,7 +2682,7 @@ def _reconcile_stranded_extension_jobs() -> None:
                 continue
             recorded = (job.ext_deploy_task_id or "").strip()
             reason = extensions_stall_reason(
-                task=DeployTask[recorded] if recorded else None,
+                task=DeployTask["name", recorded] if recorded else None,
                 backend_canister_id=job.backend_canister_id or "",
                 recorded_task_id=recorded,
                 now_s=now_s(),
@@ -2780,7 +2780,7 @@ def _provision_via_casals_gen(job_id: str):
         raise RuntimeError("casals_canister_id not configured")
 
     list(DeploymentJob.instances())
-    job = DeploymentJob[job_id]
+    job = DeploymentJob["name", job_id]
     if job is None:
         raise RuntimeError(f"unknown job_id: {job_id}")
     status = job.status or "pending"
@@ -2958,7 +2958,7 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
     try:
         caller = str(ic.caller())
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultProvision(Err=ie(f"unknown job_id: {job_id}"))
         is_owner = (job.caller_principal or "") == caller
@@ -2976,7 +2976,7 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
             result = yield registry.deployment_retried(job_id, (job.caller_principal or "").strip())
             _registry_accepted(result)
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None or (job.status or "").lower() != "failed":
             return ResultProvision(Err=ie("the job changed while the retry was being settled; look again"))
         # The next outcome settles again. Same job_id; keep last error so the
@@ -3027,7 +3027,7 @@ def report_canister_ready(args: text) -> Async[ResultReportReady]:
         if not _caller_may_report():
             return ResultReportReady(Err=ie("unauthorized: controller or Casals only"))
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultReportReady(Err=ie(f"unknown: {job_id}"))
         if (job.status or "pending") != "pending":
@@ -3101,7 +3101,7 @@ def report_canister_ready(args: text) -> Async[ResultReportReady]:
     except Exception as e:
         if job_id:
             try:
-                j = DeploymentJob[job_id]
+                j = DeploymentJob["name", job_id]
                 if j and (j.status or "") not in _JOB_TERMINAL_STATUSES:
                     j.status = "failed"
                     j.error = str(e)[:1990]
@@ -3123,7 +3123,7 @@ def report_frontend_verified(args: text) -> Async[ResultReportFrontend]:
         if not _caller_may_report():
             return ResultReportFrontend(Err=ie("unauthorized: controller or Casals only"))
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultReportFrontend(Err=ie(f"unknown: {job_id}"))
         if (job.status or "") in _JOB_TERMINAL_STATUSES:

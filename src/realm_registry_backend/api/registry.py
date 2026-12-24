@@ -51,7 +51,7 @@ def register_realm_by_caller(
     if realm_id != caller and not is_installer(caller) and not ic.is_controller(ic.caller()):
         return {"success": False, "error": f"Caller {caller} may not register realm {realm_id}"}
     try:
-        existing = RealmRecord[realm_id]
+        existing = RealmRecord["id", realm_id]
         if existing and existing.publisher:
             return {"success": False, "error": f"'{realm_id}' is a listing without a canister"}
         if existing:
@@ -88,7 +88,7 @@ def register_realm_by_caller(
 
 def get_registered_realm(realm_id: str) -> dict:
     try:
-        realm = RealmRecord[realm_id]
+        realm = RealmRecord["id", realm_id]
         if realm is None:
             return {"success": False, "error": f"Realm '{realm_id}' not found"}
         return {"success": True, "realm": realm.to_dict()}
@@ -98,7 +98,7 @@ def get_registered_realm(realm_id: str) -> dict:
 
 def remove_registered_realm(realm_id: str) -> dict:
     try:
-        realm = RealmRecord[realm_id]
+        realm = RealmRecord["id", realm_id]
         if realm is None:
             return {"success": False, "error": f"Realm '{realm_id}' not found"}
         if not caller_may_manage(realm_id, str(ic.caller()), ic.is_controller(ic.caller())):
@@ -135,7 +135,7 @@ def complete_realm_setup(realm_backend_canister_id: str) -> dict:
             "error": f"Caller {caller} does not match realm backend {realm_id}",
         }
     try:
-        realm = RealmRecord[realm_id]
+        realm = RealmRecord["id", realm_id]
         if realm is None:
             return {"success": False, "error": f"Realm '{realm_id}' not found"}
         realm.listing_status = "live"

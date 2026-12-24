@@ -46,7 +46,7 @@ def create_invitations(entries: list, now: float) -> dict:
             return {"Err": problem}
     created = 0
     for entry in entries:
-        if InvitationCode[entry["hash"]]:
+        if InvitationCode["code_hash", entry["hash"]]:
             continue
         InvitationCode(
             code_hash=entry["hash"],
@@ -66,11 +66,11 @@ def redeem_invitation(code: str, caller: str, now: float) -> dict:
     """Activate *caller* with the code and add its credits, in one step."""
     if not caller or caller == ANONYMOUS:
         return {"Err": "sign in to redeem an invitation code"}
-    if ActivatedPrincipal[caller]:
+    if ActivatedPrincipal["principal_id", caller]:
         return {"Ok": "Already activated"}
 
     code_hash = hash_code(code)
-    invitation = InvitationCode[code_hash]
+    invitation = InvitationCode["code_hash", code_hash]
     if not invitation:
         return {"Err": "Invalid invitation code"}
     if invitation.redeemed_by:

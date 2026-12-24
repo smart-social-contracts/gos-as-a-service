@@ -72,7 +72,7 @@ def version_published(version: str, backend_wasm_url: str) -> None:
     republish), dated by the IC's clock (``time.time()`` reads 0 in this canister), with its release page when the
     wasm is a GitHub release asset. Called from that update, which the feed must never fail."""
     try:
-        if VersionInfo[version] is None:
+        if VersionInfo["id", version] is None:
             version_released(version, release_notes_url(backend_wasm_url), int(ic.time() / 1_000_000_000))
     except Exception as e:
         logger.error(f"activity: version {version}: {e}")
@@ -152,7 +152,7 @@ def _view(entry, shown_realms: dict):
     realm_id = entry.realm_id or ""
     if realm_id and entry.kind != "realm_removed":
         if realm_id not in shown_realms:
-            shown_realms[realm_id] = shows(RealmRecord[realm_id])
+            shown_realms[realm_id] = shows(RealmRecord["id", realm_id])
         if not shown_realms[realm_id]:
             return None
     values = json.loads(entry.values or "{}")

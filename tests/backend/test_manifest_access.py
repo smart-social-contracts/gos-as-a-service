@@ -222,7 +222,7 @@ def test_enqueue_stores_the_chosen_stand_so_every_later_pass_finds_it():
 
 def test_enqueue_refuses_a_job_id_that_already_exists_right_before_creating_the_job():
     source = _endpoint_source("enqueue_deployment")
-    refused = source.index("if DeploymentJob[job_id] is not None:")
+    refused = source.index('if DeploymentJob["name", job_id] is not None:')
     # No await may sit between the check and the creation, or another enqueue could take the id.
     assert source.index("_cycles_preflight_gen(") < refused < source.index("_create_job(")
 

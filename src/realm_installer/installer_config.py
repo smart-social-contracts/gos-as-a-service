@@ -48,7 +48,7 @@ def require_casals_for_destroy(casals_id: str = "") -> str:
 
 def get_config() -> InstallerConfig:
     list(InstallerConfig.instances())
-    cfg = InstallerConfig["singleton"]
+    cfg = InstallerConfig["key", "singleton"]
     if cfg is None:
         cfg = InstallerConfig(key="singleton")
     return cfg

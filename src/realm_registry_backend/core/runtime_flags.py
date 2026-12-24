@@ -44,7 +44,7 @@ def _config_key(flag_attr: str) -> str:
 
 
 def get_network(default: str = "") -> str:
-    cfg = RegistryConfig[_config_key(_NETWORK_KEY)]
+    cfg = RegistryConfig["key", _config_key(_NETWORK_KEY)]
     if cfg and cfg.value:
         return cfg.value
     return default
@@ -54,7 +54,7 @@ def get_flag(name: str, default: bool = False) -> bool:
     """A stored flag. In the production build every test flag reads as off, stored or not."""
     if name not in _ORDINARY_ATTRS and not build_variant.honours_test_settings():
         return False
-    cfg = RegistryConfig[_config_key(name)]
+    cfg = RegistryConfig["key", _config_key(name)]
     if cfg is None:
         return default
     return cfg.value.strip().lower() in ("true", "1", "yes")
@@ -89,7 +89,7 @@ def is_assistant_experimental_notice_enabled(network: str | None = None) -> bool
 def _set_flag(name: str, value: bool) -> None:
     key = _config_key(name)
     val = "true" if value else "false"
-    cfg = RegistryConfig[key]
+    cfg = RegistryConfig["key", key]
     if cfg:
         cfg.value = val
     else:
@@ -109,7 +109,7 @@ def apply_test_flags(flags: dict, network: str | None = None) -> None:
 
     if network is not None:
         key = _config_key(_NETWORK_KEY)
-        cfg = RegistryConfig[key]
+        cfg = RegistryConfig["key", key]
         if cfg:
             cfg.value = network
         else:
