@@ -57,6 +57,7 @@ export interface CasalsService {
   'orchestra_get' : ActorMethod<[string], string>,
   'stand_create' : ActorMethod<[string], string>,
   'stand_destroy' : ActorMethod<[string], string>,
+  'subnet_list' : ActorMethod<[string], string>,
 }
 export interface CreateCanisterArgs { 'settings' : [] | [CanisterSettings] }
 export interface CreateCanisterResult { 'canister_id' : Principal }
@@ -132,7 +133,7 @@ export interface EnqueueOk {
 }
 export interface FileRegistryService {
   'get_extension_manifest' : ActorMethod<[string], string>,
-  'latest_version' : ActorMethod<[string], string>,
+  'get_file_chunk_icc' : ActorMethod<[string, string, string, string], string>,
 }
 export type GenericResult = { 'Ok' : string } |
   { 'Err' : string };
@@ -345,6 +346,9 @@ export interface RealmInstallerService {
   'enqueue_deployment' : ActorMethod<[string], RResultEnqueue>,
   'provision_via_casals' : ActorMethod<[string], RResultProvision>,
 }
+export interface RealmReadService {
+  'read' : ActorMethod<[string, string], string>,
+}
 export interface RealmRecord {
   'id' : string,
   'url' : string,
@@ -355,6 +359,7 @@ export interface RealmRecord {
   'backend_url' : string,
   'frontend_canister_id' : string,
   'users_count' : bigint,
+  'unlisted' : [] | [boolean],
 }
 export interface RealmRegistryService {
   'deployment_failed' : ActorMethod<[string, string, string], string>,

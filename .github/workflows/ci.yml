@@ -141,7 +141,12 @@ jobs:
         run: |
           [ -f "$BASILISK_TEMPLATE_WASM" ] || { echo "::error::no pinned template: basilisk would fetch its own"; exit 1; }
           export PATH="$PWD/.venv-basilisk/bin:$PATH"
+          # The builds write both .did files again; one written elsewhere then shows as a deletion, not a clean diff
+          rm src/realm_registry_backend/realm_registry_backend.did src/realm_installer/realm_installer.did
           icp deploy realm_registry_backend realm_installer --yes
+      # The declarations and the release take the committed .did files: they must be what the build emits.
+      - name: The build emits the committed .did files
+        run: git diff --exit-code -- src/realm_registry_backend/realm_registry_backend.did src/realm_installer/realm_installer.did
       - name: realm_installer API tests
         run: python3 tests/integration/test_realm_installer_api.py
       - name: Stop the local network

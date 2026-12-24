@@ -57,6 +57,7 @@ export interface CasalsService {
   'orchestra_get' : ActorMethod<[string], string>,
   'stand_create' : ActorMethod<[string], string>,
   'stand_destroy' : ActorMethod<[string], string>,
+  'subnet_list' : ActorMethod<[string], string>,
 }
 export interface CreateCanisterArgs { 'settings' : [] | [CanisterSettings] }
 export interface CreateCanisterResult { 'canister_id' : Principal }
@@ -132,6 +133,7 @@ export interface EnqueueOk {
 }
 export interface FileRegistryService {
   'get_extension_manifest' : ActorMethod<[string], string>,
+  'get_file_chunk_icc' : ActorMethod<[string, string, string, string], string>,
 }
 export type GenericResult = { 'Ok' : string } |
   { 'Err' : string };
@@ -344,6 +346,9 @@ export interface RealmInstallerService {
   'enqueue_deployment' : ActorMethod<[string], RResultEnqueue>,
   'provision_via_casals' : ActorMethod<[string], RResultProvision>,
 }
+export interface RealmReadService {
+  'read' : ActorMethod<[string, string], string>,
+}
 export interface RealmRecord {
   'id' : string,
   'url' : string,
@@ -367,10 +372,8 @@ export interface RealmRegistryService {
   'remove_realm' : ActorMethod<[string], string>,
 }
 export interface RealmTargetService {
-  'install_codex_from_registry' : ActorMethod<[string], string>,
-  'install_extension_from_registry' : ActorMethod<[string], string>,
-  'resync_extension_frontends' : ActorMethod<[string], string>,
-  'run_codex_init' : ActorMethod<[string], string>,
+  'read' : ActorMethod<[string, string], string>,
+  'run' : ActorMethod<[string, string], string>,
 }
 export type RejectionCode = { 'NoError' : null } |
   { 'CanisterError' : null } |

@@ -75,6 +75,19 @@ def test_every_backend_build_takes_one_hash_seed(monkeypatch):
     assert [env["PYTHONHASHSEED"] for env in seen] == ["0"]
 
 
+def test_ci_checks_that_the_build_emits_the_committed_did_files():
+    dids = [
+        "src/realm_registry_backend/realm_registry_backend.did",
+        "src/realm_installer/realm_installer.did",
+    ]
+    steps = runs("ci.yml", "integration")
+    built = next(
+        i for i, r in enumerate(steps) if "icp deploy realm_registry_backend" in r
+    )
+    assert steps[built].index("rm " + " ".join(dids)) < steps[built].index("icp deploy")
+    assert steps[built + 1] == "git diff --exit-code -- " + " ".join(dids)
+
+
 @pytest.fixture
 def cache(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
