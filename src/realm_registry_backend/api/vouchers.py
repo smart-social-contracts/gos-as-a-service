@@ -69,8 +69,8 @@ def issue_voucher(checksum: str, credits: int, *, is_controller: bool) -> dict:
         return {"success": False, "error": str(exc)}
     if Voucher[stored]:
         return {"success": False, "error": "voucher already issued"}
-    Voucher(checksum=stored, credits=amount, redeemer="", redeemed_at=0.0)
-    logger.info(f"issued voucher {stored[:16]} credits={amount}")
+    voucher = Voucher(checksum=stored, credits=amount, redeemer="", redeemed_at=0.0)
+    logger.info(f"issued voucher #{voucher._id} credits={amount}")
     return {"success": True, "checksum": stored, "credits": amount}
 
 
@@ -115,7 +115,7 @@ def redeem_voucher(code: str, caller: str) -> dict:
     credits = credit_caller(caller, amount, "Voucher")
     voucher.redeemer = caller
     voucher.redeemed_at = _now()
-    logger.info(f"redeemed voucher {stored[:16]} by {caller}")
+    logger.info(f"redeemed voucher #{voucher._id} credits={amount}")
     return {
         "success": True,
         "message": f"Successfully redeemed {amount} credits",

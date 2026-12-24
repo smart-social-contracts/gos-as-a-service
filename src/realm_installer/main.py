@@ -98,6 +98,7 @@ from bootstrap import (
     CASALS_FIELDS,
     setup_install_args,
     setup_install_payload,
+    step_args_for_log,
     realm_test_mode_payload,
     tokens_payload,
     uses_realms_bootstrap,
@@ -979,7 +980,7 @@ def _execute_step(task, step):
     jlog(task.name).info(f"step {step.idx} ({step.kind} '{step.label}') starting → target={task.target_canister_id}")
     try:
         args = json.loads(step.args_json or "{}")
-        jlog(task.name).info(f"step {step.idx} args: {step.args_json[:200]}")
+        jlog(task.name).info(f"step {step.idx} args: {json.dumps(step_args_for_log(args))[:200]}")
 
         if step.kind == "setup_install":
             yield from _execute_setup_install(task, step, args)
@@ -1075,7 +1076,7 @@ def _execute_setup_install(task, step, args):
         _fail_step(task, step, problem)
         return
     jlog(task.name).info(
-        f"setup_step install on {backend_id}: founder={payload['founder'][:8]}…, "
+        f"setup_step install on {backend_id}: "
         f"network={payload['network'] or '–'}, can_test_mode={payload['can_test_mode']}"
     )
     _reply, error = yield from _realm_call(backend_id, "setup_step", payload)
@@ -1101,7 +1102,7 @@ def _execute_founder_admin(task, step, args):
     if problem:
         _fail_step(task, step, problem)
         return
-    jlog(task.name).info(f"role_assign {payload['profile']} to founder {payload['user'][:8]}… on {backend_id}")
+    jlog(task.name).info(f"role_assign {payload['profile']} to the founder on {backend_id}")
     _reply, error = yield from _realm_call(backend_id, "role_assign", payload)
     _finish_realm_step(task, step, error, payload)
 
@@ -1220,8 +1221,7 @@ def _execute_enter_setup(task, step, args):
         return
 
     jlog(task.name).info(
-        f"entering setup on backend {backend_id}: creator={creator[:8]}…, "
-        f"registry={registry_id or '–'}"
+        f"entering setup on backend {backend_id}: registry={registry_id or '–'}"
     )
     environment = (args.get("environment") or "").strip()
     setup_arg = build_enter_setup_candid(creator, registry_id, environment)
@@ -2325,7 +2325,7 @@ def delete_deployment_job(job_id: text) -> ResultJobCancel:
             return ResultJobCancel(Err=ie(f"cannot delete job with status '{prev}'"))
         job.delete()
         _delete_job_ref(job_id)
-        jlog(job_id).info(f"deleted by owner ({caller})")
+        jlog(job_id).info("deleted by its owner")
         return ResultJobCancel(Ok=JobStatusAck(job_id=job_id, prev_status=prev, status="deleted", noop=False))
     except Exception as e:
         return ResultJobCancel(Err=ie(str(e)))
@@ -2492,7 +2492,7 @@ def destroy_realm_job(job_id: text) -> Async[ResultJobCancel]:
 
         job.delete()
         _delete_job_ref(job_id)
-        jlog(job_id).info(f"destroyed alpha realm by owner ({caller})")
+        jlog(job_id).info("destroyed alpha realm at its owner's request")
         return ResultJobCancel(Ok=JobStatusAck(
             job_id=job_id, prev_status=prev, status="destroyed", noop=False,
         ))

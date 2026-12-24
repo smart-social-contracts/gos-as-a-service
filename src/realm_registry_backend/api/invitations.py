@@ -91,7 +91,5 @@ def redeem_invitation(code: str, caller: str, now: float) -> dict:
     )
     if credits:
         credit_caller(caller, credits, "Invitation")
-    logger.info(
-        f"principal {caller} activated with invitation {code_hash[:16]} credits={credits}"
-    )
+    logger.info(f"activated an account with invitation #{invitation._id} credits={credits}")
     return {"Ok": f"Account activated, {credits} credits added"}

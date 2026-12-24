@@ -144,6 +144,15 @@ def setup_install_args(manifest: dict, backend_id: str) -> dict:
     }
 
 
+# The step-argument fields that name a person. A step keeps them; its log lines leave them out.
+PERSON_FIELDS = ("founder", "creator_principal")
+
+
+def step_args_for_log(args: dict) -> dict:
+    """A step's arguments without the fields that name a person."""
+    return {k: v for k, v in args.items() if k not in PERSON_FIELDS}
+
+
 def founder_error(founder: str) -> str:
     """Why ``founder`` cannot be the realm's founder, or ""."""
     founder = (founder or "").strip()

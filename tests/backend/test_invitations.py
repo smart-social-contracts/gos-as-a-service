@@ -4,6 +4,7 @@ import copy
 
 import pytest
 from ic_python_db.schema import build_schema, diff_schemas
+from ic_python_logging import clear_logs, get_logs
 
 from realm_registry_backend.api import invitations
 from realm_registry_backend.api.invitations import (
@@ -46,6 +47,19 @@ def test_redeem_activates_and_credits_once():
     assert second == {"Err": "This invitation code has already been used"}
     assert ActivatedPrincipal[OTHER] is None
     assert UserCredits[OTHER] is None
+
+
+def test_redeeming_logs_the_invitation_row_not_its_hash_or_the_caller():
+    _clear()
+    _invite("LOGGED1", credits=30)
+    clear_logs()
+
+    redeem_invitation("LOGGED1", CALLER, NOW)
+
+    row = InvitationCode[hash_code("LOGGED1")]._id
+    messages = [entry["message"] for entry in get_logs(logger_name="invitations")]
+    assert messages == [f"activated an account with invitation #{row} credits=30"]
+    assert not [m for m in messages if CALLER[:8] in m or hash_code("LOGGED1")[:8] in m]
 
 
 def test_code_is_spent_before_credits_are_added(monkeypatch):
