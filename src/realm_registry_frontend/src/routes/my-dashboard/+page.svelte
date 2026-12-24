@@ -733,7 +733,9 @@
               {:else}
                 <div class="balance-value">{balance}</div>
               {/if}
-              <div class="balance-unit">{$_('dashboard.credits_unit')}</div>
+              {#if balance !== null || loadingCredits}
+                <div class="balance-unit">{$_('dashboard.credits_unit')}</div>
+              {/if}
             </div>
 
             <div class="usage-summary">
