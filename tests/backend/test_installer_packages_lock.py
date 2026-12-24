@@ -39,7 +39,7 @@ def ref_for(data, version=GOS):
 ORDER = {"codex": {"package": "codex-a", "version": "1.0.0"}, "extensions": [{"id": "ext-a"}]}
 
 
-def run(installer, *, data=None, published=None, order=ORDER, deps=(), realm_refuses=None, **world):
+def run(installer, *, data=None, published=None, order=ORDER, deps=(), realm_refuses=None, prepare=None, **world):
     """One deployment of ``order`` whose registry names the list ``published`` (by default, the one the file
     registry holds); ``data`` is what the file registry holds at the list's place."""
     data = lock_bytes() if data is None else data
@@ -50,6 +50,8 @@ def run(installer, *, data=None, published=None, order=ORDER, deps=(), realm_ref
         sim.manifests[("codex-a", "1.0.0")] = {"id": "codex-a", "version": "1.0.0", "dependencies": list(deps)}
         for key, value in world.items():
             setattr(sim, key, value)
+        if prepare:
+            prepare(sim)
 
     return simulate(installer, realms=1, realm_fields=order, realm_refuses=realm_refuses,
                     manifest_fields={packages_lock.MANIFEST_KEY: published}, before=before)

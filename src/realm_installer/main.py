@@ -893,6 +893,8 @@ def _count_expected_steps(manifest: dict, backend_id: str = "", frontend_id: str
         count += 2 if uses_realms_bootstrap(manifest) else 1  # + founder_admin
     if uses_realms_bootstrap(manifest) and (has_pair or deploy_scope == "both"):
         count += 2  # setup_infrastructure + grant_frontend_access
+        if manifest.get(packages_lock.MANIFEST_KEY):
+            count += 1  # trust_pins
     if not manifest_has_codex_block(manifest):
         return count
     realm_info = manifest.get("realm") or {}
@@ -972,6 +974,15 @@ def _build_steps(task, manifest: dict) -> list:
             status="pending",
         ))
         idx += 1
+    lock = manifest.get(packages_lock.MANIFEST_KEY)
+    if lock and uses_realms_bootstrap(manifest) and frontend_id and backend_id:
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: trust_pins backend={backend_id}")
+        steps.append(DeployStep(
+            task=task, idx=idx, kind="trust_pins", label="trust_pins",
+            args_json=json.dumps({"backend_canister_id": backend_id, **lock}),
+            status="pending",
+        ))
+        idx += 1
     _log.info(f"[{public_job_label(task.name)}] built {len(steps)} total steps")
     return steps
 
@@ -1020,6 +1031,10 @@ def _execute_step(task, step):
 
         if step.kind in ("extension", "codex"):
             yield from _execute_package_install(task, step, args)
+            return
+
+        if step.kind == "trust_pins":
+            yield from _execute_trust_pins(task, step, args)
             return
 
         step.error = f"unknown kind: {step.kind}"
@@ -1230,6 +1245,46 @@ def _execute_package_install(task, step, args):
     jlog(task.name).info(f"step {step.idx} calling {op} {package_id}@{version}" + (f" {checksum}" if checksum else ""))
     reply, error = yield from _realm_call(task.target_canister_id, op, payload)
     _finish_realm_step(task, step, error, {**reply, "version": version, **({"checksum": checksum} if checksum else {})})
+
+
+def _execute_trust_pins(task, step, args):
+    """Pin the digest of every package of the deployment's list in the realm's ``trusted_approvers``, while the realm
+    is in setup, so that the setup wizard installs the list's packages, and only those, with approval on.
+
+    ``setup_step trust_policy`` replaces the approvers the realm has, so they are read first (``setup_state``) and
+    kept, the list's digests after them; a realm that has them all is left as it is. The list is read again and
+    used only when its bytes still have the SHA-256 the deployment names.
+    """
+    backend_id = (args.get("backend_canister_id") or "").strip()
+    try:
+        ref = packages_lock.requested({packages_lock.MANIFEST_KEY: {k: args.get(k) for k in ("gos_version", "sha256")}})
+        problem = yield from _setup_stage_problem(backend_id)
+        if problem:
+            _fail_step(task, step, problem)
+            return
+        namespace, path = packages_lock.location(ref["gos_version"])
+        data = yield from _read_registry_file(task.registry_canister_id, namespace, path, packages_lock.BYTES_MAX)
+        digests = [entry["digest"] for entry in packages_lock.read(data, ref).values()]
+    except packages_lock.ListError as e:
+        _fail_step(task, step, str(e))
+        return
+    state, error = yield from _realm_call(backend_id, "setup_state", {})
+    have = (state.get("realm") or {}).get("trusted_approvers") if not error else None
+    if error or not isinstance(have, list):
+        _fail_step(task, step, f"setup_state did not say which approvers the realm trusts: {error or state}"[:600])
+        return
+    pins = have + [d for d in digests if d not in have]
+    if pins == have:
+        _finish_realm_step(task, step, "", {"pinned": 0, "trusted_approvers": len(have)})
+        return
+    jlog(task.name).info(f"setup_step trust_policy: {len(pins) - len(have)} digests of the list of GOS "
+                         f"{ref['gos_version']} pinned after the {len(have)} approvers the realm trusts")
+    reply, error = yield from _realm_call(
+        backend_id, "setup_step", {"step": "trust_policy", "trusted_approvers": pins})
+    kept = (reply.get("realm") or {}).get("trusted_approvers")
+    if not error and isinstance(kept, list) and any(p not in kept for p in pins):
+        error = "the realm did not keep every pin it was sent"
+    _finish_realm_step(task, step, error, {"pinned": len(pins) - len(have), "trusted_approvers": len(pins)})
 
 
 def _execute_enter_setup(task, step, args):
@@ -1668,6 +1723,21 @@ def _start_extensions_for_job(job, manifest: dict, baton_canister_id: str = "", 
         ext_manifest["gos"] = gos
     ext_list = []
     codex_list = []
+    packages, lock_ref = None, None
+    try:
+        lock_ref = packages_lock.requested(manifest)
+        if lock_ref is not None:
+            namespace, path = packages_lock.location(lock_ref["gos_version"])
+            data = yield from _read_registry_file(registry_id, namespace, path, packages_lock.BYTES_MAX)
+            packages = packages_lock.read(data, lock_ref)
+            ext_manifest[packages_lock.MANIFEST_KEY] = lock_ref
+            jlog(job.name).info(
+                f"list of packages of GOS {lock_ref['gos_version']}: {len(packages)} packages, "
+                f"sha256 {lock_ref['sha256']}")
+    except packages_lock.ListError as e:
+        jlog(job.name).error(str(e))
+        _fail_job(job, str(e))
+        return
     has_codex_block = manifest_has_codex_block(manifest)
     if has_codex_block:
         ext_list, codex_list = resolve_legacy_install_lists(realm_info)
@@ -1692,21 +1762,6 @@ def _start_extensions_for_job(job, manifest: dict, baton_canister_id: str = "", 
         for package in ext_list + codex_list:  # only the list names a digest, never the order
             for key in _LISTED_KEYS:
                 package.pop(key, None)
-        packages, lock_ref = None, None
-        try:
-            lock_ref = packages_lock.requested(manifest)
-            if lock_ref is not None:
-                namespace, path = packages_lock.location(lock_ref["gos_version"])
-                data = yield from _read_registry_file(registry_id, namespace, path, packages_lock.BYTES_MAX)
-                packages = packages_lock.read(data, lock_ref)
-                ext_manifest[packages_lock.MANIFEST_KEY] = lock_ref
-                jlog(job.name).info(
-                    f"list of packages of GOS {lock_ref['gos_version']}: {len(packages)} packages, "
-                    f"sha256 {lock_ref['sha256']}")
-        except packages_lock.ListError as e:
-            jlog(job.name).error(str(e))
-            _fail_job(job, str(e))
-            return
 
         seen = {str(e.get("id")) for e in ext_list if e.get("id")}
         for cdx in codex_list:

@@ -146,6 +146,7 @@ class SimulatedIC:
         self.manifests = {}  # (package id, version) -> the manifest get_extension_manifest answers with
         self.chunk_bytes = 128 * 1024  # what one get_file_chunk_icc sends at most
         self.manifest_fields = {}  # what each requested manifest holds besides the sim's own fields
+        self.trusted_approvers = {}  # backend -> the realm's trusted_approvers, as setup_step trust_policy left them
 
     # -- the ic.* surface the installer uses --------------------------------
     def time(self):
@@ -237,6 +238,12 @@ class SimulatedIC:
         refusal = self.realm_refuses(call) if self.realm_refuses else None
         if refusal:
             return {"Ok": json.dumps({"ok": False, "error": refusal})}
+        if call.method == "run" and call.args[0] in ("setup_state", "setup_step"):
+            args = json.loads(call.args[1] or "{}")
+            if call.args[0] == "setup_step" and args.get("step") == "trust_policy" and "trusted_approvers" in args:
+                self.trusted_approvers[call.target] = list(args["trusted_approvers"])  # replaces, as the realm does
+            return {"Ok": json.dumps({"ok": True, "status": self.realm_status,
+                                      "realm": {"trusted_approvers": self.trusted_approvers.get(call.target, [])}})}
         if call.method == "run" and call.args[0] == "frontend_pin":  # the realm pins its folders on its frontend
             frontend = call.target.replace("-backend", "-frontend")
             self.pinned[frontend] = ["/ext/", "/custom/"]

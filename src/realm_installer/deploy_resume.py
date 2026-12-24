@@ -29,6 +29,7 @@ BOOTSTRAP_STEP_KINDS = (
     "setup_infrastructure",
     "grant_frontend_access",
     "codex",
+    "trust_pins",
 )
 
 # Task statuses the step runner will not pick up again (mirrors

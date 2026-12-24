@@ -209,6 +209,7 @@ def test_bootstrap_kinds_cover_one_shot_and_requested_codex_steps():
         "setup_infrastructure",
         "grant_frontend_access",
         "codex",
+        "trust_pins",
     )
 
 
