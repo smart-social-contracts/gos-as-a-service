@@ -37,7 +37,7 @@ decided.
 | cancel_deployment | refused | refused | refused | refused | allowed | refused | allowed | the configured registry or a controller (AGENTS.md) |
 | finalize_deployment | refused | refused | refused | refused | refused | refused | allowed | controller only |
 | delete_deployment_job | refused | refused | allowed | refused | refused | refused | refused | a failed job: its owner only |
-| destroy_realm_job | refused | refused | allowed | refused | refused | refused | refused | an alpha realm: its owner only |
+| destroy_realm_job | refused | refused | open Q2: code fails | refused | refused | refused | refused | an alpha realm: its owner only; the conductor refuses (Q2) |
 | report_deployment_failure | refused | refused | refused | refused | refused | allowed | allowed | Casals or a controller (AGENTS.md) |
 | configure | refused | refused | refused | refused | refused | refused | allowed | controller only |
 | get_installer_config | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public: the deploy precondition reads it (AGENTS.md) |
@@ -53,7 +53,11 @@ decided.
 
 ## Open questions
 
-None.
+- **Q2.** Destroying a realm: the installer lets the owner of a completed alpha realm call `destroy_realm_job`, but the
+  conductor refuses the installer's `stand_destroy` ("unauthorized: needs stand.delete": the sheets give it only
+  `stand.create`), and once built the stand's canisters belong to its baton, which the conductor cannot destroy. The
+  owner reads "Deleting a realm isn't available yet. Nothing was changed." and nothing changes. Decided 24 Dec: no
+  `stand.delete` grant in this release; deleting a realm needs a design (baton or multisig) for the next one.
 
 ## Decided
 

@@ -148,6 +148,7 @@ class SimulatedIC:
         self.manifest_fields = {}  # what each requested manifest holds besides the sim's own fields
         self.trusted_approvers = {}  # backend -> the realm's trusted_approvers, as setup_step trust_policy left them
         self.refused = []  # what enqueue_deployment answered each request it refused with
+        self.casals_grants = {"stand.create"}  # what the conductor lets the installer do: the sheets' created_by
 
     # -- the ic.* surface the installer uses --------------------------------
     def time(self):
@@ -288,7 +289,17 @@ class SimulatedIC:
             self.stands.setdefault(stand, self.t)
             return {"ok": True, "created": created}
         if call.method == "orchestra_get":
-            return self._orchestra(json.loads(call.args[0])["stand"])
+            stand = json.loads(call.args[0]).get("stand")
+            if stand is not None:
+                return self._orchestra(stand)
+            trees = [self._orchestra(name) for name in self.stands]  # the whole tree: every stand declared
+            return {"ok": True, "canisters": [c for t in trees for c in t["canisters"]],
+                    "stands": [s for t in trees for s in t["stands"]]}
+        if call.method == "stand_destroy":  # as Casals' stands.stand_destroy answers it
+            if "stand.delete" not in self.casals_grants:
+                return {"ok": False, "error": "unauthorized: needs stand.delete"}
+            stand = json.loads(call.args[0])["stand"]
+            return {"ok": True, "swept": 2 if self.stands.pop(stand, None) is not None else 0}
         return {"ok": True}
 
     def _orchestra(self, stand):

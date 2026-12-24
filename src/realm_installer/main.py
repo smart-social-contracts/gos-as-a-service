@@ -2632,6 +2632,12 @@ def _destroy_realm_canisters_gen(job, job_id: text, backend_id: text, frontend_i
         raise RuntimeError(f"casals could not destroy all canisters: {errors}")
 
 
+# What the owner of a realm reads when the conductor will not destroy its stand: the installer holds no stand.delete,
+# and the stand's canisters belong to its baton once built. Nothing has changed by then.
+DESTROY_UNAVAILABLE = "Deleting a realm isn't available yet. Nothing was changed."
+_CONDUCTOR_KEEPS_THE_STAND = ("needs stand.delete", "not the conductor; the conductor cannot destroy it")
+
+
 @update
 def destroy_realm_job(job_id: text) -> Async[ResultJobCancel]:
     """Destroy an alpha-stage realm owned by the caller.
@@ -2664,7 +2670,13 @@ def destroy_realm_job(job_id: text) -> Async[ResultJobCancel]:
             ))
 
         frontend_id = (job.frontend_canister_id or "").strip()
-        yield from _destroy_realm_canisters_gen(job, job_id, backend_id, frontend_id)
+        try:
+            yield from _destroy_realm_canisters_gen(job, job_id, backend_id, frontend_id)
+        except RuntimeError as e:
+            if not any(reason in str(e) for reason in _CONDUCTOR_KEEPS_THE_STAND):
+                raise
+            jlog(job_id).warning(f"destroy refused by the conductor: {str(e)[:300]}")
+            return ResultJobCancel(Err=ie(DESTROY_UNAVAILABLE))
 
         reg_id = (job.registry_canister_id or "").strip()
         if reg_id:
