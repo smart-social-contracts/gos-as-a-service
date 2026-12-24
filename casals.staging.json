@@ -19,8 +19,6 @@
       "casals_url": "https://casals.staging.gos.earth",
       "principals": {
         "operator": "$deployer",
-        "$comment": "access-code slot: admin=CASALS (everything)",
-        "admin": "sha256:0ee72a3fff6256024f93326689d0ac6e371020c41cfa925c30e4dfa63b4d9980",
         "$comment_deployer": "The identity that ran casals up. It is a controller of the governance multisig only.",
         "deployer": "$deployer"
       },
@@ -68,10 +66,6 @@
     "commanders": [
       {
         "principal": "$principal:operator",
-        "permissions": "*"
-      },
-      {
-        "principal": "$principal:admin",
         "permissions": "*"
       }
     ],
