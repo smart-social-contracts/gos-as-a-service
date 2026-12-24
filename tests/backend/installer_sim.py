@@ -319,8 +319,10 @@ class SimulatedIC:
         job_id = call.args[0]
         settle = {
             "deployment_failed": ("failed", lambda: env_config.settle_deployment_failed(job_id, call.args[1], INSTALLER_ID)),
-            "deployment_succeeded": ("succeeded", lambda: env_config.settle_deployment_succeeded(job_id, INSTALLER_ID)),
-            "deployment_retried": ("retried", lambda: env_config.settle_deployment_retried(job_id, INSTALLER_ID)),
+            "deployment_succeeded": ("succeeded", lambda: env_config.settle_deployment_succeeded(
+                job_id, INSTALLER_ID, call.args[1], DEPLOYMENT_COST)),
+            "deployment_retried": ("retried", lambda: env_config.settle_deployment_retried(
+                job_id, INSTALLER_ID, call.args[1], DEPLOYMENT_COST)),
         }.get(call.method)
         if settle is None:
             return "ok"  # register_realm, claim_slug

@@ -16,6 +16,9 @@ from core import build_variant
 from core.models import RegistryConfig
 from core.gos_availability import DEFAULT_ENABLED_GOS, parse_enabled_gos
 from core.release_versions import release_key
+from ic_python_logging import get_logger
+
+_log = get_logger("env_config")
 
 _PORTAL_URL_KEY = "env:portal_url"
 _BILLING_URL_KEY = "env:billing_url"
@@ -253,8 +256,11 @@ def _require_installer(caller: str, action: str) -> dict | None:
     return {"success": False, "error": f"Only the configured installer may {action}"}
 
 
-def settle_deployment_succeeded(job_id: str, caller: str) -> dict:
-    from api.credits import capture_deployment_hold
+def settle_deployment_succeeded(job_id: str, caller: str, requester: str = "", amount: int = 0) -> dict:
+    """Capture the credits held for a deployment that succeeded. One with none held (outside can_test_mode; the
+    installer settles no job a controller enqueued) is kept as unpaid for an operator to see
+    (``list_unpaid_deployments``) and answered as settled, so the installer does not try again and give up."""
+    from api.credits import capture_deployment_hold, record_unpaid_deployment
 
     denied = _require_installer(caller, "report a deployment as succeeded")
     if denied:
@@ -263,8 +269,15 @@ def settle_deployment_succeeded(job_id: str, caller: str) -> dict:
     hold_result = capture_deployment_hold(job_id, "Deployment completed")
     if hold_result.get("success"):
         return {"success": True, "job_id": job_id, "settlement": "captured"}
-    if is_can_test_mode() and "not found" in (hold_result.get("error") or "").lower():
+    error = (hold_result.get("error") or "").lower()
+    if is_can_test_mode() and "not found" in error:
         return {"success": True, "job_id": job_id, "settlement": "skipped_can_test_mode"}
+    if "not found" in error or "already released" in error:
+        kept = record_unpaid_deployment(job_id, (requester or "").strip(), amount,
+                                        "Deployment succeeded with no credits held")
+        if kept.get("success"):
+            _log.error(f"deployment {job_id} of {requester or '?'} succeeded with no credits held: kept as unpaid")
+            return {"success": True, "job_id": job_id, "settlement": "unpaid"}
     return {"success": False, "error": hold_result.get("error", "capture failed")}
 
 
@@ -283,9 +296,11 @@ def settle_deployment_failed(job_id: str, reason: str, caller: str) -> dict:
     return {"success": False, "error": hold_result.get("error", "release failed")}
 
 
-def settle_deployment_retried(job_id: str, caller: str) -> dict:
-    """The installer is retrying a failed job: take its credit hold again."""
-    from api.credits import retake_deployment_hold
+def settle_deployment_retried(job_id: str, caller: str, requester: str = "", amount: int = 0) -> dict:
+    """The installer is retrying a failed job: take its credit hold again. A job with no hold takes a new one from
+    ``requester``'s credits, or the retry is refused; only can_test_mode retries with none (the installer asks
+    nothing for a job a controller enqueued)."""
+    from api.credits import create_deployment_hold, retake_deployment_hold
 
     denied = _require_installer(caller, "report a deployment as retried")
     if denied:
@@ -294,10 +309,17 @@ def settle_deployment_retried(job_id: str, caller: str) -> dict:
     hold_result = retake_deployment_hold(job_id, "Deployment retried")
     if hold_result.get("success"):
         return {"success": True, "job_id": job_id, "settlement": "held"}
-    if "not found" in (hold_result.get("error") or "").lower():
-        # Never held: a controller enqueued it, or the registry runs in can_test_mode. Nothing to take.
+    if "not found" not in (hold_result.get("error") or "").lower():
+        return {"success": False, "error": hold_result.get("error", "hold failed")}
+    if is_can_test_mode():
         return {"success": True, "job_id": job_id, "settlement": "no_hold"}
-    return {"success": False, "error": hold_result.get("error", "hold failed")}
+    requester = (requester or "").strip()
+    if not requester or requester == _ANONYMOUS or amount <= 0:
+        return {"success": False, "error": f"no credits are held for {job_id}, and no account to hold them from"}
+    fresh = create_deployment_hold(requester, job_id, amount, "Deployment retried")
+    if fresh.get("success"):
+        return {"success": True, "job_id": job_id, "settlement": "held"}
+    return {"success": False, "error": fresh.get("error", "hold failed")}
 
 
 def _set_key(key: str, value: str) -> None:

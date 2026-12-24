@@ -189,7 +189,7 @@ from typing import Tuple
 from api.credits import (
     add_user_credits, capture_deployment_hold, create_deployment_hold,
     deduct_user_credits, get_billing_status, get_user_credits,
-    fill_history, get_user_transactions, init_history, release_deployment_hold,
+    drop_provisional_hold, fill_history, get_user_transactions, init_history, move_deployment_hold,
 )
 from api.registry import (
     complete_realm_setup, count_registered_realms, get_registered_realm,
@@ -907,26 +907,39 @@ def request_deployment(manifest_json: text) -> Async[text]:
 
         apply_env_inheritance(manifest)
 
-        installer = RealmInstallerService(Principal.from_str(installer_id))
-        call_result: CallResult = yield installer.enqueue_deployment(json.dumps(manifest))
+        # The credits are held before the installer is asked, under a key of this request, so two requests at once
+        # cannot both count on the same credits; the hold moves to the job the installer creates, or is released.
+        provisional = ""
+        if not skip_credits:
+            provisional = _provisional_hold_key()
+            hold = create_deployment_hold(caller, provisional, DEPLOYMENT_COST_CREDITS,
+                                          f"Realm deployment: {realm_name}", record=False)
+            if not hold.get("success"):
+                return json.dumps({"success": False, "error": hold.get("error", "hold failed")})
 
-        result = _unwrap_enqueue(call_result)
+        installer = RealmInstallerService(Principal.from_str(installer_id))
+        try:
+            call_result: CallResult = yield installer.enqueue_deployment(json.dumps(manifest))
+            result = _unwrap_enqueue(call_result)
+        except Exception as e:
+            result = {"success": False, "error": f"the installer did not answer: {e}"}
+        job_id = (result.get("job_id") or "").strip() if result.get("success") else ""
+        if result.get("success") and not job_id:
+            result = {"success": False, "error": "installer missing job_id"}
         if not result.get("success"):
+            if provisional:
+                drop_provisional_hold(provisional)
             return json.dumps(result)
 
-        job_id = (result.get("job_id") or "").strip()
-        if not job_id:
-            return json.dumps({"success": False, "error": "installer missing job_id"})
-
         if not skip_credits:
-            hold = create_deployment_hold(caller, job_id, DEPLOYMENT_COST_CREDITS,
-                                          f"Realm deployment: {realm_name}")
-            if not hold.get("success"):
+            moved = move_deployment_hold(provisional, job_id)
+            if not moved.get("success"):
+                drop_provisional_hold(provisional)
                 try:
                     yield installer.cancel_deployment(job_id)
                 except Exception:
                     pass
-                return json.dumps({"success": False, "error": hold.get("error", "hold failed")})
+                return json.dumps({"success": False, "error": moved.get("error", "hold failed")})
             result["credits_held"] = DEPLOYMENT_COST_CREDITS
         else:
             result["credits_held"] = 0
@@ -946,6 +959,17 @@ def packages_lock_for(manifest: dict):
     if row is None or not row.packages_lock_sha256:
         return None
     return {"gos_version": version, "sha256": row.packages_lock_sha256}
+
+
+_provisional_holds = 0
+
+
+def _provisional_hold_key() -> str:
+    """A key for the credits a request holds while the installer is asked, unique in this canister: every message
+    of a round reads the same time, so a count tells them apart."""
+    global _provisional_holds
+    _provisional_holds += 1
+    return f"request_{ic.time()}_{_provisional_holds}"
 
 
 def _unwrap_enqueue(raw):
@@ -987,10 +1011,12 @@ def deployment_failed(job_id: text, reason: text, caller_principal: text = "") -
 
 @update
 def deployment_retried(job_id: text, caller_principal: text = "") -> text:
+    """The installer retries ``job_id`` of ``caller_principal``, the job's requester: its credits are held again."""
     try:
         from core.env_config import settle_deployment_retried
 
-        return json.dumps(settle_deployment_retried(job_id, str(ic.caller())))
+        return json.dumps(settle_deployment_retried(job_id, str(ic.caller()), caller_principal,
+                                                    DEPLOYMENT_COST_CREDITS))
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)})
 
@@ -1000,7 +1026,20 @@ def deployment_succeeded(job_id: text, caller_principal: text = "") -> text:
     try:
         from core.env_config import settle_deployment_succeeded
 
-        return json.dumps(settle_deployment_succeeded(job_id, str(ic.caller())))
+        return json.dumps(settle_deployment_succeeded(job_id, str(ic.caller()), caller_principal,
+                                                      DEPLOYMENT_COST_CREDITS))
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)})
+
+@query
+def list_unpaid_deployments() -> text:
+    """The deployments that succeeded with no credits held for them, oldest first: for a controller."""
+    try:
+        if not ic.is_controller(ic.caller()):
+            return json.dumps({"success": False, "error": "Only controllers can list unpaid deployments"})
+        from api.credits import unpaid_deployments
+
+        return json.dumps({"success": True, "deployments": unpaid_deployments()})
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)})
 

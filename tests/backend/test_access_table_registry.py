@@ -303,6 +303,7 @@ CALLS = {
     "publish_version": lambda r: r.publish_version(json.dumps({"version": "0.9.1"})),
     "get_latest_version": lambda r: r.get_latest_version(),
     "list_versions": lambda r: r.list_versions(),
+    "list_unpaid_deployments": lambda r: r.list_unpaid_deployments(),
     "request_upgrade": lambda r: r.request_upgrade(json.dumps({
         "backend_canister_id": REALM, "reported_cycles": 2_000_000_000_000, "current_version": "0.8.0",
         "network": "local"})),

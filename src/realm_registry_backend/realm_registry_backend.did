@@ -183,6 +183,7 @@ service : (text) -> {
   "publish_version" : (text) -> (UpgradeResult);
   "get_latest_version" : () -> (UpgradeResult) query;
   "list_versions" : () -> (text) query;
+  "list_unpaid_deployments" : () -> (text) query;
   "request_upgrade" : (text) -> (text);
   "get_invitation_mode" : () -> (GenericResult) query;
   "is_principal_activated" : (text) -> (GenericResult) query;

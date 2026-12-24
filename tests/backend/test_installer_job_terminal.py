@@ -82,7 +82,7 @@ def test_a_late_deploy_task_does_not_reopen_a_failed_job(installer):
             assert job.status == "registering"
             installer._fail_job(job, "failed by an operator")
 
-        sim.at(144, operator_fails_the_job)  # registering from 143 s to 148 s
+        sim.at(139, operator_fails_the_job)  # registering from 138 s to 143 s
 
     sim = simulate(installer, realms=1, heartbeat_phase_s=600, setup=fail_during_registration)
 

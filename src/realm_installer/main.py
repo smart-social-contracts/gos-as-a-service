@@ -246,6 +246,8 @@ class DeploymentJob(Entity, TimestampedMixin):
     settlement_notified = Integer(default=0)
     # Settlements the registry did not accept; reset by retry_deployment.
     settlement_attempts = Integer(default=0)
+    # 1 when a controller enqueued the job: no credits are held for it, so it is never settled with the registry.
+    enqueued_by_controller = Integer(default=0)
     snapshot_id = String(max_length=200, default="")
     snapshot_taken = Integer(default=0)
     skip_snapshot = Integer(default=0)
@@ -568,6 +570,10 @@ def schedule_registry_settlement(job_id: str, success: bool, reason: str = "", d
             list(DeploymentJob.instances())
             job = DeploymentJob["name", job_id]
             if job is None or int(job.settlement_notified or 0) == 1:
+                return
+            if int(job.enqueued_by_controller or 0):
+                job.settlement_notified = 1  # a controller enqueued it: no credits are held for it
+                jlog(job_id).info("no settlement: a controller enqueued this job, so no credits are held for it")
                 return
             reg_id = (job.registry_canister_id or "").strip()
             if not reg_id:
@@ -2161,6 +2167,11 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         ts = "%04d%02d%02d%02d%02d%02d" % (y, m, d, hh, mm, ss)
         job_id = new_job_id(timestamp=ts, realm_name=realm_name, requester=requester, secret=bytes(secret))
         expected_hashes = manifest.get("expected_hashes", {})
+        if not caller_is_controller:
+            # Packages, the cycles check and the realm's own setting all read the installer's file registry: only a
+            # controller may name another.
+            for block in (manifest, manifest.get("infra") if isinstance(manifest.get("infra"), dict) else {}):
+                block.pop("file_registry_canister_id", None)
         casals_manifest = bool(manifest.get("casals"))
         if casals_manifest:
             # Stored with the job so every later pass (re-kick, retry, destroy) finds the same stand.
@@ -2168,7 +2179,7 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
                 requested=manifest["casals"].get("stand"), realm_slug=_slugify(realm_name),
                 job_id=job_id, enqueuer_is_controller=caller_is_controller,
             )
-            manifest_json = json.dumps(manifest, separators=(",", ":"))
+        manifest_json = json.dumps(manifest, separators=(",", ":"))
         canister_ids = manifest.get("canister_ids") or {}
         expected_steps = _count_expected_steps(
             manifest,
@@ -2206,6 +2217,7 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
                 error=preflight_err[:1990],
                 created_at=now_s(),
                 completed_at=now_s(),
+                enqueued_by_controller=1 if caller_is_controller else 0,
             )
             _upsert_job_ref(DeploymentJob["name", job_id])
             schedule_registry_settlement(job_id, success=False, reason=preflight_err)
@@ -2225,6 +2237,7 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
             expected_frontend_wasm_hash=expected_hashes.get("frontend_wasm", ""),
             expected_step_count=expected_steps,
             created_at=now_s(),
+            enqueued_by_controller=1 if caller_is_controller else 0,
         )
         _upsert_job_ref(DeploymentJob["name", job_id])
         has_hashes = bool(expected_hashes.get("backend_wasm") or expected_hashes.get("frontend_wasm"))
@@ -3029,23 +3042,13 @@ def _provision_via_casals_body(job_id: str, job: DeploymentJob, cfg: InstallerCo
 
     casals = CasalsService(Principal.from_str(casals_id))
 
-    file_registry_id = resolve_file_registry_id(
-        manifest,
-        network=network,
-        configured_id=(cfg.file_registry_id or "").strip() or configured_file_registry_id(network),
-    )
     tree_res: CallResult = yield casals.orchestra_get(json.dumps({"stand": stand}))
     tree = _casals_ok(tree_res)
     # Once declared, the stand's creation cost is already spent; re-checking it on every re-kick fails healthy jobs.
     if not stand_declared(tree, stand):
-        cycles_res: CallResult = yield casals.cycles_get(json.dumps({"canister": FILE_REGISTRY_CANISTER_NAME}))
-        preflight_err = check_cycles_preflight(
-            parse_cycles_report(unwrap_call_result(cycles_res)),
-            casals_canister_id=casals_id,
-            required_conductor_cycles=estimate_conductor_cycles_required(manifest),
-            file_registry_id=file_registry_id,
-            file_registry_min_cycles=configured_cycle_threshold_cycles(),
-        )
+        # The check enqueue_deployment ran, on the same file registry: the stored manifest names one only when a
+        # controller enqueued the job.
+        preflight_err = yield from _cycles_preflight_gen(manifest, cfg)
         if preflight_err:
             raise RuntimeError(preflight_err)
         # What the list and the order decide is checked before a canister exists; the same check runs again once the
@@ -3172,7 +3175,7 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
             # The failure's refund may still arrive after the hold is taken again.
             return ResultProvision(Err=ie("the failure is still being settled with the registry; retry in a few minutes"))
         reg_id = (job.registry_canister_id or "").strip()
-        if reg_id:
+        if reg_id and not int(job.enqueued_by_controller or 0):  # a controller's job holds no credits
             registry = RealmRegistryService(Principal.from_str(reg_id))
             result = yield registry.deployment_retried(job_id, (job.caller_principal or "").strip())
             _registry_accepted(result)

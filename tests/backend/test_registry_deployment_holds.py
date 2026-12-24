@@ -98,7 +98,36 @@ def test_only_the_installer_reports_a_retry():
     assert DeploymentCreditHold[JOB].status == "held"
 
 
-def test_a_retry_of_a_job_that_was_never_held_has_nothing_to_take():
-    out = settle_deployment_retried("job-without-hold", INSTALLER)
+def test_a_retry_of_a_job_that_was_never_held_takes_a_new_hold_from_its_requester():
+    before = balance()
+
+    out = settle_deployment_retried("job-without-hold", INSTALLER, OWNER, 5)
+
+    assert out == {"success": True, "job_id": "job-without-hold", "settlement": "held"}
+    assert DeploymentCreditHold["job-without-hold"].status == "held"
+    assert balance() == before - 5
+
+
+def test_a_retry_of_a_job_that_was_never_held_is_refused_without_the_credits():
+    out = settle_deployment_retried("job-without-hold", INSTALLER, "someone-with-nothing", 5)
+
+    assert out["success"] is False and "no credits" in out["error"].lower()
+    assert DeploymentCreditHold["job-without-hold"] is None
+
+
+def test_a_retry_of_a_job_that_was_never_held_names_whom_to_charge():
+    for requester in ("", "2vxsx-fae"):
+        out = settle_deployment_retried("job-without-hold", INSTALLER, requester, 5)
+        assert out["success"] is False and "no account to hold them from" in out["error"]
+
+
+@pytest.mark.usefixtures("registry_test_build")  # can_test_mode exists in the test build only
+def test_only_test_mode_retries_a_job_with_nothing_held():
+    apply_env_config({"can_test_mode": True})
+    try:
+        out = settle_deployment_retried("job-without-hold", INSTALLER, OWNER, 5)
+    finally:
+        apply_env_config({"can_test_mode": False})
 
     assert out == {"success": True, "job_id": "job-without-hold", "settlement": "no_hold"}
+    assert DeploymentCreditHold["job-without-hold"] is None

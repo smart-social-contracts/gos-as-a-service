@@ -568,6 +568,7 @@ export interface _SERVICE {
   'list_listings' : ActorMethod<[bigint, bigint], string>,
   'list_pending_pretty_hostnames' : ActorMethod<[], string>,
   'list_realms' : ActorMethod<[], Array<RealmRecord>>,
+  'list_unpaid_deployments' : ActorMethod<[], string>,
   'list_versions' : ActorMethod<[], string>,
   'listing_publish' : ActorMethod<[string], string>,
   'my_voucher_redemptions' : ActorMethod<[], string>,

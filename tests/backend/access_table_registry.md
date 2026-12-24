@@ -65,6 +65,7 @@ holds an open cell to what the code does today, so it stays visible until the qu
 | publish_version | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only |
 | get_latest_version | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public release catalog |
 | list_versions | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public release catalog |
+| list_unpaid_deployments | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only: deployments that succeeded with no credits held |
 | request_upgrade | refused | refused | refused | refused | allowed | refused | refused | refused | refused | refused | a realm upgrades itself |
 | get_invitation_mode | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public |
 | is_principal_activated | refused | refused | allowed | refused | refused | refused | refused | refused | refused | allowed | invitation mode on, names the user: the user or a controller |

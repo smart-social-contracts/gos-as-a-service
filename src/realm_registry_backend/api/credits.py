@@ -168,7 +168,10 @@ def get_user_transactions(principal_id: str, limit: int = 50) -> dict:
 
 
 def create_deployment_hold(principal_id: str, job_id: str, amount: int,
-                           description: str = "Deployment hold") -> dict:
+                           description: str = "Deployment hold", record: bool = True) -> dict:
+    """Hold ``amount`` credits of ``principal_id`` for ``job_id``. ``record=False`` writes no history line: for the
+    provisional hold of a request, which ``move_deployment_hold`` writes under the job id, or ``drop_provisional_hold``
+    gives back."""
     if amount <= 0 or not job_id:
         return {"success": False, "error": "Invalid amount or job_id"}
     try:
@@ -187,12 +190,8 @@ def create_deployment_hold(principal_id: str, job_id: str, amount: int,
             job_id=job_id, principal_id=principal_id, amount=amount,
             status="held", reason=description, created_at=_now(), settled_at=0.0,
         )
-        record_transaction(
-            id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=principal_id,
-            amount=-amount, transaction_type="hold",
-            description=f"{description} (job={job_id})",
-            stripe_session_id="", timestamp=_now(),
-        )
+        if record:
+            _log_hold_transaction(hold, "hold", -amount, description)
         return {"success": True, "hold": hold.to_dict()}
     except Exception as e:
         return {"success": False, "error": str(e)}
@@ -279,6 +278,68 @@ def retake_deployment_hold(job_id: str, description: str = "Deployment retried")
         return {"success": True, "hold": hold.to_dict()}
     except Exception as e:
         return {"success": False, "error": str(e)}
+
+
+def move_deployment_hold(provisional_id: str, job_id: str) -> dict:
+    """Move the provisional hold of a request to the job the installer created for it, and write its history line
+    under the job id. The credits stay held: nothing moves. Refuses a job id that has a hold already."""
+    try:
+        hold = DeploymentCreditHold["job_id", provisional_id]
+        if not hold or hold.status != "held":
+            return {"success": False, "error": f"No held credits under {provisional_id}"}
+        if DeploymentCreditHold["job_id", job_id]:
+            return {"success": False, "error": f"A hold exists already for {job_id}"}
+        moved = DeploymentCreditHold(
+            job_id=job_id, principal_id=hold.principal_id, amount=hold.amount, status="held",
+            reason=hold.reason, created_at=hold.created_at, settled_at=0.0,
+        )
+        hold.delete()
+        _log_hold_transaction(moved, "hold", -(moved.amount or 0), moved.reason or "Deployment hold")
+        return {"success": True, "hold": moved.to_dict()}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def drop_provisional_hold(provisional_id: str) -> dict:
+    """Give back the credits a request held while the installer was asked, and forget the hold: the request
+    started nothing, so it leaves no row and no history line."""
+    try:
+        hold = DeploymentCreditHold["job_id", provisional_id]
+        if not hold:
+            return {"success": True, "idempotent": True}
+        if hold.status == "held":
+            uc = UserCredits["principal_id", hold.principal_id]
+            if uc:
+                uc.balance = (uc.balance or 0) + (hold.amount or 0)
+            else:
+                UserCredits(principal_id=hold.principal_id, balance=hold.amount or 0, total_purchased=0, total_spent=0)
+        hold.delete()
+        return {"success": True}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def record_unpaid_deployment(job_id: str, principal_id: str, amount: int, description: str) -> dict:
+    """Keep a deployment that succeeded with no credits held for it, for an operator to see
+    (``list_unpaid_deployments``): a row with status ``unpaid``. No credits move."""
+    try:
+        existing = DeploymentCreditHold["job_id", job_id]
+        if existing and existing.status == "released":  # held once, released on a failure, never taken again
+            existing.status, existing.reason, existing.settled_at = "unpaid", description, _now()
+            return {"success": True, "hold": existing.to_dict()}
+        if existing:
+            return {"success": existing.status == "unpaid", "hold": existing.to_dict(), "idempotent": True}
+        row = DeploymentCreditHold(job_id=job_id, principal_id=principal_id, amount=amount, status="unpaid",
+                                   reason=description, created_at=_now(), settled_at=_now())
+        return {"success": True, "hold": row.to_dict()}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+def unpaid_deployments() -> list:
+    """Every deployment kept by ``record_unpaid_deployment``, oldest first."""
+    rows = [h for h in DeploymentCreditHold.instances() if h.status == "unpaid"]
+    return [h.to_dict() for h in sorted(rows, key=lambda h: h.created_at or 0.0)]
 
 
 def _log_hold_transaction(hold, transaction_type: str, amount: int, description: str) -> None:

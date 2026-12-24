@@ -145,6 +145,7 @@ export const idlFactory = ({ IDL }) => {
     'list_listings' : IDL.Func([IDL.Nat, IDL.Nat], [IDL.Text], ['query']),
     'list_pending_pretty_hostnames' : IDL.Func([], [IDL.Text], ['query']),
     'list_realms' : IDL.Func([], [IDL.Vec(RealmRecord)], ['query']),
+    'list_unpaid_deployments' : IDL.Func([], [IDL.Text], ['query']),
     'list_versions' : IDL.Func([], [IDL.Text], ['query']),
     'listing_publish' : IDL.Func([IDL.Text], [IDL.Text], []),
     'my_voucher_redemptions' : IDL.Func([], [IDL.Text], ['query']),

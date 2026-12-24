@@ -62,13 +62,18 @@ def _manifest(version, **fields):
             "gos": {"implementation": "realms-gos", "version": version}, "realm": {"name": "Quiet Cove"}, **fields}
 
 
+_jobs = iter(range(1, 10**6))
+
+
 def _request(registry, manifest):
+    """``request_deployment`` as the IC runs it, the installer queueing the job under a new id."""
     run = registry.request_deployment(json.dumps(manifest))
     answer = None
     try:
         while True:
             run.send(answer)
-            answer = {"Ok": {"job_id": "job_1", "status": "pending", "realm_name": "Quiet Cove", "network": "local"}}
+            answer = {"Ok": {"job_id": f"job_{next(_jobs)}", "status": "pending", "realm_name": "Quiet Cove",
+                             "network": "local"}}
     except StopIteration as done:
         return json.loads(done.value)
 
