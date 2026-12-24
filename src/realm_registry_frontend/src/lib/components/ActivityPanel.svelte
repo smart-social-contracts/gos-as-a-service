@@ -7,6 +7,7 @@
    */
   import { createEventDispatcher } from 'svelte';
   import { _, locale } from 'svelte-i18n';
+  import { httpsHref } from '$lib/https-href.js';
   import {
     addPage,
     dayLabel,
@@ -126,8 +127,8 @@
                     </span>
                     <span class="activity-text">
                       {#each entryParts(entry, $_) as part}{#if part.name}<strong>{part.text}</strong>{:else}{part.text}{/if}{/each}
-                      {#if entry.kind === 'version_released' && entry.values?.notes}
-                        · <a href={entry.values.notes} target="_blank" rel="noopener noreferrer">{$_('activity.notes')}</a>
+                      {#if entry.kind === 'version_released' && httpsHref(entry.values?.notes)}
+                        · <a href={httpsHref(entry.values.notes)} target="_blank" rel="noopener noreferrer">{$_('activity.notes')}</a>
                       {/if}
                     </span>
                     <time datetime={new Date(entry.at * 1000).toISOString()}>{entryTime(entry, group, $_, $locale, now)}</time>

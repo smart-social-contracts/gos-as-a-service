@@ -13,6 +13,8 @@
  * { type: 'link', href, spans }.
  */
 
+import { httpsHref } from '../https-href.js';
+
 const FENCE = /```([^`]*?)```/g;
 
 /**
@@ -47,21 +49,6 @@ export function parseAssistantMarkdown(text) {
   }
   blocks.push(...textBlocks(text.slice(last), last === 0));
   return blocks;
-}
-
-/**
- * The href for a link target, or null when it is not an `https:` address. Relative and other schemes
- * (`javascript:`, `data:`, `http:` …) are refused: the answer then shows the link's words alone.
- * @param {string} target
- * @returns {string | null}
- */
-export function httpsHref(target) {
-  try {
-    const url = new URL(target);
-    return url.protocol === 'https:' ? url.href : null;
-  } catch {
-    return null;
-  }
 }
 
 /** A stretch of text between code fences; its first line starts a line only at the start of the answer. */

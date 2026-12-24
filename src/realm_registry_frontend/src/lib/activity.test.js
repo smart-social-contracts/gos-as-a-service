@@ -299,3 +299,10 @@ test('in the panel a realm without a logo is a round letter like the logos; the 
     .flatMap(([, , body]) => [...body.matchAll(/border-radius:\s*([^;]+);/g)].map((m) => m[1]));
   assert.deepEqual(smallRadii, ['50%'], 'no small rule rounds the logo or the letter differently');
 });
+
+test('a release notes link in the activity panel is shown only for an https address', () => {
+  const panel = readFileSync(new URL('./components/ActivityPanel.svelte', import.meta.url), 'utf-8');
+  assert.match(panel, /entry\.kind === 'version_released' && httpsHref\(entry\.values\?\.notes\)/);
+  assert.match(panel, /href=\{httpsHref\(entry\.values\.notes\)\}/);
+  assert.doesNotMatch(panel, /href=\{entry\.values\.notes\}/);
+});

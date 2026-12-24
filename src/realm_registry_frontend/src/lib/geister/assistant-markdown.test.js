@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { httpsHref, parseAssistantMarkdown } from './assistant-markdown.js';
+import { httpsHref } from '../https-href.js';
+import { parseAssistantMarkdown } from './assistant-markdown.js';
 
 const text = (t) => ({ type: 'text', text: t });
 const line = (...spans) => ({ type: 'line', spans });
