@@ -55,8 +55,14 @@ jobs:
           sed -i "s/BASILISK_VERSION_PLACEHOLDER/0.14.2/g; s/IC_PYTHON_DB_VERSION_PLACEHOLDER/0.12.0/g; s/IC_PYTHON_LOGGING_VERSION_PLACEHOLDER/0.3.4/g" \
             src/realm_registry_backend/api/status.py
 
+      # basilisk builds on BASILISK_TEMPLATE_WASM when that file exists: a copy checked against the sha256 in
+      # scripts/basilisk_template.py, not the copy it would download itself.
+      - name: Pinned CPython template
+        run: echo "BASILISK_TEMPLATE_WASM=$(python3 scripts/basilisk_template.py)" >> "$GITHUB_ENV"
+
       - name: Build backend WASMs
         run: |
+          [ -f "$BASILISK_TEMPLATE_WASM" ] || { echo "::error::no pinned template: basilisk would fetch its own"; exit 1; }
           export PATH="$PWD/.venv-basilisk/bin:$PATH"
           # The registry comes in two builds (AGENTS.md, "Build variants"). The packer picks the variant,
           # scans the wasm for it and puts production back; production is built last.

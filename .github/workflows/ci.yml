@@ -130,10 +130,13 @@ jobs:
           .venv-basilisk/bin/pip install \
             ic-basilisk==0.14.2 ic-basilisk-toolkit==0.5.3 \
             ic-python-db==0.12.0 ic-python-logging==0.3.4
+      - name: Pinned CPython template
+        run: echo "BASILISK_TEMPLATE_WASM=$(python3 scripts/basilisk_template.py)" >> "$GITHUB_ENV"
       - name: Start the local network
         run: icp network start -d
       - name: Deploy registry stack
         run: |
+          [ -f "$BASILISK_TEMPLATE_WASM" ] || { echo "::error::no pinned template: basilisk would fetch its own"; exit 1; }
           export PATH="$PWD/.venv-basilisk/bin:$PATH"
           icp deploy realm_registry_backend realm_installer --yes
       - name: realm_installer API tests
