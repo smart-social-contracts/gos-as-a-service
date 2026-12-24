@@ -219,6 +219,7 @@ class DeployStep(Entity, TimestampedMixin):
     error = String(max_length=2000)
 
 _JOB_TERMINAL_STATUSES = ("completed", "failed", "failed_verification", "cancelled")
+NOT_CHECKED = 2  # a wasm whose module hash was not compared (DeploymentJob.wasm_verified)
 # Failed terminal jobs the owner may remove from their dashboard.
 _JOB_DELETABLE_STATUSES = ("failed", "failed_verification", "cancelled")
 # Jobs reserved for on-chain Casals provisioning — invisible to the off-chain worker.
@@ -241,6 +242,9 @@ class DeploymentJob(Entity, TimestampedMixin):
     actual_wasm_hash = String(max_length=128)
     actual_assets_hash = String(max_length=128)
     actual_frontend_wasm_hash = String(max_length=128)
+    # wasm_verified / frontend_wasm_verified: 1 when the module hash was compared and is the expected one, -1 when it
+    # is not, NOT_CHECKED when no hash was compared (the installer is no controller of a Casals stand's canisters, so
+    # it cannot read their module hash), 0 until then.
     wasm_verified = Integer(default=0)
     assets_verified = Integer(default=0)
     frontend_wasm_verified = Integer(default=0)
@@ -3318,9 +3322,9 @@ def _provision_via_casals_body(job_id: str, job: DeploymentJob, cfg: InstallerCo
     job.backend_canister_id = backend_id
     job.frontend_canister_id = frontend_id
     # Reached only after stand_build_gate says built, so the frontend files
-    # including /index.html have been synced.
-    job.wasm_verified = 1
-    job.frontend_wasm_verified = 1
+    # including /index.html have been synced. The modules are the sheet's; their hashes are not compared here.
+    job.wasm_verified = NOT_CHECKED
+    job.frontend_wasm_verified = NOT_CHECKED
     job.assets_verified = 1
     job.registry_canister_id = job.registry_canister_id or (manifest.get("registry_canister_id") or "").strip()
     jlog(job_id).info(
@@ -3500,8 +3504,7 @@ def report_canister_ready(args: text) -> Async[ResultReportReady]:
 
         wasm_verified = False
         if deploy_scope == "frontend_only" or not backend_id:
-            job.wasm_verified = 1
-            wasm_verified = True
+            job.wasm_verified = NOT_CHECKED  # no backend to compare
         else:
             try:
                 status_call: CallResult = yield management_canister.canister_status(
@@ -3526,11 +3529,9 @@ def report_canister_ready(args: text) -> Async[ResultReportReady]:
                     job.wasm_verified = 1
                     wasm_verified = True
                 else:
-                    job.wasm_verified = 1
-                    wasm_verified = True
+                    job.wasm_verified = NOT_CHECKED  # no module hash to compare
             except Exception:
-                job.wasm_verified = 1
-                wasm_verified = True
+                job.wasm_verified = NOT_CHECKED  # its status could not be read: nothing was compared
 
         return ResultReportReady(Ok=ReportReadyOk(
             job_id=job_id, status=job.status, wasm_verified=wasm_verified,
@@ -3598,12 +3599,10 @@ def report_frontend_verified(args: text) -> Async[ResultReportFrontend]:
                         job.frontend_wasm_verified = 1
                         fe_wasm_verified = True
                 else:
-                    job.frontend_wasm_verified = 1
-                    fe_wasm_verified = True
+                    job.frontend_wasm_verified = NOT_CHECKED  # no module hash to compare
             except Exception as fe_err:
-                jlog(job_id).error(f"frontend WASM verification error: {fe_err}")
-                job.frontend_wasm_verified = 1
-                fe_wasm_verified = True
+                jlog(job_id).error(f"frontend WASM not checked: {fe_err}")
+                job.frontend_wasm_verified = NOT_CHECKED
 
         # --- Verify assets hash ---
         if not failed:

@@ -134,3 +134,32 @@ def test_an_upgrade_of_canisters_no_completed_deployment_built_is_refused(instal
 
     assert "no deployment of this installer built these canisters" in reply["Err"]["message"]
     assert len(list(installer.DeploymentJob.instances())) == 1
+
+
+# -- a module hash that was not compared is "not checked", never "verified" ---------------------------------------------
+
+def test_a_stand_built_by_casals_is_not_called_verified(installer):
+    simulate(installer, realms=1)
+
+    job, _manifest = stored(installer)
+    assert job.status == "completed"
+    assert (job.wasm_verified, job.frontend_wasm_verified, job.assets_verified) == (installer.NOT_CHECKED,
+                                                                                    installer.NOT_CHECKED, 1)
+
+
+def test_a_reported_canister_whose_module_hash_cannot_be_read_is_not_checked(installer):
+    sim = simulate(installer, realms=0, run_s=0)
+    installer._create_job(name="job_report_1", status="pending", caller_principal=ONE, manifest_json="{}",
+                          created_at=1)
+    sim.caller_id, sim.is_controller = "controller-principal", (lambda _principal: True)
+    reply = {}
+
+    def report():
+        reply["value"] = yield from installer.report_canister_ready(json.dumps(
+            {"job_id": "job_report_1", "backend_canister_id": "realm-backend", "frontend_canister_id": "realm-f"}))
+
+    sim.run(report())  # the management canister answers with no module hash
+    sim.run_until(sim.t + 5)
+
+    assert reply["value"]["Ok"]["wasm_verified"] is False
+    assert installer.DeploymentJob["name", "job_report_1"].wasm_verified == installer.NOT_CHECKED
