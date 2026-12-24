@@ -14,7 +14,15 @@ import pytest
 
 from installer_sim import DEPLOYMENT_COST, FOUNDER, STARTING_CREDITS, simulate
 from realm_installer import packages_lock
-from test_installer_packages_lock import DIGEST, ORDER, installs, lock_bytes, package_steps, ref_for, run
+from test_installer_packages_lock import (
+    DIGEST,
+    ORDER,
+    installs,
+    lock_bytes,
+    package_steps,
+    ref_for,
+    run,
+)
 
 FLAGS = {"test_flags": {"test_mode": True, "ii_bypass": True}}
 
@@ -36,7 +44,10 @@ def approval_switched_off(sim):
 
 def _off(value):
     if isinstance(value, dict):
-        return any((k == "require_marketplace_approval" and v is not True) or _off(v) for k, v in value.items())
+        return any(
+            (k == "require_marketplace_approval" and v is not True) or _off(v)
+            for k, v in value.items()
+        )
     if isinstance(value, list):
         return any(_off(v) for v in value)
     return False
@@ -48,31 +59,54 @@ def balance():
     return int(get_user_credits(f"{FOUNDER}-0")["credits"]["balance"])
 
 
-@pytest.mark.parametrize("deployment", ["with a list", "without a list or a package", "with test flags"])
+@pytest.mark.parametrize(
+    "deployment", ["with a list", "without a list or a package", "with test flags"]
+)
 def test_no_step_switches_marketplace_approval_off(installer, deployment):
     if deployment == "without a list or a package":
         sim = simulate(installer, realms=1)
     elif deployment == "with test flags":
         data = lock_bytes()
-        sim = simulate(installer, realms=1, realm_fields=ORDER,
-                       manifest_fields={packages_lock.MANIFEST_KEY: ref_for(data), "can_test_mode": True, **FLAGS},
-                       before=lambda sim: sim.files.__setitem__(packages_lock.location("0.8.3"), data))
+        sim = simulate(
+            installer,
+            realms=1,
+            realm_fields=ORDER,
+            manifest_fields={
+                packages_lock.MANIFEST_KEY: ref_for(data),
+                "can_test_mode": True,
+                **FLAGS,
+            },
+            before=lambda sim: sim.files.__setitem__(
+                packages_lock.location("0.8.3"), data
+            ),
+        )
     else:
         sim = run(installer, deps=["ext-dep"])
 
     (job,) = installer.DeploymentJob.instances()
     assert job.status == "completed"
-    assert [c for c in sim.calls if c.method == "run" and c.args[0] == "setup_step"]  # the setup steps ran
+    assert [
+        c for c in sim.calls if c.method == "run" and c.args[0] == "setup_step"
+    ]  # the setup steps ran
     assert approval_switched_off(sim) == []
-    assert not [c for c in sim.calls if c.method == "run" and c.args[0] == "setup_step"
-                and json.loads(c.args[1]).get("step") == "trust_policy"
-                and "require_marketplace_approval" in json.loads(c.args[1])]
+    assert not [
+        c
+        for c in sim.calls
+        if c.method == "run"
+        and c.args[0] == "setup_step"
+        and json.loads(c.args[1]).get("step") == "trust_policy"
+        and "require_marketplace_approval" in json.loads(c.args[1])
+    ]
 
 
 def test_a_retried_job_switches_approval_off_in_no_step_either(installer):
     refusing = {"on": True}
-    sim = run(installer, realm_refuses=lambda call: "the file registry did not answer"
-              if refusing["on"] and call.args[0] == "codex_install" else None)
+    sim = run(
+        installer,
+        realm_refuses=lambda call: "the file registry did not answer"
+        if refusing["on"] and call.args[0] == "codex_install"
+        else None,
+    )
     (job,) = installer.DeploymentJob.instances()
     refusing["on"] = False
     sim.caller_id = job.caller_principal
@@ -82,9 +116,16 @@ def test_a_retried_job_switches_approval_off_in_no_step_either(installer):
     assert approval_switched_off(sim) == []
 
 
-def test_a_realm_that_refuses_a_founding_installs_digest_fails_the_job_and_gives_the_credits_back(installer):
+def test_a_realm_that_refuses_a_founding_installs_digest_fails_the_job_and_gives_the_credits_back(
+    installer,
+):
     refusal = f"ext/ext-a/2.0.0 is sha256:{'1' * 64}, not the {DIGEST['ext-a']} the call names: nothing was installed"
-    sim = run(installer, realm_refuses=lambda call: refusal if call.args[0] == "extension_install" else None)
+    sim = run(
+        installer,
+        realm_refuses=lambda call: refusal
+        if call.args[0] == "extension_install"
+        else None,
+    )
 
     (job,) = installer.DeploymentJob.instances()
     assert job.status == "failed"
@@ -95,9 +136,16 @@ def test_a_realm_that_refuses_a_founding_installs_digest_fails_the_job_and_gives
 
 
 def test_a_package_the_list_does_not_name_fails_the_job(installer):
-    def gain_a_dependency(sim):  # after the request and the check before the stand: only the steps can see it
-        sim.at(20, lambda: sim.manifests.__setitem__(
-            ("codex-a", "1.0.0"), {"id": "codex-a", "version": "1.0.0", "dependencies": ["ext-b"]}))
+    def gain_a_dependency(
+        sim,
+    ):  # after the request and the check before the stand: only the steps can see it
+        sim.at(
+            20,
+            lambda: sim.manifests.__setitem__(
+                ("codex-a", "1.0.0"),
+                {"id": "codex-a", "version": "1.0.0", "dependencies": ["ext-b"]},
+            ),
+        )
 
     sim = run(installer, prepare=gain_a_dependency)
 
@@ -108,11 +156,16 @@ def test_a_package_the_list_does_not_name_fails_the_job(installer):
     assert balance() == STARTING_CREDITS
 
 
-@pytest.mark.parametrize("world, message", [
-    ({"realm_checks_checksums": False}, "does not check a package's checksum"),
-    ({"realm_version": "v0.7.0"}, "runs Realms GOS v0.7.0, not the 0.8.3"),
-])
-def test_a_realm_that_cannot_take_the_lists_packages_fails_the_job(installer, world, message):
+@pytest.mark.parametrize(
+    "world, message",
+    [
+        ({"realm_checks_checksums": False}, "does not check a package's checksum"),
+        ({"realm_version": "v0.7.0"}, "runs Realms GOS v0.7.0, not the 0.8.3"),
+    ],
+)
+def test_a_realm_that_cannot_take_the_lists_packages_fails_the_job(
+    installer, world, message
+):
     sim = run(installer, **world)
 
     (job,) = installer.DeploymentJob.instances()
@@ -129,4 +182,6 @@ def test_a_deployment_whose_founding_installs_all_ran_is_charged(installer):
     assert job.status == "completed"
     assert sim.settlements[job.name] == ["succeeded"]
     assert balance() == STARTING_CREDITS - DEPLOYMENT_COST
-    assert all(step.status == "completed" for step in package_steps(installer, job).values())
+    assert all(
+        step.status == "completed" for step in package_steps(installer, job).values()
+    )

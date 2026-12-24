@@ -48,24 +48,34 @@ def test_a_version_published_with_its_list_shows_the_lists_sha256(registry):
     assert listed(registry)["0.8.3"]["packages_lock_sha256"] == LOCK
 
 
-def test_a_caller_that_sends_no_list_publishes_a_version_without_one_which_is_not_offered(registry):
-    assert "Ok" in publish(registry, backend_wasm_url="https://example.org/realm_backend.wasm.gz")
+def test_a_caller_that_sends_no_list_publishes_a_version_without_one_which_is_not_offered(
+    registry,
+):
+    assert "Ok" in publish(
+        registry, backend_wasm_url="https://example.org/realm_backend.wasm.gz"
+    )
 
     assert latest(registry)["packages_lock_sha256"] == ""
     assert "0.8.3" not in listed(registry)  # no new realm is deployed on it
 
 
 def test_a_version_with_a_leading_v_is_refused_with_a_list(registry):
-    reply = registry.publish_version(json.dumps({"version": "v0.8.3", "packages_lock_sha256": LOCK}))
+    reply = registry.publish_version(
+        json.dumps({"version": "v0.8.3", "packages_lock_sha256": LOCK})
+    )
 
     assert "without a leading v (0.8.3, not v0.8.3)" in reply["Err"]
     assert VersionInfo["id", "v0.8.3"] is None
-    assert "Ok" in registry.publish_version(json.dumps({"version": "v0.8.3"}))  # without a list, as before
+    assert "Ok" in registry.publish_version(
+        json.dumps({"version": "v0.8.3"})
+    )  # without a list, as before
 
 
 def test_publishing_again_without_the_field_keeps_the_list(registry):
     assert "Ok" in publish(registry, packages_lock_sha256=LOCK)
-    assert "Ok" in publish(registry, backend_wasm_url="https://example.org/again.wasm.gz")
+    assert "Ok" in publish(
+        registry, backend_wasm_url="https://example.org/again.wasm.gz"
+    )
 
     assert latest(registry)["packages_lock_sha256"] == LOCK
     assert latest(registry)["backend_wasm_url"] == "https://example.org/again.wasm.gz"
@@ -78,9 +88,20 @@ def test_publishing_again_with_another_list_replaces_it(registry):
     assert latest(registry)["packages_lock_sha256"] == OTHER_LOCK
 
 
-@pytest.mark.parametrize("value", [
-    "", None, 7, "sha256:" + LOCK, LOCK.upper(), LOCK[:-1], LOCK + "0", "g" * 64, " " + LOCK[1:],
-])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "",
+        None,
+        7,
+        "sha256:" + LOCK,
+        LOCK.upper(),
+        LOCK[:-1],
+        LOCK + "0",
+        "g" * 64,
+        " " + LOCK[1:],
+    ],
+)
 def test_a_value_that_is_not_a_sha256_is_refused_and_nothing_is_stored(registry, value):
     reply = publish(registry, packages_lock_sha256=value)
 
@@ -102,10 +123,18 @@ def test_only_a_controller_publishes_a_list(registry):
     assert VersionInfo["id", "0.8.3"] is None
 
 
-def test_a_row_stored_before_the_field_existed_reads_as_a_version_without_a_list(registry):
-    assert "Ok" in publish(registry, backend_wasm_url="https://example.org/realm_backend.wasm.gz")
+def test_a_row_stored_before_the_field_existed_reads_as_a_version_without_a_list(
+    registry,
+):
+    assert "Ok" in publish(
+        registry, backend_wasm_url="https://example.org/realm_backend.wasm.gz"
+    )
     storage = Database.get_instance()._db_storage.data
-    rows = [k for k, v in storage.items() if '"packages_lock_sha256"' in str(v) and '"0.8.3"' in str(v)]
+    rows = [
+        k
+        for k, v in storage.items()
+        if '"packages_lock_sha256"' in str(v) and '"0.8.3"' in str(v)
+    ]
     assert len(rows) == 1
     old = json.loads(storage[rows[0]])
     del old["packages_lock_sha256"]
@@ -114,5 +143,7 @@ def test_a_row_stored_before_the_field_existed_reads_as_a_version_without_a_list
 
     assert latest(registry)["packages_lock_sha256"] == ""
     assert "0.8.3" not in listed(registry)
-    assert "Ok" in publish(registry, packages_lock_sha256=LOCK)  # the old row takes a list when published again
+    assert "Ok" in publish(
+        registry, packages_lock_sha256=LOCK
+    )  # the old row takes a list when published again
     assert latest(registry)["packages_lock_sha256"] == LOCK

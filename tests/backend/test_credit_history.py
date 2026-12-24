@@ -5,7 +5,12 @@ import pytest
 from ic_python_db.storage import MemoryStorage
 
 from api import credits
-from api.credits import add_user_credits, deduct_user_credits, fill_history, get_user_transactions
+from api.credits import (
+    add_user_credits,
+    deduct_user_credits,
+    fill_history,
+    get_user_transactions,
+)
 from core.env_config import apply_env_config
 from core.models import CreditTransaction, UserCredits
 
@@ -18,7 +23,9 @@ class _CanisterSizedMap(MemoryStorage):
 
     def insert(self, key, value):
         if len(key.encode()) > 96 or len(value.encode()) > 32:
-            raise ValueError(f"too long for the map: key {len(key)}, value {len(value)}")
+            raise ValueError(
+                f"too long for the map: key {len(key)}, value {len(value)}"
+            )
         return super().insert(key, value)
 
 
@@ -76,8 +83,15 @@ def test_reading_an_account_loads_only_its_own_rows(fresh_history, monkeypatch):
 def test_the_history_takes_in_the_transactions_stored_before_it_once(fresh_history):
     # As an upgrade finds them: rows written by a registry that kept no history.
     for i, who in enumerate((ALICE, BOB, ALICE, ALICE)):
-        CreditTransaction(id=f"tx_old_{i}", principal_id=who, amount=1, transaction_type="topup",
-                          description=f"old {i}", stripe_session_id="", timestamp=float(i))
+        CreditTransaction(
+            id=f"tx_old_{i}",
+            principal_id=who,
+            amount=1,
+            transaction_type="topup",
+            description=f"old {i}",
+            stripe_session_id="",
+            timestamp=float(i),
+        )
     fill_history()
     fill_history()  # after every upgrade: a second run appends nothing
 
@@ -89,8 +103,15 @@ def test_the_history_takes_in_the_transactions_stored_before_it_once(fresh_histo
 
 def _old_row(i, who):
     """A transaction as a release without histories wrote it."""
-    CreditTransaction(id=f"tx_old_{i}", principal_id=who, amount=1, transaction_type="topup",
-                      description=f"old {i}", stripe_session_id="", timestamp=float(i))
+    CreditTransaction(
+        id=f"tx_old_{i}",
+        principal_id=who,
+        amount=1,
+        transaction_type="topup",
+        description=f"old {i}",
+        stripe_session_id="",
+        timestamp=float(i),
+    )
 
 
 def test_an_account_name_too_long_for_the_map_does_not_stop_an_upgrade(fresh_history):

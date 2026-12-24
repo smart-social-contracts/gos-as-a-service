@@ -40,7 +40,9 @@ def test_a_deployment_logs_its_steps_without_the_founder(installer, monkeypatch)
     assert sim.history[job_id][-1][1] == "completed"
     messages = _messages()
     assert [m for m in messages if "role_assign admin to the founder" in m]
-    assert [m for m in messages if '"network": "local"' in m]  # the step arguments are still logged
+    assert [
+        m for m in messages if '"network": "local"' in m
+    ]  # the step arguments are still logged
     assert _naming_the_founder(messages) == []
 
 
@@ -60,7 +62,12 @@ def test_deleting_a_job_does_not_log_its_owner(installer, monkeypatch):
 
 
 def test_step_arguments_for_a_log_line_leave_the_founder_out():
-    args = {"backend_canister_id": "be", "founder": FOUNDER, "creator_principal": FOUNDER, "network": "local"}
+    args = {
+        "backend_canister_id": "be",
+        "founder": FOUNDER,
+        "creator_principal": FOUNDER,
+        "network": "local",
+    }
     assert step_args_for_log(args) == {"backend_canister_id": "be", "network": "local"}
     assert FOUNDER not in json.dumps(step_args_for_log(args))
 

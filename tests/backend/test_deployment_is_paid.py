@@ -15,10 +15,27 @@ import pytest
 from installer_sim import CASALS_ID, FILE_REGISTRY_ID, REGISTRY_ID, simulate
 from realm_registry_backend.api.credits import add_user_credits
 from realm_registry_backend.core.env_config import apply_env_config
-from realm_registry_backend.core.models import CreditTransaction, DeploymentCreditHold, UserCredits
-from test_registry_deployment_list import FOUNDER, _Installer, _manifest, _request, registry_sending  # noqa: F401
+from realm_registry_backend.core.models import (
+    CreditTransaction,
+    DeploymentCreditHold,
+    UserCredits,
+)
+from test_registry_deployment_list import (
+    FOUNDER,
+    _Installer,
+    _manifest,
+    _request,
+    registry_sending,
+)  # noqa: F401
 
-JOB = {"Ok": {"job_id": "job_paid_1", "status": "pending", "realm_name": "Quiet Cove", "network": "local"}}
+JOB = {
+    "Ok": {
+        "job_id": "job_paid_1",
+        "status": "pending",
+        "realm_name": "Quiet Cove",
+        "network": "local",
+    }
+}
 
 
 def balance():
@@ -26,8 +43,11 @@ def balance():
 
 
 def history():
-    return [(tx.transaction_type, tx.amount, tx.description) for tx in CreditTransaction.instances()
-            if tx.principal_id == FOUNDER and "Realm deployment" in (tx.description or "")]
+    return [
+        (tx.transaction_type, tx.amount, tx.description)
+        for tx in CreditTransaction.instances()
+        if tx.principal_id == FOUNDER and "Realm deployment" in (tx.description or "")
+    ]
 
 
 def holds():
@@ -35,6 +55,7 @@ def holds():
 
 
 # -- the registry: held before the installer is asked -------------------------------------------------------------------
+
 
 def test_two_requests_at_once_cannot_both_count_on_the_same_credits(registry_sending):
     first = registry_sending.request_deployment(json.dumps(_manifest("0.8.3")))
@@ -44,7 +65,10 @@ def test_two_requests_at_once_cannot_both_count_on_the_same_credits(registry_sen
     second = registry_sending.request_deployment(json.dumps(_manifest("0.8.3")))
     with pytest.raises(StopIteration) as refused:
         second.send(None)
-    assert json.loads(refused.value.value) == {"success": False, "error": "Insufficient credits: 0 < 5"}
+    assert json.loads(refused.value.value) == {
+        "success": False,
+        "error": "Insufficient credits: 0 < 5",
+    }
     assert len(_Installer.sent) == 1  # the second never reached the installer
 
     with pytest.raises(StopIteration) as done:
@@ -55,9 +79,13 @@ def test_two_requests_at_once_cannot_both_count_on_the_same_credits(registry_sen
     assert history() == [("hold", -5, "Realm deployment: Quiet Cove (job=job_paid_1)")]
 
 
-@pytest.mark.parametrize("answer", [{"Err": {"message": "a deployment with this job id already exists"}},
-                                    "raise"])
-def test_a_request_the_installer_refuses_or_does_not_answer_gives_the_credits_back(registry_sending, answer):
+@pytest.mark.parametrize(
+    "answer",
+    [{"Err": {"message": "a deployment with this job id already exists"}}, "raise"],
+)
+def test_a_request_the_installer_refuses_or_does_not_answer_gives_the_credits_back(
+    registry_sending, answer
+):
     run = registry_sending.request_deployment(json.dumps(_manifest("0.8.3")))
     run.send(None)
     with pytest.raises(StopIteration) as done:
@@ -96,11 +124,16 @@ def test_a_success_with_nothing_held_is_kept_for_an_operator_to_see(registry_sen
     assert json.loads(registry_sending.list_unpaid_deployments())["success"] is False
     registry_sending.ic.is_controller.return_value = True
     (unpaid,) = json.loads(registry_sending.list_unpaid_deployments())["deployments"]
-    assert (unpaid["job_id"], unpaid["principal_id"], unpaid["amount"], unpaid["status"]) == (
-        "job_unpaid", FOUNDER, 5, "unpaid")
+    assert (
+        unpaid["job_id"],
+        unpaid["principal_id"],
+        unpaid["amount"],
+        unpaid["status"],
+    ) == ("job_unpaid", FOUNDER, 5, "unpaid")
 
 
 # -- the installer: whose job holds credits, and which file registry ----------------------------------------------------
+
 
 def _enqueue(installer, sim, manifest, controller):
     sim.is_controller = lambda _principal: controller
@@ -117,24 +150,46 @@ def _enqueue(installer, sim, manifest, controller):
 
 
 def _manifest_of(founder, **fields):
-    return {"network": "local", "realm": {"name": f"realm of {founder}"}, "casals": {"section": "Deployments"},
-            "registry_canister_id": REGISTRY_ID, "requesting_principal": founder, "founder": founder, **fields}
+    return {
+        "network": "local",
+        "realm": {"name": f"realm of {founder}"},
+        "casals": {"section": "Deployments"},
+        "registry_canister_id": REGISTRY_ID,
+        "requesting_principal": founder,
+        "founder": founder,
+        **fields,
+    }
 
 
 def test_a_controllers_job_is_recorded_and_never_settled_with_the_registry(installer):
     sim = simulate(installer, realms=0, run_s=0)
-    reply = _enqueue(installer, sim, _manifest_of("controller-principal"), controller=True)
+    reply = _enqueue(
+        installer, sim, _manifest_of("controller-principal"), controller=True
+    )
 
     job = installer.DeploymentJob["name", reply["Ok"]["job_id"]]
     assert job.enqueued_by_controller == 1 and job.status == "completed"
-    assert not [c for c in sim.calls if c.method in ("deployment_succeeded", "deployment_failed")]
+    assert not [
+        c
+        for c in sim.calls
+        if c.method in ("deployment_succeeded", "deployment_failed")
+    ]
 
 
 def test_a_controllers_job_is_retried_without_asking_the_registry(installer):
     sim = simulate(installer, realms=0, run_s=0)
-    sim.realm_refuses = lambda call: "the file registry did not answer" if (
-        call.method == "run" and call.args[0] == "setup_step" and '"infrastructure"' in call.args[1]) else None
-    reply = _enqueue(installer, sim, _manifest_of("controller-principal"), controller=True)
+    sim.realm_refuses = (
+        lambda call: "the file registry did not answer"
+        if (
+            call.method == "run"
+            and call.args[0] == "setup_step"
+            and '"infrastructure"' in call.args[1]
+        )
+        else None
+    )
+    reply = _enqueue(
+        installer, sim, _manifest_of("controller-principal"), controller=True
+    )
     job = installer.DeploymentJob["name", reply["Ok"]["job_id"]]
     assert job.status == "failed"
 
@@ -144,16 +199,31 @@ def test_a_controllers_job_is_retried_without_asking_the_registry(installer):
     sim.run(installer.retry_deployment(job.name))
     sim.run_until(sim.t + 900)
 
-    assert not [c for c in sim.calls[before:] if c.target == REGISTRY_ID and c.method == "deployment_retried"]
+    assert not [
+        c
+        for c in sim.calls[before:]
+        if c.target == REGISTRY_ID and c.method == "deployment_retried"
+    ]
     assert installer.DeploymentJob["name", job.name].status == "completed"
 
 
 def test_a_users_retry_asks_the_registry_and_is_refused_when_it_refuses(installer):
-    sim = simulate(installer, realms=1, realm_refuses=lambda call: "the file registry did not answer" if (
-        call.method == "run" and call.args[0] == "setup_step" and '"infrastructure"' in call.args[1]) else None)
+    sim = simulate(
+        installer,
+        realms=1,
+        realm_refuses=lambda call: "the file registry did not answer"
+        if (
+            call.method == "run"
+            and call.args[0] == "setup_step"
+            and '"infrastructure"' in call.args[1]
+        )
+        else None,
+    )
     (job,) = installer.DeploymentJob.instances()
     assert job.status == "failed" and job.enqueued_by_controller == 0
-    UserCredits["principal_id", job.caller_principal].balance = 0  # the credits given back on failure are spent
+    UserCredits[
+        "principal_id", job.caller_principal
+    ].balance = 0  # the credits given back on failure are spent
 
     sim.realm_refuses = None
     sim.caller_id = job.caller_principal
@@ -165,63 +235,111 @@ def test_a_users_retry_asks_the_registry_and_is_refused_when_it_refuses(installe
     sim.run(retry())
     sim.run_until(sim.t + 60)
 
-    assert [c.method for c in sim.calls if c.method == "deployment_retried"] == ["deployment_retried"]
+    assert [c.method for c in sim.calls if c.method == "deployment_retried"] == [
+        "deployment_retried"
+    ]
     assert "Insufficient credits" in json.dumps(reply["value"])
     assert installer.DeploymentJob["name", job.name].status == "failed"
 
 
 def test_an_ordinary_request_names_no_file_registry(installer):
     sim = simulate(installer, realms=0, run_s=0)
-    named = {"file_registry_canister_id": "someone-elses-canister",
-             "infra": {"file_registry_canister_id": "someone-elses-canister", "marketplace_canister_id": "m"}}
+    named = {
+        "file_registry_canister_id": "someone-elses-canister",
+        "infra": {
+            "file_registry_canister_id": "someone-elses-canister",
+            "marketplace_canister_id": "m",
+        },
+    }
 
-    reply = _enqueue(installer, sim, _manifest_of("founder-principal-0", **named), controller=False)
+    reply = _enqueue(
+        installer, sim, _manifest_of("founder-principal-0", **named), controller=False
+    )
 
-    stored = json.loads(installer.DeploymentJob["name", reply["Ok"]["job_id"]].manifest_json)
-    assert "file_registry_canister_id" not in stored and "file_registry_canister_id" not in stored["infra"]
+    stored = json.loads(
+        installer.DeploymentJob["name", reply["Ok"]["job_id"]].manifest_json
+    )
+    assert (
+        "file_registry_canister_id" not in stored
+        and "file_registry_canister_id" not in stored["infra"]
+    )
     assert stored["infra"]["marketplace_canister_id"] == "m"
     assert not [c for c in sim.calls if c.target == "someone-elses-canister"]
 
 
 def test_a_controller_may_name_the_file_registry(installer):
     sim = simulate(installer, realms=0, run_s=0)
-    reply = _enqueue(installer, sim, _manifest_of("controller-principal", file_registry_canister_id=FILE_REGISTRY_ID),
-                     controller=True)
+    reply = _enqueue(
+        installer,
+        sim,
+        _manifest_of(
+            "controller-principal", file_registry_canister_id=FILE_REGISTRY_ID
+        ),
+        controller=True,
+    )
 
-    stored = json.loads(installer.DeploymentJob["name", reply["Ok"]["job_id"]].manifest_json)
+    stored = json.loads(
+        installer.DeploymentJob["name", reply["Ok"]["job_id"]].manifest_json
+    )
     assert stored["file_registry_canister_id"] == FILE_REGISTRY_ID
 
 
-def test_the_cycles_check_reads_the_same_file_registry_at_enqueue_and_before_the_stand(installer):
+def test_the_cycles_check_reads_the_same_file_registry_at_enqueue_and_before_the_stand(
+    installer,
+):
     """The check that refused the job at enqueue is the one that runs before stand_create: one function, one file
     registry (the installer's own for an ordinary request)."""
     sim = simulate(installer, realms=0, run_s=0)
-    installer.apply_installer_config({"casals_canister_id": CASALS_ID, "file_registry_id": FILE_REGISTRY_ID})
+    installer.apply_installer_config(
+        {"casals_canister_id": CASALS_ID, "file_registry_id": FILE_REGISTRY_ID}
+    )
     seen = []
 
     def preflight(manifest, cfg):
-        seen.append(installer.resolve_file_registry_id(manifest, network="local", configured_id=cfg.file_registry_id))
+        seen.append(
+            installer.resolve_file_registry_id(
+                manifest, network="local", configured_id=cfg.file_registry_id
+            )
+        )
         return None
         yield  # a generator, as the real one
 
     installer._cycles_preflight_gen = preflight
-    _enqueue(installer, sim, _manifest_of("founder-principal-0",
-                                          infra={"file_registry_canister_id": "someone-elses-canister"}),
-             controller=False)
+    _enqueue(
+        installer,
+        sim,
+        _manifest_of(
+            "founder-principal-0",
+            infra={"file_registry_canister_id": "someone-elses-canister"},
+        ),
+        controller=False,
+    )
 
     assert seen == [FILE_REGISTRY_ID, FILE_REGISTRY_ID]
 
 
 # -- nothing an ordinary request names is called; no hold outlives its request -----------------------------------------
 
-def test_a_file_registry_an_ordinary_request_names_is_never_called_not_even_for_the_list(installer):
+
+def test_a_file_registry_an_ordinary_request_names_is_never_called_not_even_for_the_list(
+    installer,
+):
     from test_installer_packages_lock import run
 
-    sim = run(installer, prepare=lambda sim: sim.manifest_fields.update(
-        file_registry_canister_id="someone-elses-canister", infra={"file_registry_canister_id": "someone-elses-canister"}))
+    sim = run(
+        installer,
+        prepare=lambda sim: sim.manifest_fields.update(
+            file_registry_canister_id="someone-elses-canister",
+            infra={"file_registry_canister_id": "someone-elses-canister"},
+        ),
+    )
 
     assert not [c for c in sim.calls if c.target == "someone-elses-canister"]
-    assert [c for c in sim.calls if c.target == FILE_REGISTRY_ID and c.method == "get_file_chunk_icc"]
+    assert [
+        c
+        for c in sim.calls
+        if c.target == FILE_REGISTRY_ID and c.method == "get_file_chunk_icc"
+    ]
     (job,) = installer.DeploymentJob.instances()
     assert job.status == "completed"
 
@@ -229,9 +347,14 @@ def test_a_file_registry_an_ordinary_request_names_is_never_called_not_even_for_
 def test_the_registry_asks_only_the_installer_it_is_configured_with(registry_sending):
     apply_env_config({"installer_id": ""})
 
-    reply = _request(registry_sending, _manifest("0.8.3", installer_canister_id="aaaaa-aa"))
+    reply = _request(
+        registry_sending, _manifest("0.8.3", installer_canister_id="aaaaa-aa")
+    )
 
-    assert reply == {"success": False, "error": "No installer configured (set installer_id via configure)"}
+    assert reply == {
+        "success": False,
+        "error": "No installer configured (set installer_id via configure)",
+    }
     assert _Installer.sent == [] and holds() == {} and balance() == 5
 
 
@@ -239,9 +362,12 @@ def test_an_upgrade_gives_back_the_credits_of_requests_it_interrupted(registry_s
     from realm_registry_backend.api.credits import create_deployment_hold
 
     add_user_credits(FOUNDER, 5)
-    assert create_deployment_hold(FOUNDER, "request_1798000000000000000_1", 5, "Realm deployment: A", record=False)[
-        "success"]
-    assert create_deployment_hold(FOUNDER, "job_real_1", 5, "Realm deployment: B")["success"]
+    assert create_deployment_hold(
+        FOUNDER, "request_1798000000000000000_1", 5, "Realm deployment: A", record=False
+    )["success"]
+    assert create_deployment_hold(FOUNDER, "job_real_1", 5, "Realm deployment: B")[
+        "success"
+    ]
     assert balance() == 0
 
     registry_sending.post_upgrade_canister()
@@ -250,7 +376,9 @@ def test_an_upgrade_gives_back_the_credits_of_requests_it_interrupted(registry_s
     assert balance() == 5
 
 
-def test_a_request_whose_callback_fails_gives_its_credits_back(registry_sending, monkeypatch):
+def test_a_request_whose_callback_fails_gives_its_credits_back(
+    registry_sending, monkeypatch
+):
     def broken(provisional, job_id):
         raise RuntimeError("the hold could not be moved")
 
@@ -260,5 +388,8 @@ def test_a_request_whose_callback_fails_gives_its_credits_back(registry_sending,
     with pytest.raises(StopIteration) as done:
         run.send(JOB)
 
-    assert json.loads(done.value.value) == {"success": False, "error": "the hold could not be moved"}
+    assert json.loads(done.value.value) == {
+        "success": False,
+        "error": "the hold could not be moved",
+    }
     assert holds() == {} and balance() == 5

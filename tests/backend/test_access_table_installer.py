@@ -36,15 +36,20 @@ CALLERS = {
 ON_THE_FAILED_JOB = {"delete_deployment_job", "retry_deployment"}
 
 COLUMNS, ROWS, QUESTIONS = tables.read_table(TABLE)
-PERMISSION = re.compile(r"unauthorized|only the job owner|controller only|only controllers", re.I)
+PERMISSION = re.compile(
+    r"unauthorized|only the job owner|controller only|only controllers", re.I
+)
 
 
 def _principal(column, row):
-    owner, other = (FOUNDER_1, FOUNDER_0) if row in ON_THE_FAILED_JOB else (FOUNDER_0, FOUNDER_1)
+    owner, other = (
+        (FOUNDER_1, FOUNDER_0) if row in ON_THE_FAILED_JOB else (FOUNDER_0, FOUNDER_1)
+    )
     return {"owner": owner, "other owner": other}.get(column) or CALLERS[column]
 
 
 # -- driving the installer ---------------------------------------------------------------------------------------------
+
 
 def _answer(sim, request):
     """What the installer's calls get back: the simulated world's answer (Casals, the registry, the realm and the
@@ -77,12 +82,20 @@ def _outcome(reply):
     if isinstance(reply, list):  # get_canister_logs: the lines, or nothing
         return "allowed" if reply else "refused"
     if isinstance(reply, dict) and "status_code" in reply:
-        return "allowed" if reply["status_code"] in (200, 204) else f"HTTP {reply['status_code']}"
+        return (
+            "allowed"
+            if reply["status_code"] in (200, 204)
+            else f"HTTP {reply['status_code']}"
+        )
     if isinstance(reply, str):
         reply = json.loads(reply)
     if isinstance(reply, dict):
         failed = reply.get("success") is False or reply.get("ok") is False
-        error = reply.get("Err") if "Err" in reply else (reply.get("error") if failed else None)
+        error = (
+            reply.get("Err")
+            if "Err" in reply
+            else (reply.get("error") if failed else None)
+        )
         if error:
             text = error.get("message", "") if isinstance(error, dict) else str(error)
             return "refused" if PERMISSION.search(text) else "failed"
@@ -90,6 +103,7 @@ def _outcome(reply):
 
 
 # -- the state every cell starts from ----------------------------------------------------------------------------------
+
 
 def _snapshot():
     return dict(Database.get_instance()._db_storage.data), dict(credits._history.data)
@@ -119,7 +133,9 @@ def baseline():
 
     installer_sim.simulate(installer, realms=2, realm_refuses=realm_1_fails)
     jobs = {job.caller_principal: job for job in installer.DeploymentJob.instances()}
-    assert jobs[FOUNDER_0].status == "completed" and jobs[FOUNDER_1].status == "failed", jobs
+    assert (
+        jobs[FOUNDER_0].status == "completed" and jobs[FOUNDER_1].status == "failed"
+    ), jobs
     names = {"completed": jobs[FOUNDER_0].name, "failed": jobs[FOUNDER_1].name}
     yield installer, names, _snapshot()
     installer_sim.empty_databases(installer)
@@ -136,20 +152,29 @@ def world(baseline):
 
 # -- per row: what must be there first, and the call that works for an allowed caller ---------------------------------
 
+
 def _pending(installer, names, **manifest):
     """The failed job back at "pending", as a job is before Casals provisions it."""
     job = installer.DeploymentJob["name", names["failed"]]
     job.status = "pending"
-    job.manifest_json = json.dumps({**json.loads(job.manifest_json or "{}"), **manifest})
+    job.manifest_json = json.dumps(
+        {**json.loads(job.manifest_json or "{}"), **manifest}
+    )
     names["pending"] = job.name
 
 
 def _new_manifest():
-    return json.dumps({
-        "network": "local", "realm": {"name": "realm 9"}, "casals": {"section": "Deployments"},
-        "registry_canister_id": installer_sim.REGISTRY_ID, "file_registry_canister_id": installer_sim.FILE_REGISTRY_ID,
-        "requesting_principal": "founder-principal-9", "founder": "founder-principal-9",
-    })
+    return json.dumps(
+        {
+            "network": "local",
+            "realm": {"name": "realm 9"},
+            "casals": {"section": "Deployments"},
+            "registry_canister_id": installer_sim.REGISTRY_ID,
+            "file_registry_canister_id": installer_sim.FILE_REGISTRY_ID,
+            "requesting_principal": "founder-principal-9",
+            "founder": "founder-principal-9",
+        }
+    )
 
 
 SETUP = {
@@ -169,10 +194,13 @@ CALLS = {
     "http_request_update": lambda i, n: i.http_request_update(HTTP_VERSION),
     "health": lambda i, n: i.health(),
     "enqueue_deployment": lambda i, n: i.enqueue_deployment(_new_manifest()),
-    "take_pre_upgrade_snapshot": lambda i, n: i.take_pre_upgrade_snapshot(json.dumps(
-        {"job_id": n["pending"], "backend_canister_id": "realm-backend"})),
+    "take_pre_upgrade_snapshot": lambda i, n: i.take_pre_upgrade_snapshot(
+        json.dumps({"job_id": n["pending"], "backend_canister_id": "realm-backend"})
+    ),
     "get_pending_deployments": lambda i, n: i.get_pending_deployments(),
-    "get_deployment_job_status": lambda i, n: i.get_deployment_job_status(n["completed"]),
+    "get_deployment_job_status": lambda i, n: i.get_deployment_job_status(
+        n["completed"]
+    ),
     "get_deploy_task_status": lambda i, n: i.get_deploy_task_status(n["completed"]),
     "get_deployment_manifest": lambda i, n: i.get_deployment_manifest(n["completed"]),
     "list_deployment_jobs": lambda i, n: i.list_deployment_jobs(None, None),
@@ -181,22 +209,40 @@ CALLS = {
     "delete_deployment_job": lambda i, n: i.delete_deployment_job(n["failed"]),
     "list_abandoned_stands": lambda i, n: i.list_abandoned_stands(),
     "destroy_realm_job": lambda i, n: i.destroy_realm_job(n["completed"]),
-    "report_deployment_failure": lambda i, n: i.report_deployment_failure(json.dumps(
-        {"job_id": n["pending"], "error": "the stand did not build"})),
+    "report_deployment_failure": lambda i, n: i.report_deployment_failure(
+        json.dumps({"job_id": n["pending"], "error": "the stand did not build"})
+    ),
     "configure": lambda i, n: i.configure(json.dumps({"provision_via_casals": True})),
     "get_installer_config": lambda i, n: i.get_installer_config(),
-    "set_casals_config": lambda i, n: i.set_casals_config(json.dumps({"casals_section": "Deployments"})),
+    "set_casals_config": lambda i, n: i.set_casals_config(
+        json.dumps({"casals_section": "Deployments"})
+    ),
     "get_casals_config": lambda i, n: i.get_casals_config(),
     "retry_deployment": lambda i, n: i.retry_deployment(n["failed"]),
     "provision_via_casals": lambda i, n: i.provision_via_casals(n["pending"]),
-    "report_canister_ready": lambda i, n: i.report_canister_ready(json.dumps({
-        "job_id": n["pending"], "backend_canister_id": "realm-backend", "frontend_canister_id": "realm-frontend"})),
-    "report_frontend_verified": lambda i, n: i.report_frontend_verified(json.dumps(
-        {"job_id": n["pending"], "assets_hash": "", "frontend_wasm_hash": ""})),
+    "report_canister_ready": lambda i, n: i.report_canister_ready(
+        json.dumps(
+            {
+                "job_id": n["pending"],
+                "backend_canister_id": "realm-backend",
+                "frontend_canister_id": "realm-frontend",
+            }
+        )
+    ),
+    "report_frontend_verified": lambda i, n: i.report_frontend_verified(
+        json.dumps(
+            {"job_id": n["pending"], "assets_hash": "", "frontend_wasm_hash": ""}
+        )
+    ),
     "get_canister_logs": lambda i, n: i.get_canister_logs(None, None, None, None),
 }
 
-CELLS = [(row, column) for row in ROWS if tables.method_of(row) not in tables.BUILT_INS for column in COLUMNS]
+CELLS = [
+    (row, column)
+    for row in ROWS
+    if tables.method_of(row) not in tables.BUILT_INS
+    for column in COLUMNS
+]
 
 
 @pytest.mark.parametrize("row,column", CELLS, ids=[f"{r}-{c}" for r, c in CELLS])
@@ -213,7 +259,9 @@ def test_the_method_answers_the_caller_as_the_table_says(world, row, column):
     outcome = _outcome(reply)
     assert outcome == tables.expected(ROWS[row][column]), f"{row} as {column}: {reply}"
     if outcome != "allowed":
-        assert _snapshot() == before, f"{row} as {column} was refused but changed what is stored"
+        assert (
+            _snapshot() == before
+        ), f"{row} as {column} was refused but changed what is stored"
 
 
 def test_every_public_method_has_a_row_and_every_row_a_method():
@@ -221,10 +269,22 @@ def test_every_public_method_has_a_row_and_every_row_a_method():
     rows = {tables.method_of(row) for row in ROWS}
     assert did - rows == set(), "methods without a row"
     assert rows - did == set(), "rows without a method"
-    assert tables.decorated_methods(MAIN) | (did & tables.BUILT_INS) == did, "main.py and the .did name different methods"
-    assert set(CALLS) == {row for row in ROWS if tables.method_of(row) not in tables.BUILT_INS}
+    assert (
+        tables.decorated_methods(MAIN) | (did & tables.BUILT_INS) == did
+    ), "main.py and the .did name different methods"
+    assert set(CALLS) == {
+        row for row in ROWS if tables.method_of(row) not in tables.BUILT_INS
+    }
 
 
 def test_every_row_has_a_cell_for_every_caller_and_every_open_cell_a_question():
-    assert COLUMNS == ["anonymous", "stranger", "owner", "other owner", "registry", "casals", "controller"]
+    assert COLUMNS == [
+        "anonymous",
+        "stranger",
+        "owner",
+        "other owner",
+        "registry",
+        "casals",
+        "controller",
+    ]
     tables.check_cells(COLUMNS, ROWS, QUESTIONS)

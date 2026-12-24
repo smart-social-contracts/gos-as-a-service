@@ -22,7 +22,11 @@ SAME_REQUESTER = {"requesting_principal": ONE, "founder": ONE}
 
 
 def fails_its_bootstrap(call):
-    if call.method == "run" and call.args[0] == "setup_step" and '"infrastructure"' in call.args[1]:
+    if (
+        call.method == "run"
+        and call.args[0] == "setup_step"
+        and '"infrastructure"' in call.args[1]
+    ):
         return "the file registry did not answer"
     return None
 
@@ -33,15 +37,30 @@ def refused(sim, message):
 
 # -- known before a canister exists -------------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("realm, message", [
-    ({"name": ""}, "the realm has no name"),
-    ({"name": "   "}, "the realm has no name"),
-    ({"name": "N" * 129}, "the realm's name is 129 characters; at most 128"),
-    ({"name": "Quiet Cove", "manifesto": ["not", "text"]}, "realm.manifesto is not text"),
-    ({"name": "Quiet Cove", "welcome_message": 7}, "realm.welcome_message is not text"),
-    ({"name": "Quiet Cove", "manifesto": "m" * 8200}, "the deployment's manifest is"),
-])
-def test_what_would_fail_after_the_stand_is_refused_before_one_exists(installer, realm, message):
+
+@pytest.mark.parametrize(
+    "realm, message",
+    [
+        ({"name": ""}, "the realm has no name"),
+        ({"name": "   "}, "the realm has no name"),
+        ({"name": "N" * 129}, "the realm's name is 129 characters; at most 128"),
+        (
+            {"name": "Quiet Cove", "manifesto": ["not", "text"]},
+            "realm.manifesto is not text",
+        ),
+        (
+            {"name": "Quiet Cove", "welcome_message": 7},
+            "realm.welcome_message is not text",
+        ),
+        (
+            {"name": "Quiet Cove", "manifesto": "m" * 8200},
+            "the deployment's manifest is",
+        ),
+    ],
+)
+def test_what_would_fail_after_the_stand_is_refused_before_one_exists(
+    installer, realm, message
+):
     sim = simulate(installer, realms=1, realm_fields=realm)
 
     assert refused(sim, message), sim.refused
@@ -50,7 +69,9 @@ def test_what_would_fail_after_the_stand_is_refused_before_one_exists(installer,
     assert stand_creates(sim) == [] and sim.settlements == {}
 
 
-@pytest.mark.parametrize("realm", [{"display_name": "Quiet Cove", "name": ""}, {"name": "Quiet Cove"}])
+@pytest.mark.parametrize(
+    "realm", [{"display_name": "Quiet Cove", "name": ""}, {"name": "Quiet Cove"}]
+)
 def test_a_named_realm_is_deployed(installer, realm):
     sim = simulate(installer, realms=1, realm_fields=realm)
 
@@ -59,16 +80,27 @@ def test_a_named_realm_is_deployed(installer, realm):
 
 
 def test_the_manifests_top_level_name_names_the_realm(installer):
-    sim = simulate(installer, realms=1, realm_fields={"name": ""}, manifest_fields={"name": "Quiet Cove"})
+    sim = simulate(
+        installer,
+        realms=1,
+        realm_fields={"name": ""},
+        manifest_fields={"name": "Quiet Cove"},
+    )
 
     (job,) = installer.DeploymentJob.instances()
     assert job.status == "completed"
-    named = [json.loads(c.args[1]) for c in sim.calls
-             if c.method == "run" and c.args[0] == "setup_step" and '"step": "realm"' in c.args[1]]
+    named = [
+        json.loads(c.args[1])
+        for c in sim.calls
+        if c.method == "run"
+        and c.args[0] == "setup_step"
+        and '"step": "realm"' in c.args[1]
+    ]
     assert named and named[0]["name"] == "Quiet Cove"
 
 
 # -- read again right before stand_create -------------------------------------------------------------------------------
+
 
 def test_a_job_cancelled_during_its_first_pass_builds_nothing(installer):
     sim = run(installer, kick_passes=False, run_s=60)
@@ -86,33 +118,57 @@ def test_a_job_cancelled_during_its_first_pass_builds_nothing(installer):
 
     assert installer.DeploymentJob["name", job.name].status == "cancelled"
     assert stand_creates(sim) == [] and sim.stands == {}
-    assert [c.method for c in sim.calls if c.method == "orchestra_get"]  # the pass had started
+    assert [
+        c.method for c in sim.calls if c.method == "orchestra_get"
+    ]  # the pass had started
 
 
 # -- one in progress, and a wait after a few failures -------------------------------------------------------------------
 
+
 def test_a_requester_has_one_deployment_in_progress_at_a_time(installer):
     sim = simulate(installer, realms=2, request_gap_s=3, manifest_fields=SAME_REQUESTER)
 
-    assert refused(sim, "you have 1 deployment in progress; wait until it finishes, then try again")
+    assert refused(
+        sim, "you have 1 deployment in progress; wait until it finishes, then try again"
+    )
     assert len(list(installer.DeploymentJob.instances())) == 1
 
 
 def test_the_next_deployment_starts_once_the_first_has_finished(installer):
-    sim = simulate(installer, realms=2, request_gap_s=400, run_s=1200, manifest_fields=SAME_REQUESTER)
+    sim = simulate(
+        installer,
+        realms=2,
+        request_gap_s=400,
+        run_s=1200,
+        manifest_fields=SAME_REQUESTER,
+    )
 
     assert sim.refused == []
-    assert [j.status for j in installer.DeploymentJob.instances()] == ["completed", "completed"]
+    assert [j.status for j in installer.DeploymentJob.instances()] == [
+        "completed",
+        "completed",
+    ]
 
 
-def test_after_three_failures_in_a_day_a_new_deployment_waits_but_a_retry_does_not(installer):
-    sim = simulate(installer, realms=4, request_gap_s=400, run_s=2000, manifest_fields=SAME_REQUESTER,
-                   realm_refuses=fails_its_bootstrap)
+def test_after_three_failures_in_a_day_a_new_deployment_waits_but_a_retry_does_not(
+    installer,
+):
+    sim = simulate(
+        installer,
+        realms=4,
+        request_gap_s=400,
+        run_s=2000,
+        manifest_fields=SAME_REQUESTER,
+        realm_refuses=fails_its_bootstrap,
+    )
 
     jobs = list(installer.DeploymentJob.instances())
     assert [j.status for j in jobs] == ["failed"] * 3
     (message,) = refused(sim, "3 of your deployments failed in the last day")
-    assert "retry one of them from your dashboard, or start a new one in about" in message
+    assert (
+        "retry one of them from your dashboard, or start a new one in about" in message
+    )
 
     sim.realm_refuses = None
     sim.caller_id = ONE
@@ -122,8 +178,14 @@ def test_after_three_failures_in_a_day_a_new_deployment_waits_but_a_retry_does_n
 
 
 def test_the_wait_ends_a_day_after_the_failures(installer):
-    sim = simulate(installer, realms=3, request_gap_s=400, run_s=1300, manifest_fields=SAME_REQUESTER,
-                   realm_refuses=fails_its_bootstrap)
+    sim = simulate(
+        installer,
+        realms=3,
+        request_gap_s=400,
+        run_s=1300,
+        manifest_fields=SAME_REQUESTER,
+        realm_refuses=fails_its_bootstrap,
+    )
     sim.realm_refuses = None
     sim.t += 86_400
 
@@ -132,14 +194,27 @@ def test_the_wait_ends_a_day_after_the_failures(installer):
     sim.run(_request_deployment(installer, 3, {}, SAME_REQUESTER))
     sim.run_until(sim.t + 600)
     assert sim.refused == []
-    assert sorted(j.status for j in installer.DeploymentJob.instances()) == ["completed", "failed", "failed", "failed"]
+    assert sorted(j.status for j in installer.DeploymentJob.instances()) == [
+        "completed",
+        "failed",
+        "failed",
+        "failed",
+    ]
 
 
 def test_the_limits_are_configurable_and_zero_turns_them_off(installer):
     def no_limits(sim):
-        installer.apply_installer_config({"max_jobs_in_progress": 0, "max_failed_jobs_per_day": 0})
+        installer.apply_installer_config(
+            {"max_jobs_in_progress": 0, "max_failed_jobs_per_day": 0}
+        )
 
-    sim = simulate(installer, realms=2, request_gap_s=3, manifest_fields=SAME_REQUESTER, before=no_limits)
+    sim = simulate(
+        installer,
+        realms=2,
+        request_gap_s=3,
+        manifest_fields=SAME_REQUESTER,
+        before=no_limits,
+    )
 
     assert sim.refused == []
     assert len(list(installer.DeploymentJob.instances())) == 2
@@ -152,19 +227,34 @@ def test_a_controller_is_not_limited(installer):
     def controller_requester(sim):
         sim.is_controller = lambda principal: str(principal) == ONE
 
-    sim = simulate(installer, realms=2, request_gap_s=3, manifest_fields=SAME_REQUESTER, before=controller_requester)
+    sim = simulate(
+        installer,
+        realms=2,
+        request_gap_s=3,
+        manifest_fields=SAME_REQUESTER,
+        before=controller_requester,
+    )
 
     assert sim.refused == []
     assert len(list(installer.DeploymentJob.instances())) == 2
 
 
-def test_a_retry_waits_while_another_deployment_of_its_requester_is_in_progress(installer):
-    sim = simulate(installer, realms=1, manifest_fields=SAME_REQUESTER, realm_refuses=fails_its_bootstrap)
+def test_a_retry_waits_while_another_deployment_of_its_requester_is_in_progress(
+    installer,
+):
+    sim = simulate(
+        installer,
+        realms=1,
+        manifest_fields=SAME_REQUESTER,
+        realm_refuses=fails_its_bootstrap,
+    )
     (failed,) = installer.DeploymentJob.instances()
     sim.realm_refuses = None
     from installer_sim import _request_deployment
 
-    sim.run(_request_deployment(installer, 1, {}, SAME_REQUESTER))  # a new one, now in progress
+    sim.run(
+        _request_deployment(installer, 1, {}, SAME_REQUESTER)
+    )  # a new one, now in progress
     sim.run_until(sim.t + 5)
     sim.caller_id = ONE
     reply = {}
@@ -180,6 +270,7 @@ def test_a_retry_waits_while_another_deployment_of_its_requester_is_in_progress(
 
 # -- a retry keeps its stand --------------------------------------------------------------------------------------------
 
+
 def test_a_retry_goes_on_with_the_stand_its_job_already_has(installer):
     sim = simulate(installer, realms=1, realm_refuses=fails_its_bootstrap)
     (job,) = installer.DeploymentJob.instances()
@@ -194,15 +285,28 @@ def test_a_retry_goes_on_with_the_stand_its_job_already_has(installer):
 
     assert installer.DeploymentJob["name", job.name].status == "completed"
     assert list(sim.stands) == [stand]
-    assert {json.loads(c.args[0])["name"] for c in sim.calls[before:] if c.method == "stand_create"} <= {stand}
+    assert {
+        json.loads(c.args[0])["name"]
+        for c in sim.calls[before:]
+        if c.method == "stand_create"
+    } <= {stand}
     assert installs(sim, before) == []  # this order has no packages
 
 
 # -- deleting a failed job gives no turn back; requests sent together; an upgraded installer ----------------------------
 
-def test_deleting_failed_jobs_gives_no_turn_back_and_leaves_their_stands_for_an_operator(installer):
-    sim = simulate(installer, realms=3, request_gap_s=400, run_s=1300, manifest_fields=SAME_REQUESTER,
-                   realm_refuses=fails_its_bootstrap)
+
+def test_deleting_failed_jobs_gives_no_turn_back_and_leaves_their_stands_for_an_operator(
+    installer,
+):
+    sim = simulate(
+        installer,
+        realms=3,
+        request_gap_s=400,
+        run_s=1300,
+        manifest_fields=SAME_REQUESTER,
+        realm_refuses=fails_its_bootstrap,
+    )
     jobs = list(installer.DeploymentJob.instances())
     stands = sorted(sim.stands)
     sim.caller_id = ONE
@@ -223,9 +327,16 @@ def test_deleting_failed_jobs_gives_no_turn_back_and_leaves_their_stands_for_an_
     sim.is_controller = lambda _principal: True
     listed = json.loads(installer.list_abandoned_stands())["stands"]
     assert sorted(s["stand"] for s in listed) == stands
-    assert {s["job"] for s in listed} == {installer.public_job_label(j) for j in [job.name for job in jobs]}
-    assert all(s["requester"] == ONE and s["status"] == "failed" and s["failed_at"] and s["deleted_at"]
-               for s in listed)
+    assert {s["job"] for s in listed} == {
+        installer.public_job_label(j) for j in [job.name for job in jobs]
+    }
+    assert all(
+        s["requester"] == ONE
+        and s["status"] == "failed"
+        and s["failed_at"]
+        and s["deleted_at"]
+        for s in listed
+    )
 
 
 def test_requests_sent_together_still_get_one_deployment_in_progress(installer):
@@ -235,7 +346,9 @@ def test_requests_sent_together_still_get_one_deployment_in_progress(installer):
     assert len(list(installer.DeploymentJob.instances())) == 1
 
 
-def test_an_installer_configured_before_the_limits_existed_has_them_at_their_defaults(installer):
+def test_an_installer_configured_before_the_limits_existed_has_them_at_their_defaults(
+    installer,
+):
     from ic_python_db import Database
 
     cfg = installer._config()
@@ -243,22 +356,37 @@ def test_an_installer_configured_before_the_limits_existed_has_them_at_their_def
     storage = Database.get_instance()._db_storage.data
     (key,) = [k for k, v in storage.items() if '"max_jobs_in_progress"' in str(v)]
     row = json.loads(storage[key])
-    del row["max_jobs_in_progress"], row["max_failed_jobs_per_day"]  # stored before the fields existed
+    del (
+        row["max_jobs_in_progress"],
+        row["max_failed_jobs_per_day"],
+    )  # stored before the fields existed
     storage[key] = json.dumps(row)
     Database.get_instance().clear_registry()
 
     payload = installer.installer_config_payload()
-    assert (payload["max_jobs_in_progress"], payload["max_failed_jobs_per_day"]) == (1, 3)
+    assert (payload["max_jobs_in_progress"], payload["max_failed_jobs_per_day"]) == (
+        1,
+        3,
+    )
 
 
 # -- a retry holds its turn while the registry takes the credits again --------------------------------------------------
 
+
 def _two_failed_jobs(installer):
-    sim = simulate(installer, realms=2, request_gap_s=400, run_s=900, manifest_fields=SAME_REQUESTER,
-                   realm_refuses=fails_its_bootstrap)
+    sim = simulate(
+        installer,
+        realms=2,
+        request_gap_s=400,
+        run_s=900,
+        manifest_fields=SAME_REQUESTER,
+        realm_refuses=fails_its_bootstrap,
+    )
     sim.realm_refuses = None
     sim.caller_id = ONE
-    first, second = sorted(installer.DeploymentJob.instances(), key=lambda j: j.created_at)
+    first, second = sorted(
+        installer.DeploymentJob.instances(), key=lambda j: j.created_at
+    )
     return sim, first, second
 
 
@@ -276,7 +404,9 @@ def _finish(sim, run_, call):
     raise AssertionError("the retry asked something more")
 
 
-def test_two_retries_at_once_take_the_credits_once_and_hold_nothing_for_the_refused_one(installer):
+def test_two_retries_at_once_take_the_credits_once_and_hold_nothing_for_the_refused_one(
+    installer,
+):
     from realm_registry_backend.core.models import DeploymentCreditHold
 
     sim, first, second = _two_failed_jobs(installer)
@@ -290,9 +420,13 @@ def test_two_retries_at_once_take_the_credits_once_and_hold_nothing_for_the_refu
 
     reply_a = _finish(sim, run_a, call_a)
     assert "Ok" in reply_a
-    assert [c.method for c in sim.calls if c.method == "deployment_retried"] == ["deployment_retried"]
+    assert [c.method for c in sim.calls if c.method == "deployment_retried"] == [
+        "deployment_retried"
+    ]
     assert DeploymentCreditHold[first.name].status == "held"
-    assert DeploymentCreditHold[second.name].status == "released"  # its credits stay given back
+    assert (
+        DeploymentCreditHold[second.name].status == "released"
+    )  # its credits stay given back
     assert installer.DeploymentJob["name", second.name].status == "failed"
 
 
@@ -307,7 +441,10 @@ def test_a_job_is_not_deleted_while_its_retry_waits_for_the_registry(installer):
 
     assert "Ok" in _finish(sim, run_, call)
     job = installer.DeploymentJob["name", first.name]
-    assert job.status == "provisioning" and DeploymentCreditHold[first.name].status == "held"
+    assert (
+        job.status == "provisioning"
+        and DeploymentCreditHold[first.name].status == "held"
+    )
 
 
 def test_a_job_is_not_retried_twice_at_once(installer):
@@ -333,12 +470,16 @@ def test_a_retry_the_registry_refuses_leaves_the_job_failed(installer):
     assert installer.DeploymentJob["name", first.name].status == "failed"
 
 
-def test_a_retry_an_upgrade_interrupts_is_failed_again_and_its_credits_given_back(installer):
+def test_a_retry_an_upgrade_interrupts_is_failed_again_and_its_credits_given_back(
+    installer,
+):
     from realm_registry_backend.core.models import DeploymentCreditHold
 
     sim, first, _second = _two_failed_jobs(installer)
     run_, call = _started(installer, first)
-    sim._answer(call)  # the registry took the credits again; then the installer was upgraded, the answer lost
+    sim._answer(
+        call
+    )  # the registry took the credits again; then the installer was upgraded, the answer lost
     assert DeploymentCreditHold[first.name].status == "held"
 
     installer._end_interrupted_retries()
@@ -348,7 +489,9 @@ def test_a_retry_an_upgrade_interrupts_is_failed_again_and_its_credits_given_bac
     assert DeploymentCreditHold[first.name].status == "released"
 
 
-def test_a_retry_whose_answer_is_lost_after_the_registry_took_the_credits_gives_them_back(installer):
+def test_a_retry_whose_answer_is_lost_after_the_registry_took_the_credits_gives_them_back(
+    installer,
+):
     from realm_registry_backend.core.models import DeploymentCreditHold, UserCredits
 
     sim, first, _second = _two_failed_jobs(installer)
@@ -357,7 +500,9 @@ def test_a_retry_whose_answer_is_lost_after_the_registry_took_the_credits_gives_
     sim._answer(call)  # the registry took the credits again ...
     assert DeploymentCreditHold[first.name].status == "held"
     with pytest.raises(StopIteration) as done:
-        run_.send({"Err": "IC0504: the reply was lost"})  # ... and its answer never came
+        run_.send(
+            {"Err": "IC0504: the reply was lost"}
+        )  # ... and its answer never came
     assert "the registry did not answer the retry" in json.dumps(done.value.value)
 
     sim.run_until(sim.t + 60)
@@ -367,7 +512,9 @@ def test_a_retry_whose_answer_is_lost_after_the_registry_took_the_credits_gives_
     assert UserCredits["principal_id", f"{FOUNDER}-0"].balance == before
 
 
-def test_a_retry_whose_answer_is_lost_before_the_registry_took_anything_settles_without_harm(installer):
+def test_a_retry_whose_answer_is_lost_before_the_registry_took_anything_settles_without_harm(
+    installer,
+):
     from realm_registry_backend.core.models import DeploymentCreditHold, UserCredits
 
     sim, first, _second = _two_failed_jobs(installer)
@@ -379,7 +526,9 @@ def test_a_retry_whose_answer_is_lost_before_the_registry_took_anything_settles_
     sim.run_until(sim.t + 60)
     job = installer.DeploymentJob["name", first.name]
     assert job.status == "failed"
-    assert int(job.settlement_notified) == 1 and int(job.settlement_attempts) == 0  # the release was accepted at once
+    assert (
+        int(job.settlement_notified) == 1 and int(job.settlement_attempts) == 0
+    )  # the release was accepted at once
     assert DeploymentCreditHold[first.name].status == "released"
     assert UserCredits["principal_id", f"{FOUNDER}-0"].balance == before
 

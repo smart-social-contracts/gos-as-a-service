@@ -16,12 +16,21 @@ from test_installer_approval_on import approval_switched_off, balance
 from installer_sim import STARTING_CREDITS
 from test_installer_packages_lock import DIGEST, ORDER, run
 
-LIST_DIGESTS = [DIGEST["codex-a"], DIGEST["ext-a"], DIGEST["ext-dep"]]  # in the list's order
+LIST_DIGESTS = [
+    DIGEST["codex-a"],
+    DIGEST["ext-a"],
+    DIGEST["ext-dep"],
+]  # in the list's order
 
 
 def trust_policy_calls(sim, since=0):
-    return [json.loads(c.args[1]) for c in sim.calls[since:]
-            if c.method == "run" and c.args[0] == "setup_step" and json.loads(c.args[1]).get("step") == "trust_policy"]
+    return [
+        json.loads(c.args[1])
+        for c in sim.calls[since:]
+        if c.method == "run"
+        and c.args[0] == "setup_step"
+        and json.loads(c.args[1]).get("step") == "trust_policy"
+    ]
 
 
 def backend(installer):
@@ -29,24 +38,34 @@ def backend(installer):
     return job, job.backend_canister_id
 
 
-def test_every_digest_of_the_list_is_pinned_also_of_the_packages_the_installer_did_not_install(installer):
-    sim = run(installer)  # the order installs codex-a and ext-a; the list also names ext-dep
+def test_every_digest_of_the_list_is_pinned_also_of_the_packages_the_installer_did_not_install(
+    installer,
+):
+    sim = run(
+        installer
+    )  # the order installs codex-a and ext-a; the list also names ext-dep
 
     job, realm = backend(installer)
     assert job.status == "completed"
     assert sim.trusted_approvers[realm] == LIST_DIGESTS
-    assert trust_policy_calls(sim) == [{"step": "trust_policy", "trusted_approvers": LIST_DIGESTS}]
+    assert trust_policy_calls(sim) == [
+        {"step": "trust_policy", "trusted_approvers": LIST_DIGESTS}
+    ]
 
 
 def test_a_deployment_that_installs_no_package_still_pins_the_list(installer):
-    sim = run(installer, order={})  # the portal leaves codex and extensions to the setup wizard
+    sim = run(
+        installer, order={}
+    )  # the portal leaves codex and extensions to the setup wizard
 
     job, realm = backend(installer)
     assert job.status == "completed"
     assert sim.trusted_approvers[realm] == LIST_DIGESTS
 
 
-def test_the_approvers_the_realm_has_are_kept_and_the_lists_digests_come_after_them(installer):
+def test_the_approvers_the_realm_has_are_kept_and_the_lists_digests_come_after_them(
+    installer,
+):
     held = ["approver-principal", DIGEST["ext-a"]]
 
     class Held(dict):
@@ -61,8 +80,12 @@ def test_the_approvers_the_realm_has_are_kept_and_the_lists_digests_come_after_t
 
 def test_a_retried_job_leaves_pins_the_realm_has_as_they_are(installer):
     refusing = {"on": True}
-    sim = run(installer, realm_refuses=lambda call: "the file registry did not answer"
-              if refusing["on"] and call.args[0] == "codex_install" else None)
+    sim = run(
+        installer,
+        realm_refuses=lambda call: "the file registry did not answer"
+        if refusing["on"] and call.args[0] == "codex_install"
+        else None,
+    )
     job, realm = backend(installer)
     assert job.status == "failed"
     assert sim.trusted_approvers[realm] == LIST_DIGESTS
@@ -81,13 +104,23 @@ def test_a_pins_step_run_again_after_the_realm_kept_them_sends_nothing_more(inst
     world = {}
 
     def reply_lost_once(call):
-        if call.args[0] == "setup_step" and '"trust_policy"' in call.args[1] and not world.get("lost"):
+        if (
+            call.args[0] == "setup_step"
+            and '"trust_policy"' in call.args[1]
+            and not world.get("lost")
+        ):
             world["lost"] = True
-            world["sim"].trusted_approvers[call.target] = json.loads(call.args[1])["trusted_approvers"]
+            world["sim"].trusted_approvers[call.target] = json.loads(call.args[1])[
+                "trusted_approvers"
+            ]
             return "Rejection code 2: the reply was lost"  # the realm kept them; the step runner tries again
         return None
 
-    sim = run(installer, realm_refuses=reply_lost_once, prepare=lambda sim: world.update(sim=sim))
+    sim = run(
+        installer,
+        realm_refuses=reply_lost_once,
+        prepare=lambda sim: world.update(sim=sim),
+    )
 
     job, realm = backend(installer)
     assert job.status == "completed"
@@ -114,7 +147,9 @@ def test_pins_that_cannot_be_set_fail_the_job_and_give_the_credits_back(installe
 def test_pins_carry_no_trust_policy_setting_but_the_approvers(installer):
     sim = run(installer)
 
-    assert all(set(call) == {"step", "trusted_approvers"} for call in trust_policy_calls(sim))
+    assert all(
+        set(call) == {"step", "trusted_approvers"} for call in trust_policy_calls(sim)
+    )
     assert approval_switched_off(sim) == []
 
 

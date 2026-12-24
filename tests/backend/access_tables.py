@@ -39,7 +39,9 @@ def expected(cell: str) -> str:
         return cell
     found = OPEN.match(cell)
     assert found, f"unknown cell {cell!r}"
-    return {"allows": "allowed", "refuses": "refused", "fails": "failed"}[found.group(2)]
+    return {"allows": "allowed", "refuses": "refused", "fails": "failed"}[
+        found.group(2)
+    ]
 
 
 def check_cells(columns, rows, questions):
@@ -47,11 +49,15 @@ def check_cells(columns, rows, questions):
         assert list(cells) == columns, row
         for cell in cells.values():
             found = OPEN.match(cell)
-            assert cell in ("allowed", "refused") or (found and found.group(1) in questions), (row, cell)
+            assert cell in ("allowed", "refused") or (
+                found and found.group(1) in questions
+            ), (row, cell)
 
 
 def did_methods(did: Path) -> set:
-    service = re.split(r"^service\b", did.read_text(), maxsplit=1, flags=re.M)[1]  # past the service types
+    service = re.split(r"^service\b", did.read_text(), maxsplit=1, flags=re.M)[
+        1
+    ]  # past the service types
     return set(re.findall(r'^\s*"?([A-Za-z_][A-Za-z0-9_]*)"?\s*:\s*\(', service, re.M))
 
 
@@ -59,7 +65,10 @@ def decorated_methods(main: Path) -> set:
     """The functions main.py exposes with ``@query`` or ``@update``."""
     tree = ast.parse(main.read_text())
     return {
-        node.name for node in tree.body
+        node.name
+        for node in tree.body
         if isinstance(node, ast.FunctionDef)
-        and any(getattr(d, "id", None) in ("query", "update") for d in node.decorator_list)
+        and any(
+            getattr(d, "id", None) in ("query", "update") for d in node.decorator_list
+        )
     }

@@ -20,7 +20,9 @@ import json
 import re
 from pathlib import Path
 
-CODE_SHAPE = re.compile(r"^[A-Z0-9]{5}(-[A-Z0-9]{5}){3}$")  # what `casals code new` prints
+CODE_SHAPE = re.compile(
+    r"^[A-Z0-9]{5}(-[A-Z0-9]{5}){3}$"
+)  # what `casals code new` prints
 TOKEN = re.compile(r"[A-Za-z0-9_.-]+")
 COMMENT_EXCEPTION = re.compile(r"#\s*exception:\s*\S")
 
@@ -89,8 +91,12 @@ def sheet_findings(name: str, sheet) -> list:
                 findings.append(f"{where}: marketplace approval switched off")
             if lowered == "registration_enabled" and _truthy(value):
                 findings.append(f"{where}: the monitor's registration is open")
-            if "access_code" in lowered and isinstance(value, str) and value and not (
-                    value.startswith("sha256:") or value == "$new_access_code"):
+            if (
+                "access_code" in lowered
+                and isinstance(value, str)
+                and value
+                and not (value.startswith("sha256:") or value == "$new_access_code")
+            ):
                 findings.append(f"{where}: an access code in plaintext")
             if isinstance(value, str) and CODE_SHAPE.match(value.strip()):
                 findings.append(f"{where}: a string shaped like an access code")
@@ -103,7 +109,11 @@ def _readable_slot_codes(name, sheet) -> list:
     slots = {}
     for path, obj in _objects(sheet):
         for key, value in obj.items():
-            if isinstance(value, str) and value.startswith("sha256:") and not _excepted(obj, key):
+            if (
+                isinstance(value, str)
+                and value.startswith("sha256:")
+                and not _excepted(obj, key)
+            ):
                 slots[value.split(":", 1)[1].lower()] = f"{path}.{key}"
     if not slots:
         return []
@@ -112,7 +122,9 @@ def _readable_slot_codes(name, sheet) -> list:
         for candidate in {text.strip(), *TOKEN.findall(text)}:
             digest = hashlib.sha256(candidate.encode("utf-8")).hexdigest()
             if digest in slots:
-                found.append(f"{name} {slots[digest]}: its access code is written in the sheet")
+                found.append(
+                    f"{name} {slots[digest]}: its access code is written in the sheet"
+                )
     return sorted(set(found))
 
 
@@ -121,19 +133,34 @@ def features_findings(path: Path, root: Path) -> list:
     text = path.read_text()
     findings = []
     for node in ast.parse(text).body:
-        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "__basilisk_features__" for t in node.targets):
+        if isinstance(node, ast.Assign) and any(
+            getattr(t, "id", None) == "__basilisk_features__" for t in node.targets
+        ):
             line = text.splitlines()[node.lineno - 1]
-            if "browse" in ast.literal_eval(node.value) and not COMMENT_EXCEPTION.search(line):
-                findings.append(f"{path.relative_to(root)}:{node.lineno}: basilisk's browse is built in")
+            if "browse" in ast.literal_eval(
+                node.value
+            ) and not COMMENT_EXCEPTION.search(line):
+                findings.append(
+                    f"{path.relative_to(root)}:{node.lineno}: basilisk's browse is built in"
+                )
     return findings
 
 
 def text_findings(path: Path, root: Path) -> list:
     """Line by line, for workflows and other text settings: the same switches written as YAML or env."""
     rules = (
-        (re.compile(r"auto_grant\w*\W+(true|1|yes|on)\b", re.I), "grants publishing rights by itself"),
-        (re.compile(r"require_marketplace_approval\W+(false|0|no|off)\b", re.I), "marketplace approval switched off"),
-        (re.compile(r"registration_enabled\W+(true|1|yes|on)\b", re.I), "the monitor's registration is open"),
+        (
+            re.compile(r"auto_grant\w*\W+(true|1|yes|on)\b", re.I),
+            "grants publishing rights by itself",
+        ),
+        (
+            re.compile(r"require_marketplace_approval\W+(false|0|no|off)\b", re.I),
+            "marketplace approval switched off",
+        ),
+        (
+            re.compile(r"registration_enabled\W+(true|1|yes|on)\b", re.I),
+            "the monitor's registration is open",
+        ),
     )
     findings = []
     for number, line in enumerate(path.read_text().splitlines(), 1):
@@ -150,9 +177,15 @@ def repo_findings(root: Path) -> list:
     for path in sorted(root.glob("casals*.json")):
         findings += sheet_findings(path.name, json.loads(path.read_text()))
     for path in sorted((root / "src").rglob("*.py")):
-        if "node_modules" not in path.parts and "__basilisk_features__" in path.read_text():
+        if (
+            "node_modules" not in path.parts
+            and "__basilisk_features__" in path.read_text()
+        ):
             findings += features_findings(path, root)
-    for path in [*sorted((root / ".github" / "workflows").glob("*.yml")), root / "icp.yaml"]:
+    for path in [
+        *sorted((root / ".github" / "workflows").glob("*.yml")),
+        root / "icp.yaml",
+    ]:
         findings += text_findings(path, root)
     for path in sorted((root / "src").rglob("*.py")):
         if "node_modules" not in path.parts:

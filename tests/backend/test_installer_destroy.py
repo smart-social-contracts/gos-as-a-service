@@ -19,7 +19,9 @@ def completed_realm(installer):
     sim = run(installer)
     (job,) = installer.DeploymentJob.instances()
     assert job.status == "completed"
-    sim.realm_status = "alpha"  # launched by its founder: the stage a realm is destroyed in
+    sim.realm_status = (
+        "alpha"  # launched by its founder: the stage a realm is destroyed in
+    )
     sim.caller_id = job.caller_principal
     return sim, job
 
@@ -41,7 +43,10 @@ def test_the_owner_reads_that_deleting_is_not_available_and_nothing_changes(inst
 
     reply, calls = destroy(installer, sim, job)
 
-    assert reply["Err"]["message"] == "Deleting a realm isn't available yet. Nothing was changed."
+    assert (
+        reply["Err"]["message"]
+        == "Deleting a realm isn't available yet. Nothing was changed."
+    )
     assert not reply["Err"].get("traceback")
     assert [c.method for c in calls if c.method == "stand_destroy"] == ["stand_destroy"]
     assert not [c for c in calls if c.method == "remove_realm"]  # still listed
@@ -50,7 +55,9 @@ def test_the_owner_reads_that_deleting_is_not_available_and_nothing_changes(inst
     assert balance() == credits == STARTING_CREDITS - DEPLOYMENT_COST
 
 
-def test_where_the_conductor_lets_the_installer_destroy_the_stand_the_realm_is_destroyed(installer):
+def test_where_the_conductor_lets_the_installer_destroy_the_stand_the_realm_is_destroyed(
+    installer,
+):
     sim, job = completed_realm(installer)
     sim.casals_grants.add("stand.delete")
 
@@ -69,7 +76,10 @@ def test_another_failure_of_the_conductor_is_not_worded_away(installer):
 
     def no_reply(call):
         if call.method == "stand_destroy":
-            return {"ok": False, "error": "canister lz3um is locked by a running action"}
+            return {
+                "ok": False,
+                "error": "canister lz3um is locked by a running action",
+            }
         return real(call)
 
     sim._casals = no_reply

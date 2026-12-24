@@ -16,7 +16,13 @@ def _principals(sheet: dict) -> dict:
     """Alias -> value over every environment, without the comments."""
     found = {}
     for env in sheet["environments"].values():
-        found.update({k: v for k, v in (env.get("principals") or {}).items() if not k.startswith("$")})
+        found.update(
+            {
+                k: v
+                for k, v in (env.get("principals") or {}).items()
+                if not k.startswith("$")
+            }
+        )
     return found
 
 
@@ -27,7 +33,11 @@ def test_the_sheets_are_found():
 @pytest.mark.parametrize("name", NO_ACCESS_CODE_SLOTS)
 def test_the_sheet_declares_no_access_code_slot(name):
     sheet = json.loads((ROOT / name).read_text())
-    slots = [alias for alias, value in _principals(sheet).items() if str(value).startswith("sha256:")]
+    slots = [
+        alias
+        for alias, value in _principals(sheet).items()
+        if str(value).startswith("sha256:")
+    ]
     assert slots == []
 
 

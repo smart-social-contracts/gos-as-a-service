@@ -14,7 +14,11 @@ from ic_python_db import Database
 from realm_registry_backend.api.credits import add_user_credits, get_user_credits
 from realm_registry_backend.api.listings import caller_may_manage
 from realm_registry_backend.api.registry import register_realm_by_caller
-from realm_registry_backend.api.slugs import claim_slug_by_caller, mark_pretty_hostname_status, resolve_slug
+from realm_registry_backend.api.slugs import (
+    claim_slug_by_caller,
+    mark_pretty_hostname_status,
+    resolve_slug,
+)
 from realm_registry_backend.core.env_config import apply_env_config, get_installer_id
 from realm_registry_backend.core.models import RealmRecord, SlugRecord, UserCredits
 
@@ -31,8 +35,13 @@ def _next_row(type_name: str) -> int:
 
 @pytest.fixture
 def clean_registry():
-    previous_installer, previous_caller = get_installer_id(), mock_ic.caller.return_value
-    apply_env_config({"portal_url": "https://portal.example", "installer_id": INSTALLER})
+    previous_installer, previous_caller = (
+        get_installer_id(),
+        mock_ic.caller.return_value,
+    )
+    apply_env_config(
+        {"portal_url": "https://portal.example", "installer_id": INSTALLER}
+    )
     yield
     for model in (SlugRecord, RealmRecord, UserCredits):
         for row in list(model.instances()):
@@ -43,7 +52,9 @@ def clean_registry():
 
 def _register(backend_id: str):
     mock_ic.caller.return_value = backend_id
-    assert register_realm_by_caller("Realm", frontend_canister_id=f"{backend_id}-frontend")["success"]
+    assert register_realm_by_caller(
+        "Realm", frontend_canister_id=f"{backend_id}-frontend"
+    )["success"]
 
 
 def _claim(slug: str, backend_id: str) -> dict:
@@ -96,16 +107,23 @@ def test_a_job_id_of_digits_is_not_another_job(installer):
 
 def _aliased_types(tree: ast.Module) -> set:
     return {
-        node.name for node in ast.walk(tree)
-        if isinstance(node, ast.ClassDef) and any(
-            isinstance(stmt, ast.Assign) and any(getattr(t, "id", None) == "__alias__" for t in stmt.targets)
+        node.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef)
+        and any(
+            isinstance(stmt, ast.Assign)
+            and any(getattr(t, "id", None) == "__alias__" for t in stmt.targets)
             for stmt in node.body
         )
     }
 
 
 def test_the_canisters_look_records_up_by_their_alias_field():
-    trees = {path: ast.parse(path.read_text()) for c in CANISTERS for path in (SRC / c).rglob("*.py")}
+    trees = {
+        path: ast.parse(path.read_text())
+        for c in CANISTERS
+        for path in (SRC / c).rglob("*.py")
+    }
     aliased = set().union(*(_aliased_types(tree) for tree in trees.values()))
     assert {"SlugRecord", "RealmRecord", "UserCredits", "DeploymentJob"} <= aliased
 
@@ -113,7 +131,8 @@ def test_the_canisters_look_records_up_by_their_alias_field():
         f"{path.relative_to(SRC)}:{node.lineno}"
         for path, tree in trees.items()
         for node in ast.walk(tree)
-        if isinstance(node, ast.Subscript) and getattr(node.value, "id", None) in aliased
+        if isinstance(node, ast.Subscript)
+        and getattr(node.value, "id", None) in aliased
         and not isinstance(node.slice, ast.Tuple)
     ]
     assert by_row_or_alias == []

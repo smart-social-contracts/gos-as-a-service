@@ -13,7 +13,9 @@ def _features(canister: str) -> list:
     """The `__basilisk_features__` list in the canister's main.py, as basilisk reads it."""
     tree = ast.parse((SRC / canister / "main.py").read_text())
     for node in tree.body:
-        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "__basilisk_features__" for t in node.targets):
+        if isinstance(node, ast.Assign) and any(
+            getattr(t, "id", None) == "__basilisk_features__" for t in node.targets
+        ):
             return ast.literal_eval(node.value)
     return []
 
