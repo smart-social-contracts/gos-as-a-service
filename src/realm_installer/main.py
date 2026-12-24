@@ -81,6 +81,8 @@ from manifest_access import (
 )
 from bootstrap import (
     branding_payload,
+    named_realm,
+    problem_before_build,
     build_enter_setup_candid,
     enter_setup_args,
     founder_admin_args,
@@ -784,12 +786,7 @@ def schedule_registration(job_id_val: str):
             # task's setup_install / setup_infrastructure steps.
             if backend_id and uses_realms_bootstrap(manifest):
                 if realm_info:
-                    named = dict(realm_info)
-                    if not (named.get("display_name") or named.get("name")):
-                        top = (manifest.get("name") or "").strip()
-                        if top:
-                            named["name"] = top
-                    identity = realm_identity_payload(named)
+                    identity = realm_identity_payload(named_realm(manifest))
                     if not (identity.get("name") or "").strip():
                         raise RuntimeError(
                             "the realm has no name (realm.display_name, realm.name, "
@@ -2087,6 +2084,39 @@ def _cycles_preflight_gen(manifest: dict, cfg: InstallerConfig):
     )
 
 
+_DAY_S = 86_400
+
+
+def _requester_limit_problem(requester: str, new_job: bool) -> str:
+    """Why ``requester`` may not start a deployment now, or "": a job of theirs is in progress (``max_jobs_in_progress``
+    at once), or, for a new job (never a retry), ``max_failed_jobs_per_day`` of theirs failed in the last day. A
+    controller of the installer is not limited."""
+    requester = (requester or "").strip()
+    try:
+        if requester and ic.is_controller(Principal.from_str(requester)):
+            return ""
+    except Exception:
+        pass
+    cfg = _config()
+    mine = [j for j in DeploymentJob.instances() if (j.caller_principal or "") == requester]
+    in_progress = [j for j in mine if (j.status or "pending") not in _JOB_TERMINAL_STATUSES]
+    most = int(cfg.max_jobs_in_progress or 0)
+    if most and len(in_progress) >= most:
+        return (f"you have {len(in_progress)} deployment{'s' if len(in_progress) > 1 else ''} in progress; "
+                f"wait until {'they finish' if len(in_progress) > 1 else 'it finishes'}, then try again")
+    most_failed = int(cfg.max_failed_jobs_per_day or 0)
+    if new_job and most_failed:
+        since = now_s() - _DAY_S
+        failed = sorted(int(j.completed_at or j.created_at or 0) for j in mine
+                        if (j.status or "") in ("failed", "failed_verification")
+                        and int(j.completed_at or j.created_at or 0) > since)
+        if len(failed) >= most_failed:
+            wait_h = max(1, -(-(failed[-most_failed] + _DAY_S - now_s()) // 3600))
+            return (f"{len(failed)} of your deployments failed in the last day: retry one of them from your "
+                    f"dashboard, or start a new one in about {wait_h} hour{'s' if wait_h > 1 else ''}")
+    return ""
+
+
 def _caller_may_report() -> bool:
     return can_report_on_job(
         caller=str(ic.caller()),
@@ -2129,6 +2159,8 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         # An order its list does not allow is refused here, so request_deployment answers with the reason before it
         # holds any credits and no job is stored; the check runs again before the stand and after it.
         problem = packages_lock.order_problem(manifest)
+        if not problem and not caller_is_controller:
+            problem = _requester_limit_problem(requester, new_job=True)
         if not problem:
             problem = yield from _order_problem(manifest)
         if problem:
@@ -2180,6 +2212,9 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
                 job_id=job_id, enqueuer_is_controller=caller_is_controller,
             )
         manifest_json = json.dumps(manifest, separators=(",", ":"))
+        problem = problem_before_build(manifest, manifest_json)
+        if problem:
+            return ResultEnqueue(Err=ie(problem))
         canister_ids = manifest.get("canister_ids") or {}
         expected_steps = _count_expected_steps(
             manifest,
@@ -3061,6 +3096,12 @@ def _provision_via_casals_body(job_id: str, job: DeploymentJob, cfg: InstallerCo
 
     # 1. Declare the stand. Idempotent: on an existing stand this is a member
     # union and answers created=false, so a re-kick converges instead of failing.
+    # The job is read again first: it may have been cancelled or failed during the awaits above, and then nothing
+    # is built for it.
+    current = DeploymentJob["name", job_id]
+    if current is None or (current.status or "pending") not in ("pending", "provisioning"):
+        jlog(job_id).info(f"job is {current.status if current else 'gone'}: no stand is declared for it")
+        return _provision_ok_for_job(job_id, current or job)
     stand_args = build_stand_create_args(section, stand, f"realm {realm_name}", subnet, subnet_type)
     stand_res: CallResult = yield casals.stand_create(json.dumps(stand_args))
     created = _casals_ok(stand_res).get("created")
@@ -3171,6 +3212,10 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
         prev = (job.status or "pending").lower()
         if prev != "failed":
             return ResultProvision(Err=ie(f"cannot retry job with status '{prev}'"))
+        if not ic.is_controller(ic.caller()):
+            busy = _requester_limit_problem(job.caller_principal or "", new_job=False)
+            if busy:
+                return ResultProvision(Err=ie(busy))
         if _settlement_pending(job):
             # The failure's refund may still arrive after the hold is taken again.
             return ResultProvision(Err=ie("the failure is still being settled with the registry; retry in a few minutes"))

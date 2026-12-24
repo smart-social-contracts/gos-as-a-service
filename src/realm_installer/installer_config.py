@@ -29,6 +29,10 @@ class InstallerConfig(Entity):
     shared_tokens_json = String(max_length=4096, default="{}")
     portal_url = String(max_length=512, default="")
     cycle_threshold_cycles = Integer(default=2_000_000_000_000)
+    # What one requester may have at once (a controller is never limited): jobs in progress, and jobs that failed in
+    # the last day, after which a new one waits. 0 turns a limit off. A retry is never held to the second.
+    max_jobs_in_progress = Integer(default=1)
+    max_failed_jobs_per_day = Integer(default=3)
 
 
 CASALS_DESTROY_REQUIRED = (
@@ -135,6 +139,12 @@ def apply_installer_config(params: dict) -> None:
         cfg.provision_via_casals = 1 if params["provision_via_casals"] else 0
     if "cycle_threshold_cycles" in params:
         cfg.cycle_threshold_cycles = int(params.get("cycle_threshold_cycles") or 0)
+    for key in ("max_jobs_in_progress", "max_failed_jobs_per_day"):
+        if key in params:
+            value = params.get(key)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{key} must be a whole number, 0 for no limit")
+            setattr(cfg, key, value)
 
 
 def configured_cycle_threshold_cycles() -> int:
@@ -157,6 +167,8 @@ def installer_config_payload() -> dict:
         "portal_url": cfg.portal_url or "",
         "provision_via_casals": bool(cfg.provision_via_casals),
         "cycle_threshold_cycles": configured_cycle_threshold_cycles(),
+        "max_jobs_in_progress": int(cfg.max_jobs_in_progress or 0),
+        "max_failed_jobs_per_day": int(cfg.max_failed_jobs_per_day or 0),
     }
 
 

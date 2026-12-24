@@ -1,0 +1,198 @@
+"""A deployment that fails costs the platform little.
+
+What makes a deployment fail once its stand is built and can be known before (a realm with no name, a name or a
+manifest longer than a job keeps, texts that are not text) is refused when it is requested, before any canister
+exists. The job is read again right before ``stand_create``: a job cancelled or failed during the awaits of its pass
+builds nothing. One requester has one job in progress at a time, and after a few failed jobs in a day a new one waits;
+both are configurable, a controller is not limited, and a retry is never held to the second. A retry goes on with the
+stand its job already has.
+
+Runs of the installer's real main.py on a simulated IC (``installer_sim``).
+"""
+
+import json
+
+import pytest
+
+from installer_sim import FOUNDER, simulate
+from test_installer_packages_lock import installs, run, stand_creates
+
+ONE = f"{FOUNDER}-0"  # every request below is this one requester's
+SAME_REQUESTER = {"requesting_principal": ONE, "founder": ONE}
+
+
+def fails_its_bootstrap(call):
+    if call.method == "run" and call.args[0] == "setup_step" and '"infrastructure"' in call.args[1]:
+        return "the file registry did not answer"
+    return None
+
+
+def refused(sim, message):
+    return [m for m in sim.refused if message in m]
+
+
+# -- known before a canister exists -------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("realm, message", [
+    ({"name": ""}, "the realm has no name"),
+    ({"name": "   "}, "the realm has no name"),
+    ({"name": "N" * 129}, "the realm's name is 129 characters; at most 128"),
+    ({"name": "Quiet Cove", "manifesto": ["not", "text"]}, "realm.manifesto is not text"),
+    ({"name": "Quiet Cove", "welcome_message": 7}, "realm.welcome_message is not text"),
+    ({"name": "Quiet Cove", "manifesto": "m" * 8200}, "the deployment's manifest is"),
+])
+def test_what_would_fail_after_the_stand_is_refused_before_one_exists(installer, realm, message):
+    sim = simulate(installer, realms=1, realm_fields=realm)
+
+    assert refused(sim, message), sim.refused
+    assert refused(sim, "nothing was built")
+    assert list(installer.DeploymentJob.instances()) == []
+    assert stand_creates(sim) == [] and sim.settlements == {}
+
+
+@pytest.mark.parametrize("realm", [{"display_name": "Quiet Cove", "name": ""}, {"name": "Quiet Cove"}])
+def test_a_named_realm_is_deployed(installer, realm):
+    sim = simulate(installer, realms=1, realm_fields=realm)
+
+    (job,) = installer.DeploymentJob.instances()
+    assert job.status == "completed" and sim.refused == []
+
+
+def test_the_manifests_top_level_name_names_the_realm(installer):
+    sim = simulate(installer, realms=1, realm_fields={"name": ""}, manifest_fields={"name": "Quiet Cove"})
+
+    (job,) = installer.DeploymentJob.instances()
+    assert job.status == "completed"
+    named = [json.loads(c.args[1]) for c in sim.calls
+             if c.method == "run" and c.args[0] == "setup_step" and '"step": "realm"' in c.args[1]]
+    assert named and named[0]["name"] == "Quiet Cove"
+
+
+# -- read again right before stand_create -------------------------------------------------------------------------------
+
+def test_a_job_cancelled_during_its_first_pass_builds_nothing(installer):
+    sim = run(installer, kick_passes=False, run_s=60)
+    (job,) = installer.DeploymentJob.instances()
+    assert stand_creates(sim) == []
+
+    def cancel():  # while the pass waits for the conductor's answer, after it read the job
+        sim.caller_id = "registry-principal"
+        installer.cancel_deployment(job.name)
+
+    installer._schedule_provision_kick = installer._real_schedule_provision_kick
+    installer._schedule_provision_kick(job.name, 0)
+    sim.at(sim.t + 1, cancel)
+    sim.run_until(sim.t + 900)
+
+    assert installer.DeploymentJob["name", job.name].status == "cancelled"
+    assert stand_creates(sim) == [] and sim.stands == {}
+    assert [c.method for c in sim.calls if c.method == "orchestra_get"]  # the pass had started
+
+
+# -- one in progress, and a wait after a few failures -------------------------------------------------------------------
+
+def test_a_requester_has_one_deployment_in_progress_at_a_time(installer):
+    sim = simulate(installer, realms=2, request_gap_s=3, manifest_fields=SAME_REQUESTER)
+
+    assert refused(sim, "you have 1 deployment in progress; wait until it finishes, then try again")
+    assert len(list(installer.DeploymentJob.instances())) == 1
+
+
+def test_the_next_deployment_starts_once_the_first_has_finished(installer):
+    sim = simulate(installer, realms=2, request_gap_s=400, run_s=1200, manifest_fields=SAME_REQUESTER)
+
+    assert sim.refused == []
+    assert [j.status for j in installer.DeploymentJob.instances()] == ["completed", "completed"]
+
+
+def test_after_three_failures_in_a_day_a_new_deployment_waits_but_a_retry_does_not(installer):
+    sim = simulate(installer, realms=4, request_gap_s=400, run_s=2000, manifest_fields=SAME_REQUESTER,
+                   realm_refuses=fails_its_bootstrap)
+
+    jobs = list(installer.DeploymentJob.instances())
+    assert [j.status for j in jobs] == ["failed"] * 3
+    (message,) = refused(sim, "3 of your deployments failed in the last day")
+    assert "retry one of them from your dashboard, or start a new one in about" in message
+
+    sim.realm_refuses = None
+    sim.caller_id = ONE
+    sim.run(installer.retry_deployment(jobs[0].name))
+    sim.run_until(sim.t + 600)
+    assert installer.DeploymentJob["name", jobs[0].name].status == "completed"
+
+
+def test_the_wait_ends_a_day_after_the_failures(installer):
+    sim = simulate(installer, realms=3, request_gap_s=400, run_s=1300, manifest_fields=SAME_REQUESTER,
+                   realm_refuses=fails_its_bootstrap)
+    sim.realm_refuses = None
+    sim.t += 86_400
+
+    from installer_sim import _request_deployment
+
+    sim.run(_request_deployment(installer, 3, {}, SAME_REQUESTER))
+    sim.run_until(sim.t + 600)
+    assert sim.refused == []
+    assert sorted(j.status for j in installer.DeploymentJob.instances()) == ["completed", "failed", "failed", "failed"]
+
+
+def test_the_limits_are_configurable_and_zero_turns_them_off(installer):
+    def no_limits(sim):
+        installer.apply_installer_config({"max_jobs_in_progress": 0, "max_failed_jobs_per_day": 0})
+
+    sim = simulate(installer, realms=2, request_gap_s=3, manifest_fields=SAME_REQUESTER, before=no_limits)
+
+    assert sim.refused == []
+    assert len(list(installer.DeploymentJob.instances())) == 2
+    with pytest.raises(ValueError):
+        installer.apply_installer_config({"max_jobs_in_progress": -1})
+    assert installer.installer_config_payload()["max_failed_jobs_per_day"] == 0
+
+
+def test_a_controller_is_not_limited(installer):
+    def controller_requester(sim):
+        sim.is_controller = lambda principal: str(principal) == ONE
+
+    sim = simulate(installer, realms=2, request_gap_s=3, manifest_fields=SAME_REQUESTER, before=controller_requester)
+
+    assert sim.refused == []
+    assert len(list(installer.DeploymentJob.instances())) == 2
+
+
+def test_a_retry_waits_while_another_deployment_of_its_requester_is_in_progress(installer):
+    sim = simulate(installer, realms=1, manifest_fields=SAME_REQUESTER, realm_refuses=fails_its_bootstrap)
+    (failed,) = installer.DeploymentJob.instances()
+    sim.realm_refuses = None
+    from installer_sim import _request_deployment
+
+    sim.run(_request_deployment(installer, 1, {}, SAME_REQUESTER))  # a new one, now in progress
+    sim.run_until(sim.t + 5)
+    sim.caller_id = ONE
+    reply = {}
+
+    def retry():
+        reply["value"] = yield from installer.retry_deployment(failed.name)
+
+    sim.run(retry())
+    sim.run_until(sim.t + 1)
+    assert "in progress" in json.dumps(reply["value"])
+    assert installer.DeploymentJob["name", failed.name].status == "failed"
+
+
+# -- a retry keeps its stand --------------------------------------------------------------------------------------------
+
+def test_a_retry_goes_on_with_the_stand_its_job_already_has(installer):
+    sim = simulate(installer, realms=1, realm_refuses=fails_its_bootstrap)
+    (job,) = installer.DeploymentJob.instances()
+    assert job.status == "failed" and len(sim.stands) == 1
+    stand = next(iter(sim.stands))
+
+    sim.realm_refuses = None
+    sim.caller_id = job.caller_principal
+    before = len(sim.calls)
+    sim.run(installer.retry_deployment(job.name))
+    sim.run_until(sim.t + 600)
+
+    assert installer.DeploymentJob["name", job.name].status == "completed"
+    assert list(sim.stands) == [stand]
+    assert {json.loads(c.args[0])["name"] for c in sim.calls[before:] if c.method == "stand_create"} <= {stand}
+    assert installs(sim, before) == []  # this order has no packages

@@ -225,6 +225,45 @@ def realm_test_mode_payload(test_flags) -> dict:
     return {"step": "realm", "test_mode": bool(test_flags.get("test_mode")), "test_flags": switches}
 
 
+# A job keeps its manifest in a field of this many characters, and the realm's name in one of NAME_MAX.
+MANIFEST_MAX = 8190
+NAME_MAX = 128
+
+
+def named_realm(manifest: dict) -> dict:
+    """The manifest's ``realm`` block with the name the realm gets: ``realm.display_name``, ``realm.name``, or else
+    the manifest's top-level ``name``."""
+    realm_info = manifest.get("realm") if isinstance(manifest.get("realm"), dict) else {}
+    named = dict(realm_info)
+    if not (named.get("display_name") or named.get("name")):
+        top = manifest.get("name")
+        if isinstance(top, str) and top.strip():
+            named["name"] = top.strip()
+    return named
+
+
+def problem_before_build(manifest: dict, manifest_json: str) -> str:
+    """Why a deployment would fail once its stand is built, found before any canister exists, or "": a manifest
+    longer than a job keeps, or a Realms GOS realm with no name, a name of more than NAME_MAX characters, or texts
+    that are not text (the realm refuses them when the installer names it)."""
+    if len(manifest_json) > MANIFEST_MAX:
+        return (f"the deployment's manifest is {len(manifest_json)} characters; a deployment keeps at most "
+                f"{MANIFEST_MAX}: nothing was built")
+    if not uses_realms_bootstrap(manifest):
+        return ""
+    identity = realm_identity_payload(named_realm(manifest))
+    name = identity["name"]
+    if not isinstance(name, str) or not name.strip():
+        return ("the realm has no name (realm.display_name, realm.name, or the manifest's name): "
+                "nothing was built")
+    if len(name) > NAME_MAX:
+        return f"the realm's name is {len(name)} characters; at most {NAME_MAX}: nothing was built"
+    for field in ("manifesto", "welcome_message"):
+        if not isinstance(identity[field], str):
+            return f"realm.{field} is not text: nothing was built"
+    return ""
+
+
 def realm_identity_payload(realm_info: dict) -> dict:
     """``setup_step`` realm with the realm's name, manifesto and welcome message.
 

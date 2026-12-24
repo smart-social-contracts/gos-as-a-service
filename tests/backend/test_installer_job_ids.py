@@ -83,6 +83,7 @@ def test_without_random_bytes_no_job_is_stored(installer):
 
 def test_a_second_request_of_one_requester_and_name_in_the_same_second_waits(installer):
     sim = simulate(installer, realms=0, kick_passes=False)
+    installer.apply_installer_config({"max_jobs_in_progress": 0})  # here: two at once, the limit aside
 
     first = _enqueue(installer, sim, _manifest())
     sim.t -= 1  # the same second
