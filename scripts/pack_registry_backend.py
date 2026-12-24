@@ -81,9 +81,12 @@ def pack(variant=DEFAULT_VARIANT):
 
 
 def release_gzip(wasm):
-    """What a release publishes: the wasm gzipped next to it."""
+    """What a release publishes: the wasm gzipped next to it, with no file name or time in the gzip header, so that
+    the same wasm always gives the same .wasm.gz."""
     gz = wasm.with_suffix(".wasm.gz")
-    with open(wasm, "rb") as plain, gzip.open(gz, "wb", compresslevel=9) as packed:
+    with open(wasm, "rb") as plain, open(gz, "wb") as raw, gzip.GzipFile(
+        filename="", mode="wb", compresslevel=9, fileobj=raw, mtime=0
+    ) as packed:
         shutil.copyfileobj(plain, packed)
     return gz
 

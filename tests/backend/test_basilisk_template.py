@@ -3,6 +3,7 @@ in a release and in CI alike."""
 
 import hashlib
 import importlib.util
+import os
 import pathlib
 import re
 import sys
@@ -86,6 +87,29 @@ def test_ci_checks_that_the_build_emits_the_committed_did_files():
     )
     assert steps[built].index("rm " + " ".join(dids)) < steps[built].index("icp deploy")
     assert steps[built + 1] == "git diff --exit-code -- " + " ".join(dids)
+
+
+def test_the_same_wasm_gives_the_same_wasm_gz(tmp_path):
+    """A gzip header records a file name and a time unless told not to; the release's carry neither."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pack_registry_backend as packer
+
+    wasm = tmp_path / "canister.wasm"
+    wasm.write_bytes(b"\0asm" + bytes(range(256)) * 64)
+    first = packer.release_gzip(wasm).read_bytes()
+    os.utime(wasm, (1, 1))
+    assert packer.release_gzip(wasm).read_bytes() == first
+    flags, mtime = first[3], int.from_bytes(first[4:8], "little")
+    assert (flags & 0x08, mtime) == (0, 0)  # no FNAME field, no time
+    gzips = [
+        line.split("#")[0].split()
+        for path in sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+        for line in path.read_text().splitlines()
+        if line.strip().startswith("gzip ")
+    ]
+    assert gzips and all(
+        cmd[1].startswith("-") and "n" in cmd[1] for cmd in gzips
+    ), gzips
 
 
 @pytest.fixture

@@ -83,7 +83,7 @@ jobs:
 
           export CANISTER_CANDID_PATH="$(pwd)/src/realm_installer/realm_installer.did"
           python -m basilisk realm_installer src/realm_installer/main.py
-          gzip -kf .basilisk/realm_installer/realm_installer.wasm
+          gzip -nkf .basilisk/realm_installer/realm_installer.wasm  # -n: no name or time, the same wasm gives the same .gz
           cp .basilisk/realm_installer/realm_installer.wasm.gz ./realm_installer.wasm.gz
           cp src/realm_installer/realm_installer.did ./realm_installer.did
 
