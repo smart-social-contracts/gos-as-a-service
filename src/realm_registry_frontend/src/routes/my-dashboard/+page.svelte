@@ -729,7 +729,7 @@
               {:else if balance === null}
                 <div class="balance-value" data-testid="balance-unreadable">—</div>
                 <div class="balance-unit">Your balance could not be read.
-                  <button type="button" class="btn btn-small btn-outline" on:click={loadCredits}>Try again</button></div>
+                  <button type="button" class="retry-btn" on:click={loadCredits}>Try again</button></div>
               {:else}
                 <div class="balance-value">{balance}</div>
               {/if}
@@ -1548,6 +1548,23 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+  }
+
+  /* "Try again" under a balance that could not be read: the amount buttons' look. */
+  .retry-btn {
+    margin-left: 0.5rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid #E5E5E5;
+    background: #FFFFFF;
+    border-radius: 0.5rem;
+    font-size: 0.8125rem;
+    color: #171717;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .retry-btn:hover {
+    background: #F5F5F5;
   }
 
   .amount-btn {
