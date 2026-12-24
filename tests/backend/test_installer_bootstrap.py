@@ -15,7 +15,6 @@ _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")
 sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
 
 from bootstrap import (  # noqa: E402
-    RELAX_TRUST_POLICY_STEP,
     branding_payload,
     build_enter_setup_candid,
     deploy_step_kinds,
@@ -310,7 +309,7 @@ def test_infrastructure_tells_the_realm_its_casals_conductor_and_stand():
 
 
 def test_infrastructure_goes_again_without_the_casals_fields_for_an_older_realm():
-    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _relax_trust_policy")
+    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _latest_package_version")
     retry = body.index('"cannot configure" in str(error)')
     assert retry < body.index("if error:\n        _finish_realm_step") and "CASALS_FIELDS" in body
 
@@ -380,8 +379,9 @@ def test_no_test_flags_no_test_step():
     assert realm_test_mode_payload(args["test_flags"]) == {}
 
 
-def test_trust_policy_step_turns_off_marketplace_approval():
-    assert RELAX_TRUST_POLICY_STEP == {"step": "trust_policy", "require_marketplace_approval": False}
+def test_infrastructure_leaves_the_trust_policy_as_the_realm_has_it():
+    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _latest_package_version")
+    assert "trust_policy" not in body.split('"""', 2)[2]
 
 
 # ── Packages ───────────────────────────────────────────────────────────
@@ -675,12 +675,11 @@ def test_founder_admin_step_follows_setup_install_and_is_counted():
 
 
 def test_infrastructure_step_order():
-    """Canisters first (a failure fails the step), then test flags, then the trust policy."""
-    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _relax_trust_policy")
+    """Canisters first (a failure fails the step), then test flags."""
+    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _latest_package_version")
     infra = body.index("setup_infrastructure_payload(args)")
     flags = body.index("realm_test_mode_payload(")
-    trust = body.index("_relax_trust_policy(task, backend_id)")
-    assert infra < flags < trust
+    assert infra < flags
 
 
 def test_package_step_resolves_a_missing_version_from_the_file_registry():

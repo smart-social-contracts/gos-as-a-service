@@ -37,10 +37,6 @@ CASALS_FIELDS = ("conductor_canister_id", "casals_stand")
 # a realm would end up a plain member.
 FOUNDER_ADMIN_PROFILE = "admin"
 
-# GOS packages carry no marketplace approval the realm could check, so a
-# founding install that kept the realm's default policy would refuse them all.
-RELAX_TRUST_POLICY_STEP = {"step": "trust_policy", "require_marketplace_approval": False}
-
 # Package step kind -> (realm operation, argument naming the package).
 PACKAGE_INSTALL_OPS = {
     "extension": ("extension_install", "extension"),

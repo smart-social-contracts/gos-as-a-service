@@ -52,6 +52,7 @@ from deploy_resume import (
     realm_json_response_failed,
     extensions_stall_reason,
     failed_bootstrap_step_kinds,
+    failed_listed_installs,
     plan_resume,
     step_already_satisfied,
     steps_satisfied_by_prior_task,
@@ -79,7 +80,6 @@ from manifest_access import (
     canisters_of_other_requesters,
 )
 from bootstrap import (
-    RELAX_TRUST_POLICY_STEP,
     branding_payload,
     build_enter_setup_candid,
     enter_setup_args,
@@ -1145,7 +1145,8 @@ def _realm_status_in_setup(backend_id: str):
 
 
 def _execute_setup_infrastructure(task, step, args):
-    """Tell the realm its canisters, test flags and trust policy before any package install."""
+    """Tell the realm its canisters and test flags before any package install. The realm's trust policy stays as it
+    is: marketplace approval on, so a founding install names the digest of the package it installs."""
     backend_id = (args.get("backend_canister_id") or "").strip()
     frontend_id = (args.get("frontend_canister_id") or "").strip()
     if not backend_id or not frontend_id:
@@ -1179,20 +1180,7 @@ def _execute_setup_infrastructure(task, step, args):
             result["test_mode"] = flags["test_mode"]
             jlog(task.name).info(f"test flags applied: test_mode={flags['test_mode']}, {flags['test_flags']}")
 
-    yield from _relax_trust_policy(task, backend_id)
     _finish_realm_step(task, step, "", result)
-
-
-def _relax_trust_policy(task, backend_id: str):
-    """``setup_step`` trust_policy: no marketplace approval needed for the founding installs. Not fatal."""
-    try:
-        _reply, error = yield from _realm_call(backend_id, "setup_step", RELAX_TRUST_POLICY_STEP)
-    except Exception as exc:
-        error = str(exc)
-    if error:
-        jlog(task.name).warning(f"require_marketplace_approval=false failed: {error[:200]}")
-    else:
-        jlog(task.name).info("require_marketplace_approval=false for the founding installs")
 
 
 def _latest_package_version(registry_id: str, package_id: str):
@@ -1360,6 +1348,7 @@ def _check_job_after_extensions(task):
     try:
         list(DeploymentJob.instances())
         broken_bootstrap = failed_bootstrap_step_kinds(list(task.steps))
+        broken_installs = failed_listed_installs(list(task.steps))
         # By owner, not by the first job that happens to record this task id:
         # two jobs that shared a task name had one realm's failure applied to
         # the other realm's job (and its credits settled).
@@ -1372,7 +1361,7 @@ def _check_job_after_extensions(task):
                 f"(target {task.target_canister_id or '–'}); leaving every job untouched"
             )
             return
-        if task.status in ("completed", "partial") and not broken_bootstrap:
+        if task.status in ("completed", "partial") and not broken_bootstrap and not broken_installs:
             if not _set_job_status(job, "registering"):
                 return
             if task.status == "partial":
@@ -1388,7 +1377,8 @@ def _check_job_after_extensions(task):
             errors = "; ".join(
                 f"{s.label}: {s.error}" for s in failed_steps[:10]
             )
-            phase = "realm bootstrap" if broken_bootstrap else "extension install"
+            phase = ("realm bootstrap" if broken_bootstrap
+                     else "founding installs" if broken_installs else "extension install")
             _fail_job(job, f"{phase} failed ({len(failed_steps)} failed): {errors}")
     except Exception as e:
         jlog(task.name).error(f"_check_job_after_extensions: {e}")

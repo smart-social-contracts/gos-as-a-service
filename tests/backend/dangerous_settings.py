@@ -1,4 +1,5 @@
-"""Settings no deployment of this repo may carry, in its sheets (``casals*.json``) and its build settings.
+"""Settings no deployment of this repo may carry, in its sheets (``casals*.json``), its build settings and the
+canisters' own code (``src/**/*.py``: what a canister sends another, such as a realm's trust policy).
 
 - a setting that grants publishing rights by itself (``auto_grant…`` on, as the file registry's
   ``auto_grant_publishers`` was);
@@ -153,4 +154,7 @@ def repo_findings(root: Path) -> list:
             findings += features_findings(path, root)
     for path in [*sorted((root / ".github" / "workflows").glob("*.yml")), root / "icp.yaml"]:
         findings += text_findings(path, root)
+    for path in sorted((root / "src").rglob("*.py")):
+        if "node_modules" not in path.parts:
+            findings += text_findings(path, root)
     return findings

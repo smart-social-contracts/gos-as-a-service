@@ -70,3 +70,11 @@ def test_the_same_switches_in_a_workflow_are_refused(tmp_path):
     workflow = tmp_path / "deploy.yml"
     workflow.write_text("env:\n  REGISTRATION_ENABLED: true\n  AUTO_GRANT_PUBLISHERS: 'false'\n")
     assert check.text_findings(workflow, tmp_path) == ["deploy.yml:2: the monitor's registration is open"]
+
+
+def test_a_canister_that_sends_marketplace_approval_off_is_refused(tmp_path):
+    source = tmp_path / "src" / "realm_installer" / "bootstrap.py"
+    source.parent.mkdir(parents=True)
+    source.write_text('STEP = {"step": "trust_policy", "require_marketplace_approval": False}\n')
+    (tmp_path / "icp.yaml").write_text("")
+    assert check.repo_findings(tmp_path) == ["src/realm_installer/bootstrap.py:1: marketplace approval switched off"]

@@ -193,6 +193,25 @@ def failed_bootstrap_step_kinds(steps) -> list:
     return [_kind_of(s) for s in sorted(failed, key=_idx_of)]
 
 
+def failed_listed_installs(steps) -> list:
+    """Labels of the failed package steps of a deployment with a list of packages, in step order.
+
+    Each is one of the realm's founding installs, named by the list (its step names the list's digest) or refused by
+    it. A realm that misses one is not the realm the list describes, so the job fails, as it does for a failed
+    bootstrap step, and the credits held for it are given back."""
+    failed = []
+    for s in sorted(steps or [], key=_idx_of):
+        if _status_of(s) != "failed" or _kind_of(s) not in ("extension", "codex"):
+            continue
+        try:
+            args = json.loads(getattr(s, "args_json", None) or "{}")
+        except ValueError:
+            args = {}
+        if isinstance(args, dict) and (args.get("checksum") or args.get("not_listed")):
+            failed.append((getattr(s, "label", None) or "").strip())
+    return failed
+
+
 def task_belongs_to_job(task_target_canister_id: str, job_backend_canister_id: str) -> bool:
     """True when a recorded task really is this job's.
 
