@@ -8,11 +8,13 @@ logger = get_logger("credits")
 
 
 # Each account's transactions, in the order they were made, in a stable map of their own (main.py):
-# "<principal>#" holds how many there are and "<principal>#<n>" the row id of the n-th. get_user_transactions reads an
-# account's own rows with one get each. An ic-python-db index on principal_id would keep all of an account's row ids
-# in one stored value, and the registry's values hold 2000 bytes: about 200 transactions.
+# "<principal>#" holds how many there are and "<principal>#<n>" the row id of the n-th; "#last" is the highest row id
+# the histories have taken in. get_user_transactions reads an account's own rows with one get each. An ic-python-db
+# index on principal_id would keep all of an account's row ids in one stored value, and the registry's values hold
+# 2000 bytes: about 200 transactions.
 _history = None
-_HISTORY_FILLED = "#filled"
+_HISTORY_LAST = "#last"
+_HISTORY_KEY_MAX = 96  # the map's max_key_size (main.py)
 
 
 def init_history(storage) -> None:
@@ -29,10 +31,16 @@ def _history_key(principal_id: str, n: int) -> str:
     return f"{principal_id}#{n}"
 
 
+def _fits_history(principal_id) -> bool:
+    """Whether the account's keys fit the map (its name and up to ten digits of count)."""
+    return bool(principal_id) and len(_history_count_key(principal_id).encode("utf-8")) + 10 <= _HISTORY_KEY_MAX
+
+
 def _append_to_history(principal_id: str, row_id: str) -> None:
     count = int(_history.get(_history_count_key(principal_id)) or 0)
     _history.insert(_history_key(principal_id, count), str(row_id))
     _history.insert(_history_count_key(principal_id), str(count + 1))
+    _history.insert(_HISTORY_LAST, str(row_id))
 
 
 def record_transaction(**fields) -> CreditTransaction:
@@ -43,22 +51,24 @@ def record_transaction(**fields) -> CreditTransaction:
 
 
 def fill_history() -> None:
-    """Build the histories from the transactions stored before they existed, once.
+    """Take into the histories the transactions stored after the last one they hold.
 
-    Runs at init and after every upgrade; the first run marks the map filled, so the transactions are never
-    appended twice.
+    Runs at init and after every upgrade: the first upgrade that brings histories takes in every stored transaction,
+    and a later one those an older release wrote while it ran again. A row whose account name cannot be a key of the
+    map is skipped and logged, so it never stops an upgrade.
     """
-    if _history.get(_HISTORY_FILLED):
-        return
-    from_id = 1
+    from_id = int(_history.get(_HISTORY_LAST) or 0) + 1
     while True:
         page = CreditTransaction.load_some(from_id, 200)
         if not page:
             break
         for tx in page:
-            _append_to_history(tx.principal_id, tx._id)
+            if _fits_history(tx.principal_id):
+                _append_to_history(tx.principal_id, tx._id)
+            else:
+                logger.warning(f"transaction #{tx._id} left out of the histories: its account is not a principal")
         from_id = int(page[-1]._id) + 1
-    _history.insert(_HISTORY_FILLED, "1")
+        _history.insert(_HISTORY_LAST, str(page[-1]._id))
 
 
 def _now() -> float:

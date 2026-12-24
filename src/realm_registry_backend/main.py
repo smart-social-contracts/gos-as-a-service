@@ -728,6 +728,11 @@ def add_credits(principal_id: text, amount: nat64,
         denied = _require_billing_service_caller("add credits")
         if denied:
             return {"Err": denied}
+        from api.listings import looks_like_principal
+
+        # The account is a principal, and one that can sign in: its history is keyed by it (api.credits).
+        if not looks_like_principal(principal_id) or principal_id == "2vxsx-fae":
+            return {"Err": "Credits go to the principal of an account that can sign in"}
         r = add_user_credits(principal_id, int(amount), stripe_session_id, description)
         return {"Ok": _credits_record(r["credits"])} if r["success"] else {"Err": r["error"]}
     except Exception as e:
