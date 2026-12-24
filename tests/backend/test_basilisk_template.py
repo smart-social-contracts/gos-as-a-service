@@ -25,7 +25,7 @@ def runs(workflow, job):
 @pytest.mark.parametrize(
     "workflow, job, build",
     [
-        ("release.yml", "release", "python -m basilisk realm_installer"),
+        ("release.yml", "build", "python -m basilisk realm_installer"),
         ("ci.yml", "integration", "icp deploy realm_registry_backend realm_installer"),
     ],
 )

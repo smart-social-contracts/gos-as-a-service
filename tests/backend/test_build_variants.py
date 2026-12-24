@@ -170,6 +170,7 @@ def release_gaps(text):
 
     text = text.replace("${{ github.ref_name }}", "$tag")
     attached = set(_block_after(text, "files: |"))
+    uploaded = set(_block_after(text, "path: |"))  # what the build job hands the release job
     loop = _checksum_loop(text)
     checksummed = set(re.findall(r'"([^"]+)"', loop.group(1))) if loop else set()
     heredoc = text.split("<< 'PY'", 1)[1].split("\n          PY", 1)[0]
@@ -194,6 +195,8 @@ def release_gaps(text):
             gaps.append((asset, "checksummed"))
         if published(asset) not in attached:
             gaps.append((asset, "attached"))
+        if published(asset) not in uploaded:
+            gaps.append((asset, "uploaded"))
     gaps += [(a, "module hash") for a in VARIANT_WASMS if published(a) not in modules]
     # Each registry asset is scanned as published, after the last copy into the release root: a dropped or
     # reordered pack would otherwise publish one variant under the other's name.
@@ -252,8 +255,22 @@ def test_release_names_every_asset_with_its_version(tmp_path):
 def test_release_guard_finds_an_asset_missing_from_files(asset):
     text = RELEASE.read_text()
     line = f"\n            {published(asset, '${{ github.ref_name }}')}\n"
-    assert text.count(line) == 1
-    assert (asset, "attached") in release_gaps(text.replace(line, "\n"))
+    head, tail = text.split("files: |", 1)
+    assert tail.count(line) == 1
+    assert (asset, "attached") in release_gaps(
+        head + "files: |" + tail.replace(line, "\n")
+    )
+
+
+@pytest.mark.parametrize("asset", VARIANT_WASMS + VARIANT_BUNDLES + VARIANT_MANIFESTS)
+def test_release_guard_finds_an_asset_the_build_does_not_hand_over(asset):
+    text = RELEASE.read_text()
+    line = f"\n            {published(asset, '${{ github.ref_name }}')}\n"
+    head, tail = text.split("path: |", 1)
+    assert tail.count(line) == 2  # in what the build uploads, and in what the release attaches
+    assert (asset, "uploaded") in release_gaps(
+        head + "path: |" + tail.replace(line, "\n", 1)
+    )
 
 
 @pytest.mark.parametrize("asset", VARIANT_WASMS + VARIANT_BUNDLES + VARIANT_MANIFESTS)
