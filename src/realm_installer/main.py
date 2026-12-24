@@ -3202,6 +3202,9 @@ def report_frontend_verified(args: text) -> Async[ResultReportFrontend]:
 @query
 def get_canister_logs(from_entry: Opt[nat] = None, max_entries: Opt[nat] = None,
                       min_level: Opt[text] = None, logger_name: Opt[text] = None) -> Vec[PublicLogEntry]:
+    """The installer's application log, for controllers. Anyone else gets an empty list: the type has no error."""
+    if not ic.is_controller(ic.caller()):
+        return []
     return [PublicLogEntry(timestamp=l["timestamp"], level=l["level"],
                            logger_name=l["logger_name"], message=l["message"], id=l["id"])
             for l in _get_canister_logs(from_entry=from_entry, max_entries=max_entries,

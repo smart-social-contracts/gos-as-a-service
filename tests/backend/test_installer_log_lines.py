@@ -63,3 +63,34 @@ def test_step_arguments_for_a_log_line_leave_the_founder_out():
     args = {"backend_canister_id": "be", "founder": FOUNDER, "creator_principal": FOUNDER, "network": "local"}
     assert step_args_for_log(args) == {"backend_canister_id": "be", "network": "local"}
     assert FOUNDER not in json.dumps(step_args_for_log(args))
+
+
+class _Caller:
+    """The ``ic`` the log query sees: one caller, a controller or not."""
+
+    def __init__(self, controller: bool):
+        self.controller = controller
+
+    def caller(self):
+        return "some-caller"
+
+    def is_controller(self, _principal):
+        return self.controller
+
+
+def test_the_log_query_answers_a_controller(installer, monkeypatch):
+    clear_logs()
+    installer._log.info("a line for operators")
+    monkeypatch.setattr(installer, "ic", _Caller(controller=True))
+
+    entries = installer.get_canister_logs(None, None, None, None)
+
+    assert [entry["message"] for entry in entries] == ["a line for operators"]
+
+
+def test_the_log_query_gives_anyone_else_an_empty_list(installer, monkeypatch):
+    clear_logs()
+    installer._log.info("a line for operators")
+    monkeypatch.setattr(installer, "ic", _Caller(controller=False))
+
+    assert installer.get_canister_logs(None, None, None, None) == []
