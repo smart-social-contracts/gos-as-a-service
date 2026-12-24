@@ -111,10 +111,11 @@ test('no link the model writes gives the page an attribute or a script address',
     [],
     'every piece stays text'
   );
-  // Each link's words alone; a link's address ends at its first ")", so what follows it is text too.
+  // A link to anything but https: shows its words alone; one with a space in its address is no link at all.
   assert.equal(
     answer.textContent,
-    "Open the ballot')single)run)page</script>)plain<img src=x onerror=alert(1)> <script>alert(1)</script>"
+    '[Open the ballot](x" style="position:fixed;inset:0" onmouseover="location=\'javascript:alert(1)\')' +
+      "[single](x' onfocus='alert(1))runpageplain<img src=x onerror=alert(1)> <script>alert(1)</script>"
   );
 });
 

@@ -15,8 +15,12 @@
 
 const FENCE = /```([^`]*?)```/g;
 
-/** At one position, the first alternative wins: code, then a link, then bold, then italics. */
-const INLINE = /`([^`]+)`|\[(.+?)\]\((.+?)\)|\*\*(.+?)\*\*|\*(.+?)\*/g;
+/**
+ * At one position, the first alternative wins: code, then a link, then bold, then italics. A link's words hold no
+ * square bracket, and its address no space and at most one pair of round brackets (as Wikipedia's do): a link
+ * that does not close is given up at the next bracket, so the time to read a line grows with its length.
+ */
+const INLINE = /`([^`]+)`|\[([^[\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\*\*(.+?)\*\*|\*(.+?)\*/g;
 
 const LINE_KINDS = [
   [/^### (.+)$/, 'h3'],

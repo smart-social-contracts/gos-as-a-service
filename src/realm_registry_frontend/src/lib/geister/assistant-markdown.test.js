@@ -25,10 +25,14 @@ test('a link keeps its target only when it is an https: address', () => {
 
 test('a link to anything but https: shows its words alone', () => {
   assert.deepEqual(parseAssistantMarkdown('see [the ballot](javascript:alert(1)) now'), [
-    line(text('see '), text('the ballot'), text(') now')),
+    line(text('see '), text('the ballot'), text(' now')),
   ]);
+  assert.deepEqual(parseAssistantMarkdown('[**vote**](data:text/html,<script>alert(1)</script>)'), [
+    line({ type: 'strong', spans: [text('vote')] }),
+  ]);
+  // An address with a space in it is no link at all.
   assert.deepEqual(parseAssistantMarkdown('[**vote**](x" onmouseover="alert(1))'), [
-    line({ type: 'strong', spans: [text('vote')] }, text(')')),
+    line(text('['), { type: 'strong', spans: [text('vote')] }, text('](x" onmouseover="alert(1))')),
   ]);
 });
 
@@ -95,4 +99,34 @@ test('a heading or list marker counts only at the start of a line', () => {
 test('an empty answer has no blocks', () => {
   assert.deepEqual(parseAssistantMarkdown(''), []);
   assert.deepEqual(parseAssistantMarkdown(undefined), []);
+});
+
+test('a link may hold bold or code in its words, and one pair of brackets in its address', () => {
+  assert.deepEqual(parseAssistantMarkdown('[**vote** `now`](https://gos.earth/v)'), [
+    line({
+      type: 'link',
+      href: 'https://gos.earth/v',
+      spans: [{ type: 'strong', spans: [text('vote')] }, text(' '), { type: 'code', text: 'now' }],
+    }),
+  ]);
+  assert.deepEqual(parseAssistantMarkdown('[Commons](https://en.wikipedia.org/wiki/Commons_(disambiguation)).'), [
+    line(
+      {
+        type: 'link',
+        href: 'https://en.wikipedia.org/wiki/Commons_(disambiguation)',
+        spans: [text('Commons')],
+      },
+      text('.')
+    ),
+  ]);
+});
+
+test('reading an answer takes time in proportion to its length, even where nothing closes', () => {
+  for (const opener of ['[', '[a](', '[a](b', '**a', '*', '`', '```']) {
+    const answer = opener.repeat(20_000 / opener.length + 1).slice(0, 20_000);
+    const started = performance.now();
+    parseAssistantMarkdown(answer);
+    const took = performance.now() - started;
+    assert.ok(took < 250, `${JSON.stringify(opener)} x 20,000 characters took ${Math.round(took)} ms`);
+  }
 });
