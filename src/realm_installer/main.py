@@ -2107,6 +2107,9 @@ def _cycles_preflight_gen(manifest: dict, cfg: InstallerConfig):
 
 
 _DAY_S = 86_400
+_DELETED_JOBS_KEPT = 1000  # the newest; the oldest go first
+# A failed job whose retry waits for the registry to take its credits again (retry_deployment).
+RETRYING = "retrying"
 
 
 def _subnet_id(entry) -> str:
@@ -2153,9 +2156,6 @@ def _placement_problem(casals_block):
                                         and subnet.strip() not in {_subnet_id(e) for e in creatable}):
         return f"subnet {subnet.strip()} is not one the platform places realms on: choose Automatic or a subnet the wizard lists"
     return ""
-_DELETED_JOBS_KEPT = 1000  # the newest; the oldest go first
-# A failed job whose retry waits for the registry to take its credits again (retry_deployment).
-RETRYING = "retrying"
 
 
 def _end_interrupted_retries() -> None:
@@ -3397,12 +3397,24 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
             registry = RealmRegistryService(Principal.from_str(reg_id))
             try:
                 result = yield registry.deployment_retried(job_id, (job.caller_principal or "").strip())
-                _registry_accepted(result)
+                reply = json.loads(unwrap_call_result(result) or "{}")
             except Exception as e:
+                # No answer: the registry may have taken the credits again. The job fails again and its failure is
+                # settled, which gives them back if it did and does nothing if it did not.
                 back = DeploymentJob["name", job_id]
                 if back is not None and (back.status or "") == RETRYING:
-                    back.status = "failed"  # the registry took nothing: the job is as it was
-                return ResultProvision(Err=ie(str(e)))
+                    back.status = "failed"
+                    back.settlement_notified = 0
+                    back.settlement_attempts = 0
+                    schedule_registry_settlement(job_id, success=False,
+                                                 reason="the retry got no answer from the registry")
+                return ResultProvision(Err=ie(f"the registry did not answer the retry ({str(e)[:200]}); "
+                                              "nothing was retried, and any credits it took are given back"))
+            if not (isinstance(reply, dict) and reply.get("success")):
+                back = DeploymentJob["name", job_id]
+                if back is not None and (back.status or "") == RETRYING:
+                    back.status = "failed"  # the registry refused and took nothing: the job is as it was
+                return ResultProvision(Err=ie(str((reply or {}).get("error") or "the registry refused")))
         list(DeploymentJob.instances())
         job = DeploymentJob["name", job_id]
         if job is None or (job.status or "") != RETRYING:  # a controller acted on it meanwhile

@@ -346,3 +346,53 @@ def test_a_retry_an_upgrade_interrupts_is_failed_again_and_its_credits_given_bac
 
     assert installer.DeploymentJob["name", first.name].status == "failed"
     assert DeploymentCreditHold[first.name].status == "released"
+
+
+def test_a_retry_whose_answer_is_lost_after_the_registry_took_the_credits_gives_them_back(installer):
+    from realm_registry_backend.core.models import DeploymentCreditHold, UserCredits
+
+    sim, first, _second = _two_failed_jobs(installer)
+    before = UserCredits["principal_id", f"{FOUNDER}-0"].balance
+    run_, call = _started(installer, first)
+    sim._answer(call)  # the registry took the credits again ...
+    assert DeploymentCreditHold[first.name].status == "held"
+    with pytest.raises(StopIteration) as done:
+        run_.send({"Err": "IC0504: the reply was lost"})  # ... and its answer never came
+    assert "the registry did not answer the retry" in json.dumps(done.value.value)
+
+    sim.run_until(sim.t + 60)
+    job = installer.DeploymentJob["name", first.name]
+    assert job.status == "failed" and int(job.settlement_notified) == 1
+    assert DeploymentCreditHold[first.name].status == "released"
+    assert UserCredits["principal_id", f"{FOUNDER}-0"].balance == before
+
+
+def test_a_retry_whose_answer_is_lost_before_the_registry_took_anything_settles_without_harm(installer):
+    from realm_registry_backend.core.models import DeploymentCreditHold, UserCredits
+
+    sim, first, _second = _two_failed_jobs(installer)
+    before = UserCredits["principal_id", f"{FOUNDER}-0"].balance
+    run_, _call = _started(installer, first)  # the call never reached the registry
+    with pytest.raises(StopIteration):
+        run_.send({"Err": "IC0503: the registry is stopped"})
+
+    sim.run_until(sim.t + 60)
+    job = installer.DeploymentJob["name", first.name]
+    assert job.status == "failed"
+    assert int(job.settlement_notified) == 1 and int(job.settlement_attempts) == 0  # the release was accepted at once
+    assert DeploymentCreditHold[first.name].status == "released"
+    assert UserCredits["principal_id", f"{FOUNDER}-0"].balance == before
+
+
+def test_a_retry_the_registry_refuses_settles_nothing(installer):
+    from realm_registry_backend.core.models import UserCredits
+
+    sim, first, _second = _two_failed_jobs(installer)
+    UserCredits["principal_id", f"{FOUNDER}-0"].balance = 0
+    settled = len([c for c in sim.calls if c.method == "deployment_failed"])
+    run_, call = _started(installer, first)
+    _finish(sim, run_, call)
+    sim.run_until(sim.t + 60)
+
+    assert installer.DeploymentJob["name", first.name].status == "failed"
+    assert len([c for c in sim.calls if c.method == "deployment_failed"]) == settled
