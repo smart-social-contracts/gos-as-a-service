@@ -250,6 +250,10 @@ class DeploymentJob(Entity, TimestampedMixin):
     settlement_attempts = Integer(default=0)
     # 1 when a controller enqueued the job: no credits are held for it, so it is never settled with the registry.
     enqueued_by_controller = Integer(default=0)
+    # Whose stand this is, for a job of an ordinary requester: "pending" until its own stand_create answers that it
+    # created the stand, then "created". Only then are the stand's canisters recorded as the job's. "" for a job a
+    # controller enqueued, which may name a stand that exists, and for jobs stored before this was kept.
+    stand_claim = String(max_length=16, default="")
     snapshot_id = String(max_length=200, default="")
     snapshot_taken = Integer(default=0)
     skip_snapshot = Integer(default=0)
@@ -2099,6 +2103,21 @@ def _cycles_preflight_gen(manifest: dict, cfg: InstallerConfig):
 
 
 _DAY_S = 86_400
+
+
+def _recorded_stand(canister_ids: dict) -> str:
+    """The stand of the deployment that built the realm whose backend ``canister_ids`` names, as its job keeps it, or
+    "" when no job of this installer built it."""
+    backend = ((canister_ids or {}).get("backend") or "").strip()
+    if not backend:
+        return ""
+    for job in DeploymentJob.instances():
+        if (job.backend_canister_id or "") == backend and (job.status or "") == "completed":
+            try:
+                return ((json.loads(job.manifest_json or "{}").get("casals") or {}).get("stand") or "").strip()
+            except ValueError:
+                return ""
+    return ""
 _DELETED_JOBS_KEPT = 1000  # the newest; the oldest go first
 
 
@@ -2242,13 +2261,27 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         ts = "%04d%02d%02d%02d%02d%02d" % (y, m, d, hh, mm, ss)
         job_id = new_job_id(timestamp=ts, realm_name=realm_name, requester=requester, secret=bytes(secret))
         expected_hashes = manifest.get("expected_hashes", {})
-        casals_manifest = bool(manifest.get("casals"))
-        if casals_manifest:
+        cfg = _config()
+        cas = manifest.get("casals") if isinstance(manifest.get("casals"), dict) else None
+        if not caller_is_controller:
+            # Every job of an ordinary requester gets a stand of its own, in the configured section: one the job
+            # names, or one without a casals block (named after the realm), could be the platform's or another's.
+            cas = dict(cas or {})
+            cas["section"] = (cfg.casals_section or "Deployments").strip()
+            if (manifest.get("deploy_mode") or "").strip() == "upgrade":
+                cas["stand"] = _recorded_stand(canister_ids)
+                if not cas["stand"]:
+                    return ResultEnqueue(Err=ie(
+                        "no deployment of this installer built these canisters, so it has no stand to upgrade"))
+            else:
+                cas["stand"] = stand_for_new_job(requested="", realm_slug=_slugify(realm_name), job_id=job_id,
+                                                 enqueuer_is_controller=False)
+            manifest["casals"] = cas
+        elif cas is not None:
             # Stored with the job so every later pass (re-kick, retry, destroy) finds the same stand.
-            manifest["casals"]["stand"] = stand_for_new_job(
-                requested=manifest["casals"].get("stand"), realm_slug=_slugify(realm_name),
-                job_id=job_id, enqueuer_is_controller=caller_is_controller,
-            )
+            cas["stand"] = stand_for_new_job(requested=cas.get("stand"), realm_slug=_slugify(realm_name),
+                                             job_id=job_id, enqueuer_is_controller=True)
+        casals_manifest = bool(manifest.get("casals"))
         manifest_json = json.dumps(manifest, separators=(",", ":"))
         problem = problem_before_build(manifest, manifest_json)
         if problem:
@@ -2259,7 +2292,6 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
             canister_ids.get("backend", ""),
             canister_ids.get("frontend", ""),
         )
-        cfg = _config()
         provision_via_casals = bool(int(cfg.provision_via_casals or 0))
 
         preflight_err = None
@@ -2295,6 +2327,7 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
                 created_at=now_s(),
                 completed_at=now_s(),
                 enqueued_by_controller=1 if caller_is_controller else 0,
+                stand_claim="" if caller_is_controller else "pending",
             )
             _upsert_job_ref(DeploymentJob["name", job_id])
             schedule_registry_settlement(job_id, success=False, reason=preflight_err)
@@ -2315,6 +2348,7 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
             expected_step_count=expected_steps,
             created_at=now_s(),
             enqueued_by_controller=1 if caller_is_controller else 0,
+            stand_claim="" if caller_is_controller else "pending",
         )
         _upsert_job_ref(DeploymentJob["name", job_id])
         has_hashes = bool(expected_hashes.get("backend_wasm") or expected_hashes.get("frontend_wasm"))
@@ -3167,6 +3201,15 @@ def _provision_via_casals_body(job_id: str, job: DeploymentJob, cfg: InstallerCo
         f"stand '{stand}' declared in '{section}' (created={created}, "
         f"subnet={subnet or '–'}, subnet_type={subnet_type or '–'})"
     )
+    owner = DeploymentJob["name", job_id] or job
+    if (owner.stand_claim or "") == "pending":
+        if created is True:
+            owner.stand_claim = "created"
+        else:
+            reason = f"stand '{stand}' existed before this job; it is not this job's: nothing was recorded"
+            _fail_job(owner, reason)
+            jlog(job_id).error(reason)
+            return _provision_ok_for_job(job_id, owner)
 
     # 2. Wait until the conductor has installed the canisters and finished
     # uploading the frontend. ``installed`` is only the wasm. ``built`` is
