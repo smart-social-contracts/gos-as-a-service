@@ -52,14 +52,17 @@ def test_approved_payload_requires_matching_hashes():
         ns = "ext/voting/1.0.0"
         _main._save_meta(ns, {
             "files": {
-                "manifest.json": {"sha256": "abc123", "size": 1},
+                "manifest.json": {"sha256": "abc123", "size": 1, "current_version": 1},
             },
         })
+        # A record as set_namespace_approval writes it: each file's hash and version (a record without versions
+        # counts as not approved in file-registry releases after v0.1.2).
         record = {
             "status": "approved",
             "approver": "l5qpy-wqaaa-aaaah-qu2mq-cai",
             "approved_at": 123,
             "file_hashes": {"manifest.json": "abc123"},
+            "file_versions": {"manifest.json": 1},
         }
         payload = _main._approval_get_payload(ns, record)
         assert payload["approved"] is True
