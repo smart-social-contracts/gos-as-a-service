@@ -8,7 +8,8 @@ a row without a method, fails that test.
 Callers, as the test sets them up:
 
 - **anonymous**: the anonymous principal.
-- **stranger**: a signed-in principal that holds nothing here.
+- **stranger**: a signed-in principal that holds nothing here. Every person and service below, the controller
+  included, calls with a self-authenticating principal; the realms and the installer are canisters.
 - **user**: the user the call names (their credits, transactions, activation); holds 20 credits and is activated.
 - **other user**: another user with credits of their own, calling about the first user's records.
 - **realm**: the registered realm the call names, with a frontend, a slug and credits.
@@ -31,7 +32,7 @@ holds an open cell to what the code does today, so it stays visible until the qu
 | http_request_update | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public: GET /version |
 | list_realms | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public directory; unlisted realms left out |
 | register_realm | refused | refused | refused | refused | allowed | refused | refused | refused | allowed | allowed | names the realm: the realm itself, its installer or a controller |
-| register_realm [itself] | open Q1: code allows | open Q1: code allows | open Q1: code allows | open Q1: code allows | allowed | allowed | open Q1: code allows | open Q1: code allows | open Q1: code allows | allowed | the caller registers itself as a realm |
+| register_realm [itself] | refused | refused | refused | refused | allowed | allowed | refused | refused | allowed | refused | the caller registers itself: any canister, as other GOS implementations may; no key |
 | get_realm | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public: anyone with a realm's id (AGENTS.md, Unlisted realms) |
 | remove_realm | refused | refused | refused | refused | allowed | refused | refused | refused | allowed | allowed | names the realm |
 | remove_realm [a listing] | refused | refused | refused | refused | refused | refused | allowed | refused | refused | allowed | a listing without a canister: its publisher |
@@ -50,14 +51,14 @@ holds an open cell to what the code does today, so it stays visible until the qu
 | list_pending_pretty_hostnames | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only (AGENTS.md) |
 | set_pretty_hostname_status | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only (AGENTS.md) |
 | get_credits | refused | refused | allowed | refused | refused | refused | refused | allowed | refused | allowed | names the user: the user, the billing service or a controller |
-| add_credits | refused | refused | refused | refused | refused | refused | refused | allowed | refused | open Q4: code refuses | the billing service; AGENTS.md: admin or Stripe webhook |
-| deduct_credits | refused | refused | refused | refused | refused | refused | refused | allowed | refused | open Q4: code refuses | the billing service; AGENTS.md: admin |
+| add_credits | refused | refused | refused | refused | refused | refused | refused | allowed | refused | refused | the configured billing service only |
+| deduct_credits | refused | refused | refused | refused | refused | refused | refused | allowed | refused | refused | the configured billing service only |
 | issue_voucher | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only |
 | redeem_voucher | refused | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | any signed-in caller; credits the caller |
 | my_voucher_redemptions | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | answers everybody, each with only their own redemptions |
 | get_transactions | refused | refused | allowed | refused | refused | refused | refused | allowed | refused | allowed | names the user: the user, the billing service or a controller |
 | billing_status | refused | refused | refused | refused | refused | refused | refused | allowed | refused | allowed | totals over every user |
-| request_deployment | open Q6: code allows | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | any signed-in caller with the credits |
+| request_deployment | refused | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | any signed-in caller with the credits |
 | deployment_failed | refused | refused | refused | refused | refused | refused | refused | refused | allowed | refused | the configured installer only (AGENTS.md) |
 | deployment_succeeded | refused | refused | refused | refused | refused | refused | refused | refused | allowed | refused | the configured installer only (AGENTS.md) |
 | deployment_retried | refused | refused | refused | refused | refused | refused | refused | refused | allowed | refused | the configured installer only (AGENTS.md) |
@@ -85,15 +86,7 @@ holds an open cell to what the code does today, so it stays visible until the qu
 
 ## Open questions
 
-- **Q1.** `register_realm` with no backend named registers the caller itself. Any principal, the anonymous one included,
-  can so add an entry to the public directory (`list_realms`), under any name. The docs speak of a realm registering
-  itself; nothing tells a realm canister from a user. I would expect only realms, the installer or a controller.
-- **Q4.** AGENTS.md (Credits system) has `add_user_credits` called by "Admin / Stripe webhook" and `deduct_user_credits` by
-  "Admin". The code refuses a controller as soon as a billing service is configured, and lets only that service in.
-  Which is meant?
-- **Q6.** `request_deployment` has no check of its own against the anonymous principal; it relies on that principal
-  never holding credits (voucher and invitation redemption refuse it, but `add_credits` from the billing service does
-  not). I would expect anonymous to be refused outright.
+None.
 
 ## Decided
 
@@ -103,3 +96,9 @@ holds an open cell to what the code does today, so it stays visible until the qu
 - **Q3** (24 Dec): `billing_status` answers the billing service and controllers.
 - **Q5** (24 Dec): `is_principal_activated` answers the principal itself and controllers; "open", while invitation mode
   is off, goes to anyone.
+- **Q1** (24 Dec): a caller registers itself only if it is a canister; the anonymous principal and self-authenticating
+  ones (a person's or a service's key) are refused. The directory takes canisters that are not realms of ours: other
+  implementations may list themselves.
+- **Q4** (24 Dec): the code was right. With a billing service configured only that service changes balances; admins
+  give credits with vouchers. AGENTS.md says so now.
+- **Q6** (24 Dec): `request_deployment` refuses the anonymous principal before any other check.

@@ -7,6 +7,7 @@ is called with arguments that work for an allowed caller; a call to the installe
 "refused" means a permission error and nothing stored changed; any other error fails the cell.
 """
 
+import hashlib
 import inspect
 import json
 import re
@@ -30,24 +31,30 @@ DID = ROOT / "src" / "realm_registry_backend" / "realm_registry_backend.did"
 MAIN = ROOT / "src" / "realm_registry_backend" / "main.py"
 
 
-def _principal(n: int) -> str:
-    return basilisk.Principal(bytes=bytes([n]) * 10).to_str()
+def _canister(n: int) -> str:
+    """A canister's id: ten bytes, the last 0x01."""
+    return basilisk.Principal(bytes=bytes([n]) * 9 + b"\x01").to_str()
+
+
+def _key(n: int) -> str:
+    """A person's or a service's self-authenticating principal: a hash of its key, then 0x02."""
+    return basilisk.Principal(bytes=hashlib.sha224(f"key {n}".encode()).digest() + b"\x02").to_str()
 
 
 PRINCIPALS = {
     "anonymous": "2vxsx-fae",
-    "stranger": _principal(1),
-    "user": _principal(2),
-    "other user": _principal(3),
-    "realm": _principal(4),
-    "other realm": _principal(5),
-    "listing publisher": _principal(6),
-    "billing service": _principal(7),
-    "installer": _principal(8),
-    "controller": _principal(9),
+    "stranger": _key(1),
+    "user": _key(2),
+    "other user": _key(3),
+    "realm": _canister(4),
+    "other realm": _canister(5),
+    "listing publisher": _key(6),
+    "billing service": _key(7),
+    "installer": _canister(8),
+    "controller": _key(9),
 }
 USER, REALM = PRINCIPALS["user"], PRINCIPALS["realm"]
-REALM_FRONTEND, OTHER_FRONTEND, NEW_FRONTEND = _principal(10), _principal(11), _principal(12)
+REALM_FRONTEND, OTHER_FRONTEND, NEW_FRONTEND = _canister(10), _canister(11), _canister(12)
 LISTING = "atlas-listing"
 JOB = "job_1"
 MODELS = [getattr(models, name) for name in (
@@ -61,7 +68,7 @@ COLUMNS, ROWS, QUESTIONS = tables.read_table(TABLE)
 # listing_publish says that a realm's listing is the realm's own.
 PERMISSION = re.compile(
     r"only (controllers|a controller|the configured|the installer|the realm|the principal itself|the billing service)"
-    r"|may not|does not match|sign in"
+    r"|only a canister may|may not|does not match|sign in"
     r"|register the realm before|belongs to another|a listing without a canister needs an id"
     r"|can only be edited while test_mode",
     re.I,

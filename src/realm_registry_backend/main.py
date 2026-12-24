@@ -831,6 +831,8 @@ def billing_status() -> GetBillingStatusResult:
 def request_deployment(manifest_json: text) -> Async[text]:
     try:
         caller = str(ic.caller())
+        if caller == "2vxsx-fae":
+            return json.dumps({"success": False, "error": "Sign in to request a deployment"})
 
         if _is_invitation_mode():
             if not ActivatedPrincipal["principal_id", caller]:
