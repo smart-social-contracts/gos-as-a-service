@@ -11,6 +11,8 @@ upgrade of an existing one.
 
 BRANCH_VERSION = "main"
 MONAD_GOS = "monad-gos"
+PACKAGES_LOCK_SHA256 = "packages_lock_sha256"
+_HEX = "0123456789abcdef"
 
 
 def release_key(version) -> tuple | None:
@@ -81,3 +83,12 @@ def deployment_version_error(manifest: dict, minimum: str) -> str | None:
             return (f"Realms GOS {version} is not offered for new realms: "
                     f"choose {minimum} or a later release, or {BRANCH_VERSION}")
     return None
+
+
+def packages_lock_sha256_error(value) -> str | None:
+    """Why ``value`` is not the SHA-256 of a release's ``packages.lock.json`` as ``publish_version`` keeps it (64
+    lowercase hex digits, as ``sha256sum`` prints it), or None when it is."""
+    if isinstance(value, str) and len(value) == 64 and all(c in _HEX for c in value):
+        return None
+    return (f"{PACKAGES_LOCK_SHA256} is the SHA-256 of the release's packages.lock.json: "
+            "64 lowercase hex digits, as sha256sum prints it")

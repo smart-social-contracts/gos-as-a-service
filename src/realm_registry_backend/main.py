@@ -217,7 +217,12 @@ from _cdk import (
 from ic_python_db import Database
 from ic_python_logging import get_logger
 from core.models import ActivatedPrincipal, InvitationCode, RegistryConfig, VersionInfo
-from core.release_versions import deployment_version_error, is_offered_release
+from core.release_versions import (
+    PACKAGES_LOCK_SHA256,
+    deployment_version_error,
+    is_offered_release,
+    packages_lock_sha256_error,
+)
 
 # ── Inter-canister: realm_installer ────────────────────────────────────
 
@@ -987,8 +992,12 @@ def publish_version(args_json: text) -> UpgradeResult:
         "backend_wasm_url": "https://github.com/.../realm_backend.wasm.gz",
         "frontend_tar_url": "https://github.com/.../realm_frontend.tar.gz",
         "backend_wasm_hash": "<sha256>",
-        "frontend_tar_hash": "<sha256>"
+        "frontend_tar_hash": "<sha256>",
+        "packages_lock_sha256": "<sha256 of release/0.3.5/packages.lock.json>"
     }
+
+    ``packages_lock_sha256`` is optional: a version published without it has no list of packages, and publishing a
+    version again without it keeps the one it has.
     """
     try:
         if not ic.is_controller(ic.caller()):
@@ -997,6 +1006,11 @@ def publish_version(args_json: text) -> UpgradeResult:
         version = params.get("version", "").strip()
         if not version:
             return {"Err": "version is required"}
+        lock_sha256 = params.get(PACKAGES_LOCK_SHA256)
+        if PACKAGES_LOCK_SHA256 in params:
+            error = packages_lock_sha256_error(lock_sha256)
+            if error:
+                return {"Err": error}
 
         now = float(ic.time() / 1_000_000_000)  # basilisk's frozen time.time() (up to v0.17) returns 0
         for vi in VersionInfo.instances():
@@ -1010,6 +1024,8 @@ def publish_version(args_json: text) -> UpgradeResult:
             existing.frontend_tar_url = params.get("frontend_tar_url", "")
             existing.backend_wasm_hash = params.get("backend_wasm_hash", "")
             existing.frontend_tar_hash = params.get("frontend_tar_hash", "")
+            if lock_sha256 is not None:
+                existing.packages_lock_sha256 = lock_sha256
             existing.is_latest = True
             existing.published_at = now
         else:
@@ -1019,6 +1035,7 @@ def publish_version(args_json: text) -> UpgradeResult:
                 frontend_tar_url=params.get("frontend_tar_url", ""),
                 backend_wasm_hash=params.get("backend_wasm_hash", ""),
                 frontend_tar_hash=params.get("frontend_tar_hash", ""),
+                packages_lock_sha256=lock_sha256 or "",
                 is_latest=True, published_at=now,
             )
         logger.info(f"Published version {version}")

@@ -228,7 +228,12 @@ class WizardDraft(Entity, TimestampedMixin):
 
 
 class VersionInfo(Entity, TimestampedMixin):
-    """Tracks available realm versions for self-upgrade."""
+    """Tracks available realm versions for self-upgrade.
+
+    ``packages_lock_sha256`` is the SHA-256 (64 lowercase hex digits) of the release's list of packages, the file
+    ``release/<version>/packages.lock.json`` in the file registry: the codices and extensions a realm of this version
+    installs, each at one version and package digest. Empty for a version published without one (every release before
+    the list existed), which a row stored before the field was added reads as."""
     __alias__ = "id"
     id = String(max_length=32)
     version = String(max_length=32)
@@ -236,6 +241,7 @@ class VersionInfo(Entity, TimestampedMixin):
     frontend_tar_url = String(max_length=512)
     backend_wasm_hash = String(max_length=128)
     frontend_tar_hash = String(max_length=128)
+    packages_lock_sha256 = String(max_length=64)
     is_latest = Boolean(default=False)
     published_at = Float()
 
@@ -247,6 +253,7 @@ class VersionInfo(Entity, TimestampedMixin):
             "frontend_tar_url": self.frontend_tar_url or "",
             "backend_wasm_hash": self.backend_wasm_hash or "",
             "frontend_tar_hash": self.frontend_tar_hash or "",
+            "packages_lock_sha256": self.packages_lock_sha256 or "",
             "is_latest": bool(self.is_latest),
             "published_at": self.published_at or 0.0,
         }
