@@ -1429,12 +1429,9 @@ def _check_job_after_extensions(task):
             schedule_registration(job.name)
         else:
             failed_steps = [s for s in task.steps if s.status == "failed"]
-            errors = "; ".join(
-                f"{s.label}: {s.error}" for s in failed_steps[:10]
-            )
             phase = ("realm bootstrap" if broken_bootstrap
                      else "founding installs" if broken_installs else "extension install")
-            _fail_job(job, f"{phase} failed ({len(failed_steps)} failed): {errors}")
+            _fail_job(job, _steps_failed_error(phase, [(s.label, s.error) for s in failed_steps]))
     except Exception as e:
         jlog(task.name).error(f"_check_job_after_extensions: {e}")
 
@@ -1511,6 +1508,69 @@ def _read_registry_file(registry_id: str, namespace: str, path: str, limit: int)
             raise packages_lock.ListError(f"{namespace}/{path} is larger than {limit} bytes: nothing was installed")
         if reply.get("eof") or not chunk:
             return data
+
+
+def _order_against_list(manifest: dict, registry_id: str):
+    """Generator: ``(lock_ref, packages, ext_list, codex_list)``, the list the deployment names (both None without one)
+    and its order as the installer installs it: every entry with the version and digest the list names, or
+    ``not_listed``, why it is not installed, and the dependencies of every codex the list names added as extensions.
+    A ListError when the list cannot be used.
+
+    The one reading of a deployment against its list: before the stand is declared, to refuse an order that can never
+    be installed, and after, to build its package steps."""
+    lock_ref = packages_lock.requested(manifest)
+    packages = None
+    if lock_ref is not None:
+        namespace, path = packages_lock.location(lock_ref["gos_version"])
+        data = yield from _read_registry_file(registry_id, namespace, path, packages_lock.BYTES_MAX)
+        packages = packages_lock.read(data, lock_ref)
+    if not manifest_has_codex_block(manifest):
+        return lock_ref, packages, [], []
+    ext_list, codex_list = resolve_legacy_install_lists(manifest.get("realm") or {})
+    for package in ext_list + codex_list:  # only the list names a digest, never the order
+        for key in _LISTED_KEYS:
+            package.pop(key, None)
+    seen = {str(e.get("id")) for e in ext_list if e.get("id")}
+    for cdx in codex_list:
+        cdx_id = (cdx.get("id") or "").strip()
+        if not cdx_id:
+            continue
+        if packages is not None and not _pin_to_list(packages, lock_ref, "codex", cdx):
+            continue  # not installed, so neither are its dependencies
+        deps = yield from _fetch_codex_dependency_ids(registry_id, cdx_id, cdx.get("version"))
+        for dep in deps:
+            if dep not in seen:
+                ext_list.append({"id": dep})
+                seen.add(dep)
+    if packages is not None:
+        for ext in ext_list:
+            if ext.get("id"):
+                _pin_to_list(packages, lock_ref, "extension", ext)
+    return lock_ref, packages, ext_list, codex_list
+
+
+def _steps_failed_error(phase: str, failures: list) -> str:
+    """A failed job's error: ``phase``, and the label and error of each of ``failures`` (the first ten)."""
+    errors = "; ".join(f"{label}: {error}" for label, error in failures[:10])
+    return f"{phase} failed ({len(failures)} failed): {errors}"
+
+
+def _order_problem(manifest: dict):
+    """Generator: why a deployment with a list can never be installed as the list stands, or "": the list cannot be
+    read or used, or does not name an ordered package or a dependency (at the version the order names, as that kind),
+    in the words the job fails with once its stand exists. Checked before any canister is created. "" for a
+    deployment without a list: its list decides nothing."""
+    if manifest.get(packages_lock.MANIFEST_KEY) is None:
+        return ""
+    registry_id = _resolve_file_registry_canister_id(manifest)
+    if not registry_id:
+        return "no file registry to read the list of packages from: nothing was installed"
+    try:
+        _ref, _packages, ext_list, codex_list = yield from _order_against_list(manifest, registry_id)
+    except packages_lock.ListError as e:
+        return str(e)
+    refused = [(p.get("id") or "", p["not_listed"]) for p in ext_list + codex_list if p.get("not_listed")]
+    return _steps_failed_error("founding installs", refused) if refused else ""
 
 
 def _pin_to_list(packages: dict, ref: dict, kind: str, package: dict) -> bool:
@@ -1721,29 +1781,19 @@ def _start_extensions_for_job(job, manifest: dict, baton_canister_id: str = "", 
     gos = manifest.get("gos")
     if isinstance(gos, dict) and gos:
         ext_manifest["gos"] = gos
-    ext_list = []
-    codex_list = []
-    packages, lock_ref = None, None
     try:
-        lock_ref = packages_lock.requested(manifest)
-        if lock_ref is not None:
-            namespace, path = packages_lock.location(lock_ref["gos_version"])
-            data = yield from _read_registry_file(registry_id, namespace, path, packages_lock.BYTES_MAX)
-            packages = packages_lock.read(data, lock_ref)
-            ext_manifest[packages_lock.MANIFEST_KEY] = lock_ref
-            jlog(job.name).info(
-                f"list of packages of GOS {lock_ref['gos_version']}: {len(packages)} packages, "
-                f"sha256 {lock_ref['sha256']}")
+        lock_ref, packages, ext_list, codex_list = yield from _order_against_list(manifest, registry_id)
     except packages_lock.ListError as e:
         jlog(job.name).error(str(e))
         _fail_job(job, str(e))
         return
+    if lock_ref is not None:
+        ext_manifest[packages_lock.MANIFEST_KEY] = lock_ref
+        jlog(job.name).info(
+            f"list of packages of GOS {lock_ref['gos_version']}: {len(packages)} packages, sha256 {lock_ref['sha256']}")
     has_codex_block = manifest_has_codex_block(manifest)
     if has_codex_block:
-        ext_list, codex_list = resolve_legacy_install_lists(realm_info)
-        if ext_list:
-            ext_manifest["extensions"] = ext_list
-        jlog(job.name).info(f"resolved {len(ext_list)} extensions")
+        jlog(job.name).info(f"resolved {len(ext_list)} extensions with dependencies")
 
         codex = realm_info.get("codex")
         if codex and isinstance(codex, dict) and not codex_list:
@@ -1758,27 +1808,6 @@ def _start_extensions_for_job(job, manifest: dict, baton_canister_id: str = "", 
             )
         if codex_list:
             ext_manifest["codices"] = codex_list
-
-        for package in ext_list + codex_list:  # only the list names a digest, never the order
-            for key in _LISTED_KEYS:
-                package.pop(key, None)
-
-        seen = {str(e.get("id")) for e in ext_list if e.get("id")}
-        for cdx in codex_list:
-            cdx_id = (cdx.get("id") or "").strip()
-            if not cdx_id:
-                continue
-            if packages is not None and not _pin_to_list(packages, lock_ref, "codex", cdx):
-                continue  # not installed, so neither are its dependencies
-            deps = yield from _fetch_codex_dependency_ids(registry_id, cdx_id, cdx.get("version"))
-            for dep in deps:
-                if dep not in seen:
-                    ext_list.append({"id": dep})
-                    seen.add(dep)
-        if packages is not None:
-            for ext in ext_list:
-                if ext.get("id"):
-                    _pin_to_list(packages, lock_ref, "extension", ext)
         if ext_list:
             ext_manifest["extensions"] = ext_list
     else:
@@ -2099,6 +2128,10 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
             own_canister_ids=canisters_of_requester(list(DeploymentJob.instances()), requester),
         ):
             return ResultEnqueue(Err=ie("canister_ids may only name canisters of your own realms"))
+
+        problem = packages_lock.order_problem(manifest)
+        if problem:
+            return ResultEnqueue(Err=ie(problem))
 
         realm_info = manifest.get("realm", {})
         ext_count = len(realm_info.get("extensions") or [])
@@ -3013,6 +3046,13 @@ def _provision_via_casals_body(job_id: str, job: DeploymentJob, cfg: InstallerCo
         )
         if preflight_err:
             raise RuntimeError(preflight_err)
+        # What the list and the order decide is checked before a canister exists; the same check runs again once the
+        # stand is built (_start_extensions_for_job), for a list that stopped being readable and for a resumed job.
+        problem = yield from _order_problem(manifest)
+        if problem:
+            jlog(job_id).error(problem)
+            _fail_job(job, problem)
+            return _provision_ok_for_job(job_id, job)
 
     # 1. Declare the stand. Idempotent: on an existing stand this is a member
     # union and answers created=false, so a re-kick converges instead of failing.

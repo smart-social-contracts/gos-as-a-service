@@ -179,47 +179,66 @@ def installer_sim_reset(installer):
     installer_sim.empty_databases(installer)
 
 
-def test_a_package_not_in_the_list_fails_its_step_and_is_not_installed(installer):
+def stand_creates(sim):
+    return [c for c in sim.calls if c.method == "stand_create"]
+
+
+def refused_before_the_stand(installer, sim, message):
+    """The job failed with ``message`` before any canister was created, and its credits were given back."""
+    (job,) = installer.DeploymentJob.instances()
+    assert job.status == "failed"
+    assert message in job.error
+    assert stand_creates(sim) == []
+    assert installs(sim) == []
+    assert sim.settlements[job.name] == ["failed"]
+    return job
+
+
+def test_a_package_not_in_the_list_is_refused_before_a_canister_is_created(installer):
     order = {**ORDER, "extensions": [{"id": "ext-a"}, {"id": "ext-b", "version": "1.0.0"}]}
     sim = run(installer, order=order)
 
-    assert "ext-b" not in [args.get("extension") for _, args in installs(sim)]
-    (job,) = installer.DeploymentJob.instances()
-    step = package_steps(installer, job)["ext-b"]
-    assert step.status == "failed"
-    assert step.error.startswith("ext-b is not in the list of packages of GOS 0.8.3")
+    job = refused_before_the_stand(installer, sim, "ext-b is not in the list of packages of GOS 0.8.3")
+    assert job.error.startswith("founding installs failed (1 failed): ext-b: ext-b is not in the list")
 
 
-def test_a_dependency_not_in_the_list_fails_its_step_and_is_not_installed(installer):
+def test_a_dependency_not_in_the_list_is_refused_before_a_canister_is_created(installer):
     sim = run(installer, deps=["ext-dep", "ext-b"])
 
-    assert [args.get("extension") for name, args in installs(sim) if name == "extension_install"] == [
-        "ext-a", "ext-dep"]
-    (job,) = installer.DeploymentJob.instances()
-    step = package_steps(installer, job)["ext-b"]
-    assert step.status == "failed"
-    assert "ext-b is not in the list of packages of GOS 0.8.3" in step.error
+    refused_before_the_stand(installer, sim, "ext-b: ext-b is not in the list of packages of GOS 0.8.3")
     assert asked_for_latest(sim) == []
 
 
-def test_a_codex_not_in_the_list_is_not_installed_and_neither_are_its_dependencies(installer):
+def test_a_codex_not_in_the_list_is_refused_and_its_dependencies_are_not_looked_up(installer):
     order = {"codex": {"package": "codex-z", "version": "1.0.0"}, "extensions": []}
     sim = run(installer, order=order)
 
-    assert installs(sim) == []
+    refused_before_the_stand(installer, sim, "codex-z: codex-z is not in the list of packages of GOS 0.8.3")
     assert not [c for c in sim.calls if c.method == "get_extension_manifest"]
-    (job,) = installer.DeploymentJob.instances()
-    assert "codex-z is not in the list" in package_steps(installer, job)["codex-z"].error
 
 
-def test_an_order_for_another_version_than_the_list_names_is_not_installed(installer):
+def test_an_order_for_another_version_than_the_list_names_is_refused(installer):
     order = {**ORDER, "extensions": [{"id": "ext-a", "version": "1.9.0"}]}
     sim = run(installer, order=order)
 
-    assert "ext-a" not in [args.get("extension") for _, args in installs(sim)]
+    refused_before_the_stand(
+        installer, sim, "ext-a 1.9.0 is not in the list of packages of GOS 0.8.3, which names ext-a 2.0.0")
+
+
+def test_a_dependency_the_codex_gains_after_the_stand_was_declared_fails_its_step(installer):
+    def gain_a_dependency(sim):
+        sim.at(20, lambda: sim.manifests.__setitem__(
+            ("codex-a", "1.0.0"), {"id": "codex-a", "version": "1.0.0", "dependencies": ["ext-b"]}))
+
+    sim = run(installer, prepare=gain_a_dependency)
+
+    assert len(sim.stands) == 1
     (job,) = installer.DeploymentJob.instances()
-    assert "ext-a 1.9.0 is not in the list of packages of GOS 0.8.3, which names ext-a 2.0.0" in (
-        package_steps(installer, job)["ext-a"].error)
+    step = package_steps(installer, job)["ext-b"]
+    assert step.status == "failed" and "ext-b is not in the list of packages of GOS 0.8.3" in step.error
+    assert "ext-b" not in [args.get("extension") for _, args in installs(sim)]
+    assert job.status == "failed"
+    assert "founding installs failed" in job.error and "ext-b: ext-b is not in the list" in job.error
 
 
 def test_a_digest_the_order_names_itself_is_never_sent(installer):

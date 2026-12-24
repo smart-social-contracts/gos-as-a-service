@@ -56,7 +56,32 @@ def requested(manifest: dict):
     if not (isinstance(version, str) and version.strip() and "/" not in version and is_sha256_hex(ref.get("sha256"))):
         raise ListError(f"the deployment's {MANIFEST_KEY} is not a GOS version and the sha256 of its list: "
                         "nothing was installed")
+    if version.strip().startswith("v"):
+        raise ListError(f"the deployment's {MANIFEST_KEY} names GOS {version.strip()!r}: a version with a list is "
+                        "written without a leading v, as the catalog writes it: nothing was installed")
     return {"gos_version": version.strip(), "sha256": ref["sha256"]}
+
+
+def order_problem(manifest: dict) -> str:
+    """Why a deployment with a list can be refused before anything is stored, with no call: its ``packages_lock`` is
+    not one, or its order names a package without an id. "" otherwise, and for a deployment without a list."""
+    try:
+        if requested(manifest) is None:
+            return ""
+    except ListError as e:
+        return str(e)
+    realm = manifest.get("realm") or {}
+    codex = realm.get("codex")
+    if codex is not None:
+        package = codex.get("package") if isinstance(codex, dict) else None
+        name = package.get("name") if isinstance(package, dict) else package
+        if not (isinstance(name, str) and name.strip()):
+            return "realm.codex names no package: nothing was installed"
+    for n, ext in enumerate(realm.get("extensions") or []):
+        package_id = ext if isinstance(ext, str) else ext.get("id") if isinstance(ext, dict) else None
+        if not (isinstance(package_id, str) and package_id.strip()):
+            return f"realm.extensions[{n}] names no package id: nothing was installed"
+    return ""
 
 
 def read(data: bytes, ref: dict) -> dict:
