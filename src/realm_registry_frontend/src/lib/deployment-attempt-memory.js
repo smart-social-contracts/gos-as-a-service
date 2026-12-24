@@ -1,3 +1,5 @@
+import { ACTIVE_JOB_STATUSES } from './job-status.js';
+
 const STORAGE_KEY = 'realms_deployment_attempt_memory';
 const STAGE_TIMES_KEY = 'realms_deployment_stage_times';
 
@@ -10,15 +12,7 @@ function canUseSession() {
 }
 
 const FAILED_STATUSES = new Set(['failed', 'failed_verification', 'cancelled']);
-const ACTIVE_STATUSES = new Set([
-	'pending',
-	'provisioning',
-	'deploying',
-	'verifying',
-	'extensions',
-	'registering',
-	'in_progress'
-]);
+const ACTIVE_STATUSES = new Set([...ACTIVE_JOB_STATUSES, 'in_progress']);
 
 /**
  * Collapse an error string that was concatenated with itself.
