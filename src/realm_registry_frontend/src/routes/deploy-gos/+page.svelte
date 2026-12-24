@@ -61,12 +61,15 @@
   let isLoggedIn = false;
   let userPrincipal = null;
   let authLoading = true;
+  // null: the balance could not be read. The launch stays open then; the registry checks the credits itself.
   let userCredits = 0;
   const REQUIRED_CREDITS = 5;
+  $: creditsShort = userCredits !== null && userCredits < REQUIRED_CREDITS;
 
   // Invitation code gate
   let invitationMode = false;
   let principalActivated = false;
+  let activationUnreadable = false;
   let invitationCode = '';
   let invitationError = null;
   let invitationLoading = false;
@@ -289,10 +292,11 @@
 
       // Check invitation code mode (staging/test bypasses the platform gate)
       try {
-        const { backend } = await import('$lib/canisters.js');
+        const { backend, getAuthenticatedRegistryActor } = await import('$lib/canisters.js');
         const { getTestModeIIBypass } = await import('$lib/config.js');
-        ({ invitationMode, activated: principalActivated } = await loadInvitationState(
+        ({ invitationMode, activated: principalActivated, unreadable: activationUnreadable } = await loadInvitationState(
           backend,
+          getAuthenticatedRegistryActor,
           isLoggedIn && userPrincipal ? userPrincipal.toText() : null,
           getTestModeIIBypass(),
         ));
@@ -563,7 +567,7 @@
   }
 
   async function handleAutomaticDeploy() {
-    if (!userPrincipal || userCredits < REQUIRED_CREDITS) return;
+    if (!userPrincipal || creditsShort) return;
     deployError = null;
     if (assistantRequest && !assistantMayDeploy()) return;
 
@@ -1295,7 +1299,7 @@
             expiresAt={assistantRequest.expiresAt}
             expired={assistantExpired}
             cost={REQUIRED_CREDITS}
-            balance={userCredits}
+            balance={userCredits ?? '—'}
           />
         {/if}
 
@@ -1368,7 +1372,7 @@
                 <h3>Launch realm</h3>
                 {#if !isLoggedIn}
                   <span class="badge-warning">Login required</span>
-                {:else if userCredits < REQUIRED_CREDITS}
+                {:else if creditsShort}
                   <span class="badge-warning">Credits required</span>
                 {/if}
               </div>
@@ -1386,7 +1390,7 @@
                   Log in
                 </button>
               </div>
-            {:else if userCredits < REQUIRED_CREDITS}
+            {:else if creditsShort}
               <div class="deploy-requirement">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <circle cx="12" cy="12" r="10"></circle>
@@ -1406,7 +1410,17 @@
               </div>
             {:else}
               <div class="deploy-action">
-                  <p class="deploy-cost">Cost: <strong>{REQUIRED_CREDITS} credits</strong> (you have {userCredits})</p>
+                  {#if userCredits === null}
+                    <p class="deploy-cost" data-testid="credits-unreadable">Cost: <strong>{REQUIRED_CREDITS} credits</strong>. Your balance could not be read;
+                      the registry checks it when you launch.
+                      <button type="button" class="btn btn-small btn-outline" on:click={loadUserCredits}>Refresh</button></p>
+                  {:else}
+                    <p class="deploy-cost">Cost: <strong>{REQUIRED_CREDITS} credits</strong> (you have {userCredits})</p>
+                  {/if}
+                  {#if activationUnreadable}
+                    <p class="deploy-cost" data-testid="activation-unreadable">Your invitation status could not be read;
+                      the registry checks it when you launch.</p>
+                  {/if}
                   <button 
                     type="button" 
                     class="btn btn-primary btn-deploy" 

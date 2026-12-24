@@ -1,7 +1,7 @@
 import json
 
 from api import activity, activity_poll
-from api.listings import caller_may_manage, remove_listing_details
+from api.listings import caller_may_manage, is_key_principal, remove_listing_details
 from core.env_config import is_installer
 from core.models import RealmRecord, SlugRecord
 from _cdk import ic
@@ -50,6 +50,10 @@ def register_realm_by_caller(
         return {"success": False, "error": "Realm name cannot be empty"}
     if realm_id != caller and not is_installer(caller) and not ic.is_controller(ic.caller()):
         return {"success": False, "error": f"Caller {caller} may not register realm {realm_id}"}
+    # A realm registers itself from its canister. The directory takes any canister, other GOS implementations too,
+    # but no key: a person or a service is no realm.
+    if realm_id == caller and is_key_principal(caller):
+        return {"success": False, "error": "Only a canister may register itself as a realm"}
     try:
         existing = RealmRecord["id", realm_id]
         if existing and existing.publisher:

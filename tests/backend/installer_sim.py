@@ -13,6 +13,7 @@ capture. Everything runs in virtual seconds, so a 4-minute provisioning takes
 milliseconds and is deterministic.
 """
 
+import hashlib
 import heapq
 import importlib.util
 import inspect
@@ -28,6 +29,7 @@ INSTALLER_ID = "installer-principal"
 REGISTRY_ID = "registry-principal"
 CASALS_ID = "casals-principal"
 FILE_REGISTRY_ID = "file-registry-principal"
+MANAGEMENT_ID = "aaaaa-aa"
 FOUNDER = "founder-principal"
 STARTING_CREDITS = 20
 DEPLOYMENT_COST = 5
@@ -134,6 +136,8 @@ class SimulatedIC:
         self.realm_refuses = None  # (call) -> an error text the realm answers with, or None to accept it
         self.realm_fields = {}  # what each requested manifest's ``realm`` holds besides its name
         self.pinned = {}  # frontend -> the folders its realm pinned there (frontend_pin)
+        self.raw_rand_fails = False  # the management canister's raw_rand rejects while True
+        self._random_calls = 0
         self.realm_status = "setup"  # what every realm's status read answers; a test launches them with "alpha"
 
     # -- the ic.* surface the installer uses --------------------------------
@@ -180,7 +184,9 @@ class SimulatedIC:
         except Exception as error:  # a real canister traps; the pass is simply over
             self.traps.append((self.t, repr(error)))
             return
-        latency = self.REALM_LATENCY_S if call.target.startswith("realm") else self.CALL_LATENCY_S
+        # The management canister answers at once, so the tests' timings stay those of Casals, the realm and the registry.
+        latency = (0 if call.target == MANAGEMENT_ID
+                   else self.REALM_LATENCY_S if call.target.startswith("realm") else self.CALL_LATENCY_S)
         self.at(self.t + latency, lambda: self._advance(generator, self._answer(call)))
 
     def run_until(self, until_s):
@@ -203,6 +209,8 @@ class SimulatedIC:
     # -- the world the installer talks to -----------------------------------
     def _answer(self, call):
         self.calls.append(call)
+        if call.target == MANAGEMENT_ID:
+            return self._management(call)
         if call.target == CASALS_ID:
             return {"Ok": json.dumps(self._casals(call))}
         if call.target == REGISTRY_ID:
@@ -224,6 +232,18 @@ class SimulatedIC:
             self.pinned[frontend] = ["/ext/", "/custom/"]
             return {"Ok": json.dumps({"ok": True, "frontend": frontend, "pinned": self.pinned[frontend]})}
         return {"Ok": json.dumps({"ok": True})}
+
+    def _management(self, call):
+        if call.method == "raw_rand":
+            if self.raw_rand_fails:
+                return {"Err": "raw_rand is not available"}
+            self._random_calls += 1
+            return {"Ok": hashlib.sha256(f"random {self._random_calls}".encode()).digest()}
+        if call.method == "canister_status":
+            return {"Ok": {"module_hash": None, "cycles": 10**13}}
+        if call.method == "take_canister_snapshot":
+            return {"Ok": {"id": b"\x01"}}
+        return {"Ok": None}
 
     def _casals(self, call):
         if call.method == "stand_create":
@@ -284,6 +304,7 @@ def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_
     installer.Principal = _FakePrincipal
     installer.CasalsService = installer.RealmRegistryService = installer.RealmTargetService = _FakeService
     installer.FileRegistryService = _FakeService
+    installer.management_canister = _FakeService(MANAGEMENT_ID)
     installer._cycles_preflight_gen = lambda manifest, cfg: iter(())  # not under test: no Casals cycles report
     installer.check_cycles_preflight = lambda *args, **kwargs: None
     installer.parse_cycles_report = lambda raw: raw

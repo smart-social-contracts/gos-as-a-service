@@ -4,7 +4,8 @@ import hashlib
 import uuid
 
 from _cdk import ic
-from core.models import CreditTransaction, UserCredits, Voucher
+from api.credits import record_transaction
+from core.models import UserCredits, Voucher
 from ic_python_logging import get_logger
 
 logger = get_logger("vouchers")
@@ -84,7 +85,7 @@ def credit_caller(principal_id: str, amount: int, description: str) -> dict:
             principal_id=principal_id, balance=amount,
             total_purchased=amount, total_spent=0,
         )
-    CreditTransaction(
+    record_transaction(
         id=f"tx_v_{uuid.uuid4().hex[:16]}",
         principal_id=principal_id,
         amount=amount,

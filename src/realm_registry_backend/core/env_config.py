@@ -27,6 +27,7 @@ _CASALS_FRONTEND_KEY = "env:casals_frontend"
 _LISTING_PUBLISHERS_KEY = "env:listing_publishers"
 _MIN_REALMS_GOS_VERSION_KEY = "env:min_realms_gos_version"
 _ENABLED_GOS_KEY = "env:enabled_gos"
+_ANONYMOUS = "2vxsx-fae"
 
 # The oldest Realms GOS release a new realm may be deployed on until a controller sets another
 # (core/release_versions.py).
@@ -67,6 +68,32 @@ def check_billing_service_caller(caller: str, action: str, *, is_controller: boo
     if caller != expected:
         return f"Only the configured billing service ({expected}) may {action}"
     return None
+
+
+def check_account_reader(caller: str, principal_id: str, *, is_controller: bool) -> str | None:
+    """Return an error message when *caller* may not read *principal_id*'s credits or transactions; else None.
+
+    A user reads their own account; the configured billing service and controllers read any. The anonymous
+    principal reads none, its own included.
+    """
+    if is_controller:
+        return None
+    if caller and caller != _ANONYMOUS and caller == (principal_id or "").strip():
+        return None
+    billing = get_billing_service_principal()
+    if billing and caller == billing:
+        return None
+    return "Only the principal itself, the billing service or a controller may read an account"
+
+
+def check_billing_reader(caller: str, *, is_controller: bool) -> str | None:
+    """Return an error message when *caller* may not read the totals over every account; else None."""
+    if is_controller:
+        return None
+    billing = get_billing_service_principal()
+    if billing and caller == billing:
+        return None
+    return "Only the billing service or a controller may read the billing status"
 
 
 def is_can_test_mode() -> bool:

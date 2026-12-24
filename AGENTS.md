@@ -111,12 +111,18 @@ Deployment billing uses a hold → capture/release pattern in `src/realm_registr
 
 | Function | Who calls | Effect |
 |---|---|---|
-| `add_user_credits(principal, amount, …)` | Admin / Stripe webhook | Increases balance (max 1000 per top-up) |
-| `deduct_user_credits(principal, amount, …)` | Admin | Direct spend (non-deploy) |
+| `add_user_credits(principal, amount, …)` | The billing service (`add_credits`, its Stripe webhook) | Increases balance (max 1000 per top-up) |
+| `deduct_user_credits(principal, amount, …)` | The billing service (`deduct_credits`) | Direct spend (non-deploy) |
 | `create_deployment_hold(principal, job_id, amount)` | Registry (`request_deployment`) | Deducts from balance, creates `DeploymentCreditHold` with status `held` |
 | `capture_deployment_hold(job_id)` | Registry (`deployment_succeeded`) | Marks hold `captured`, adds to `total_spent` |
 | `release_deployment_hold(job_id)` | Registry (`deployment_failed`) | Refunds balance, marks hold `released`, writes a `release` transaction |
 | `retake_deployment_hold(job_id)` | Registry (`deployment_retried`) | A retry takes a `released` hold again (refused when the balance is short); a held one is left as is |
+
+Once `billing_service_principal` is configured, only that principal changes balances through `add_credits` and
+`deduct_credits`; a controller is refused there, and only while none is configured may a controller call them. Admins
+give credits with vouchers (`issue_voucher`, `docs/INVITATIONS.md`) or invitation codes. `get_credits` and
+`get_transactions` answer the account's own principal, the billing service and controllers; `billing_status`, the
+billing service and controllers.
 
 **Deploy cost:** `DEPLOYMENT_COST_CREDITS = 5` in `main.py`. `request_deployment` checks balance ≥ 5, enqueues via installer, then creates the hold. If hold creation fails, it cancels the installer job.
 

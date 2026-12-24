@@ -64,7 +64,7 @@
     }
   }
   
-  // Billing — registry balance (same source as deploy); billing /credits proxies chain
+  // Billing — registry balance (same source as deploy), read as the signed-in user; null: could not be read
   let balance = 0;
   let spentThisMonth = 0;
   let predictedThisMonth = 0;
@@ -129,6 +129,7 @@
   let invitationMode = false;
   // null until the registry has answered, so the voucher box does not flash for a user who needs a code
   let principalActivated = null;
+  let activationUnreadable = false;
   let invitationCode = '';
   let invitationLoading = false;
   let invitationError = null;
@@ -203,15 +204,15 @@
         userPrincipal.toText(),
         createdRealms.length
       );
-      balance = summary.balance;
-      spentThisMonth = summary.spentThisMonth;
-      predictedThisMonth = summary.predictedThisMonth;
+      balance = summary ? summary.balance : null;
+      spentThisMonth = summary ? summary.spentThisMonth : null;
+      predictedThisMonth = summary ? summary.predictedThisMonth : null;
       purchases = [];
     } catch (err) {
       console.error('Failed to load credits:', err);
-      balance = 0;
-      spentThisMonth = 0;
-      predictedThisMonth = 0;
+      balance = null;
+      spentThisMonth = null;
+      predictedThisMonth = null;
       purchases = [];
     } finally {
       loadingCredits = false;
@@ -511,9 +512,10 @@
   }
 
   async function loadInvitation(iiBypass) {
-    const { backend } = await import('$lib/canisters.js');
-    ({ invitationMode, activated: principalActivated } = await loadInvitationState(
+    const { backend, getAuthenticatedRegistryActor } = await import('$lib/canisters.js');
+    ({ invitationMode, activated: principalActivated, unreadable: activationUnreadable } = await loadInvitationState(
       backend,
+      getAuthenticatedRegistryActor,
       userPrincipal.toText(),
       iiBypass,
     ));
@@ -724,10 +726,16 @@
               <div class="balance-label">{$_('dashboard.current_balance')}</div>
               {#if loadingCredits}
                 <div class="balance-loading"></div>
+              {:else if balance === null}
+                <div class="balance-value" data-testid="balance-unreadable">—</div>
+                <div class="balance-unit">Your balance could not be read.
+                  <button type="button" class="retry-btn" on:click={loadCredits}>Try again</button></div>
               {:else}
                 <div class="balance-value">{balance}</div>
               {/if}
-              <div class="balance-unit">{$_('dashboard.credits_unit')}</div>
+              {#if balance !== null || loadingCredits}
+                <div class="balance-unit">{$_('dashboard.credits_unit')}</div>
+              {/if}
             </div>
 
             <div class="usage-summary">
@@ -735,6 +743,8 @@
                 <span class="usage-label">{$_('dashboard.spent_this_month')}</span>
                 {#if loadingCredits}
                   <span class="usage-value loading">—</span>
+                {:else if spentThisMonth === null}
+                  <span class="usage-value">—</span>
                 {:else}
                   <span class="usage-value">{spentThisMonth} {$_('dashboard.credits_unit')}</span>
                 {/if}
@@ -743,6 +753,8 @@
                 <span class="usage-label">{$_('dashboard.predicted_this_month')}</span>
                 {#if loadingCredits}
                   <span class="usage-value loading">—</span>
+                {:else if predictedThisMonth === null}
+                  <span class="usage-value">—</span>
                 {:else}
                   <span class="usage-value">{predictedThisMonth} {$_('dashboard.credits_unit')}</span>
                 {/if}
@@ -784,6 +796,10 @@
               </div>
             </div>
             {:else if principalActivated !== null}
+            {#if activationUnreadable}
+              <p class="voucher-description" data-testid="activation-unreadable">Your invitation status could not be
+                read. The registry checks it when you launch a realm.</p>
+            {/if}
             <!-- The invitation box unmounts once the code works, so its message shows here -->
             {#if invitationSuccess}
               <div class="success-message">{invitationSuccess}</div>
@@ -1532,6 +1548,23 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+  }
+
+  /* "Try again" under a balance that could not be read: the amount buttons' look. */
+  .retry-btn {
+    margin-left: 0.5rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid #E5E5E5;
+    background: #FFFFFF;
+    border-radius: 0.5rem;
+    font-size: 0.8125rem;
+    color: #171717;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .retry-btn:hover {
+    background: #F5F5F5;
   }
 
   .amount-btn {

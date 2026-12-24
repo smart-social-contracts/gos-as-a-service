@@ -7,6 +7,70 @@ from ic_python_logging import get_logger
 logger = get_logger("credits")
 
 
+# Each account's transactions, in the order they were made, in a stable map of their own (main.py):
+# "<principal>#" holds how many there are and "<principal>#<n>" the row id of the n-th; "#last" is the highest row id
+# the histories have taken in. get_user_transactions reads an account's own rows with one get each. An ic-python-db
+# index on principal_id would keep all of an account's row ids in one stored value, and the registry's values hold
+# 2000 bytes: about 200 transactions.
+_history = None
+_HISTORY_LAST = "#last"
+_HISTORY_KEY_MAX = 96  # the map's max_key_size (main.py)
+
+
+def init_history(storage) -> None:
+    """Use *storage* (a StableBTreeMap[str, str] on the canister) for the accounts' histories."""
+    global _history
+    _history = storage
+
+
+def _history_count_key(principal_id: str) -> str:
+    return f"{principal_id}#"
+
+
+def _history_key(principal_id: str, n: int) -> str:
+    return f"{principal_id}#{n}"
+
+
+def _fits_history(principal_id) -> bool:
+    """Whether the account's keys fit the map (its name and up to ten digits of count)."""
+    return bool(principal_id) and len(_history_count_key(principal_id).encode("utf-8")) + 10 <= _HISTORY_KEY_MAX
+
+
+def _append_to_history(principal_id: str, row_id: str) -> None:
+    count = int(_history.get(_history_count_key(principal_id)) or 0)
+    _history.insert(_history_key(principal_id, count), str(row_id))
+    _history.insert(_history_count_key(principal_id), str(count + 1))
+    _history.insert(_HISTORY_LAST, str(row_id))
+
+
+def record_transaction(**fields) -> CreditTransaction:
+    """Create a CreditTransaction and append it to its account's history."""
+    tx = CreditTransaction(**fields)
+    _append_to_history(tx.principal_id, tx._id)
+    return tx
+
+
+def fill_history() -> None:
+    """Take into the histories the transactions stored after the last one they hold.
+
+    Runs at init and after every upgrade: the first upgrade that brings histories takes in every stored transaction,
+    and a later one those an older release wrote while it ran again. A row whose account name cannot be a key of the
+    map is skipped and logged, so it never stops an upgrade.
+    """
+    from_id = int(_history.get(_HISTORY_LAST) or 0) + 1
+    while True:
+        page = CreditTransaction.load_some(from_id, 200)
+        if not page:
+            break
+        for tx in page:
+            if _fits_history(tx.principal_id):
+                _append_to_history(tx.principal_id, tx._id)
+            else:
+                logger.warning(f"transaction #{tx._id} left out of the histories: its account is not a principal")
+        from_id = int(page[-1]._id) + 1
+        _history.insert(_HISTORY_LAST, str(page[-1]._id))
+
+
 def _now() -> float:
     """Seconds since 1970 on the IC's clock.
 
@@ -43,7 +107,7 @@ def add_user_credits(principal_id: str, amount: int,
         else:
             uc = UserCredits(principal_id=principal_id, balance=amount,
                              total_purchased=amount, total_spent=0)
-        CreditTransaction(
+        record_transaction(
             id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=principal_id,
             amount=amount, transaction_type="topup", description=description,
             stripe_session_id=stripe_session_id, timestamp=_now(),
@@ -66,7 +130,7 @@ def deduct_user_credits(principal_id: str, amount: int,
             return {"success": False, "error": f"Insufficient credits: {bal} < {amount}"}
         uc.balance = bal - amount
         uc.total_spent = (uc.total_spent or 0) + amount
-        CreditTransaction(
+        record_transaction(
             id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=principal_id,
             amount=-amount, transaction_type="spend", description=description,
             stripe_session_id="", timestamp=_now(),
@@ -90,10 +154,15 @@ def get_billing_status() -> dict:
 
 
 def get_user_transactions(principal_id: str, limit: int = 50) -> dict:
+    """The account's newest ``limit`` transactions, newest first: its own rows only, found through its history."""
     try:
-        txs = [tx for tx in CreditTransaction.all() if tx.principal_id == principal_id]
-        txs.sort(key=lambda x: x.timestamp or 0, reverse=True)
-        return {"success": True, "transactions": [t.to_dict() for t in txs[:limit]]}
+        count = int(_history.get(_history_count_key(principal_id)) or 0)
+        found = []
+        for n in range(count - 1, max(count - int(limit), 0) - 1, -1):
+            tx = CreditTransaction.load(_history.get(_history_key(principal_id, n)))
+            if tx is not None:
+                found.append(tx.to_dict())
+        return {"success": True, "transactions": found}
     except Exception as e:
         return {"success": False, "error": str(e)}
 
@@ -118,7 +187,7 @@ def create_deployment_hold(principal_id: str, job_id: str, amount: int,
             job_id=job_id, principal_id=principal_id, amount=amount,
             status="held", reason=description, created_at=_now(), settled_at=0.0,
         )
-        CreditTransaction(
+        record_transaction(
             id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=principal_id,
             amount=-amount, transaction_type="hold",
             description=f"{description} (job={job_id})",
@@ -214,7 +283,7 @@ def retake_deployment_hold(job_id: str, description: str = "Deployment retried")
 
 def _log_hold_transaction(hold, transaction_type: str, amount: int, description: str) -> None:
     """History line for a hold that moved credits (a hold, or its release)."""
-    CreditTransaction(
+    record_transaction(
         id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=hold.principal_id,
         amount=amount, transaction_type=transaction_type,
         description=f"{description} (job={hold.job_id})",

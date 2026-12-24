@@ -189,7 +189,7 @@ from typing import Tuple
 from api.credits import (
     add_user_credits, capture_deployment_hold, create_deployment_hold,
     deduct_user_credits, get_billing_status, get_user_credits,
-    get_user_transactions, release_deployment_hold,
+    fill_history, get_user_transactions, init_history, release_deployment_hold,
 )
 from api.registry import (
     complete_realm_setup, count_registered_realms, get_registered_realm,
@@ -380,6 +380,9 @@ init_listing_details(listing_details)
 # The activity poller's due times (one short row per realm) and the realm answers it keeps (api.activity_poll).
 activity_due = StableBTreeMap[str, str](memory_id=3, max_key_size=64, max_value_size=64)
 activity_snapshots = StableBTreeMap[str, str](memory_id=4, max_key_size=64, max_value_size=32_000)
+# Each account's transactions in order (api.credits): keys "<principal>#<n>", values row ids.
+account_history = StableBTreeMap[str, str](memory_id=5, max_key_size=96, max_value_size=32)
+init_history(account_history)
 activity_poll.init_poll(activity_due, activity_snapshots)
 logger = get_logger("main")
 
@@ -424,12 +427,14 @@ def init_canister(config_json: text = "") -> void:
 
         result = apply_env_config_from_json(config_json)
         logger.info(f"init env config: {result}")
+    fill_history()
     _arm_activity_timer()
     logger.info("Realm Registry canister initialized")
 
 
 @post_upgrade
 def post_upgrade_canister() -> void:
+    fill_history()  # the transactions stored before the histories existed
     activity_poll.watch_every_realm(_now_s())
     _arm_activity_timer()  # timers do not survive an upgrade
 
@@ -690,6 +695,12 @@ def set_pretty_hostname_status(slug: text, status: text) -> GenericResult:
 
 # ── Credits endpoints ──────────────────────────────────────────────────
 
+def _account_read_denied(principal_id: text) -> text | None:
+    from core.env_config import check_account_reader
+
+    return check_account_reader(str(ic.caller()), principal_id, is_controller=ic.is_controller(ic.caller()))
+
+
 def _require_billing_service_caller(action: text) -> text | None:
     from core.env_config import check_billing_service_caller
 
@@ -700,7 +711,11 @@ def _require_billing_service_caller(action: text) -> text | None:
 
 @query
 def get_credits(principal_id: text) -> GetCreditsResult:
+    """The account's balance: for the principal itself, the billing service or a controller."""
     try:
+        denied = _account_read_denied(principal_id)
+        if denied:
+            return {"Err": denied}
         r = get_user_credits(principal_id)
         return {"Ok": _credits_record(r["credits"])} if r["success"] else {"Err": r["error"]}
     except Exception as e:
@@ -713,6 +728,11 @@ def add_credits(principal_id: text, amount: nat64,
         denied = _require_billing_service_caller("add credits")
         if denied:
             return {"Err": denied}
+        from api.listings import looks_like_principal
+
+        # The account is a principal, and one that can sign in: its history is keyed by it (api.credits).
+        if not looks_like_principal(principal_id) or principal_id == "2vxsx-fae":
+            return {"Err": "Credits go to the principal of an account that can sign in"}
         r = add_user_credits(principal_id, int(amount), stripe_session_id, description)
         return {"Ok": _credits_record(r["credits"])} if r["success"] else {"Err": r["error"]}
     except Exception as e:
@@ -773,7 +793,11 @@ def deduct_credits(principal_id: text, amount: nat64,
 
 @query
 def get_transactions(principal_id: text, limit: nat64 = 50) -> TransactionHistoryResult:
+    """The account's newest transactions: for the principal itself, the billing service or a controller."""
     try:
+        denied = _account_read_denied(principal_id)
+        if denied:
+            return {"Err": denied}
         r = get_user_transactions(principal_id, int(limit))
         if not r["success"]:
             return {"Err": r["error"]}
@@ -788,7 +812,13 @@ def get_transactions(principal_id: text, limit: nat64 = 50) -> TransactionHistor
 
 @query
 def billing_status() -> GetBillingStatusResult:
+    """Totals over every account: for the billing service or a controller."""
     try:
+        from core.env_config import check_billing_reader
+
+        denied = check_billing_reader(str(ic.caller()), is_controller=ic.is_controller(ic.caller()))
+        if denied:
+            return {"Err": denied}
         r = get_billing_status()
         if not r["success"]:
             return {"Err": r["error"]}
@@ -806,6 +836,8 @@ def billing_status() -> GetBillingStatusResult:
 def request_deployment(manifest_json: text) -> Async[text]:
     try:
         caller = str(ic.caller())
+        if caller == "2vxsx-fae":
+            return json.dumps({"success": False, "error": "Sign in to request a deployment"})
 
         if _is_invitation_mode():
             if not ActivatedPrincipal["principal_id", caller]:
@@ -1182,9 +1214,14 @@ def get_invitation_mode() -> GenericResult:
 
 @query
 def is_principal_activated(principal_id: text) -> GenericResult:
+    """"open" to anyone while invitation mode is off; otherwise whether the principal joined, for the principal
+    itself or a controller."""
     try:
         if not _is_invitation_mode():
             return {"Ok": "open"}
+        caller = str(ic.caller())
+        if not ic.is_controller(ic.caller()) and (caller == "2vxsx-fae" or caller != principal_id.strip()):
+            return {"Err": "Only the principal itself or a controller may ask whether it is activated"}
         if ActivatedPrincipal["principal_id", principal_id]:
             return {"Ok": "activated"}
         return {"Err": "not_activated"}

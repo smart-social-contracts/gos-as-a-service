@@ -102,6 +102,17 @@ for _n in range(256):
     _CRC_TABLE.append(_c)
 
 
+def is_key_principal(value: str) -> bool:
+    """True for the anonymous principal or a self-authenticating one (a person's or a service's key), as opposed to
+    a canister's."""
+    if value == "2vxsx-fae":
+        return True
+    if not looks_like_principal(value):
+        return False
+    raw = _b32decode("".join(value.split("-")))
+    return raw[-1] == 0x02  # the self-authenticating tag; a canister's id ends in 0x01
+
+
 def _b32decode(text: str):
     bits = nbits = 0
     out = bytearray()
