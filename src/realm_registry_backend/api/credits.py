@@ -319,6 +319,23 @@ def drop_provisional_hold(provisional_id: str) -> dict:
         return {"success": False, "error": str(e)}
 
 
+PROVISIONAL_PREFIX = "request_"
+
+
+def drop_orphaned_provisional_holds() -> int:
+    """Give back every provisional hold (``request_…``): after an upgrade no request is still waiting for the installer,
+    so each is left by a request whose answer never came. If its job was created after all, the job's success is kept
+    as unpaid (``record_unpaid_deployment``). Returns how many were given back."""
+    dropped = 0
+    for hold in list(DeploymentCreditHold.instances()):
+        if (hold.job_id or "").startswith(PROVISIONAL_PREFIX) and hold.status == "held":
+            if drop_provisional_hold(hold.job_id).get("success"):
+                dropped += 1
+    if dropped:
+        logger.warning(f"gave back {dropped} provisional hold(s) left by requests an upgrade interrupted")
+    return dropped
+
+
 def record_unpaid_deployment(job_id: str, principal_id: str, amount: int, description: str) -> dict:
     """Keep a deployment that succeeded with no credits held for it, for an operator to see
     (``list_unpaid_deployments``): a row with status ``unpaid``. No credits move."""

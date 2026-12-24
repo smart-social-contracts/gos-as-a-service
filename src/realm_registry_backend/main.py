@@ -189,7 +189,8 @@ from typing import Tuple
 from api.credits import (
     add_user_credits, capture_deployment_hold, create_deployment_hold,
     deduct_user_credits, get_billing_status, get_user_credits,
-    drop_provisional_hold, fill_history, get_user_transactions, init_history, move_deployment_hold,
+    PROVISIONAL_PREFIX, drop_orphaned_provisional_holds, drop_provisional_hold, fill_history, get_user_transactions,
+    init_history, move_deployment_hold,
 )
 from api.registry import (
     complete_realm_setup, count_registered_realms, get_registered_realm,
@@ -444,6 +445,7 @@ def init_canister(config_json: text = "") -> void:
 @post_upgrade
 def post_upgrade_canister() -> void:
     fill_history()  # the transactions stored before the histories existed
+    drop_orphaned_provisional_holds()  # no request outlives an upgrade
     activity_poll.watch_every_realm(_now_s())
     _arm_activity_timer()  # timers do not survive an upgrade
 
@@ -843,6 +845,7 @@ def billing_status() -> GetBillingStatusResult:
 
 @update
 def request_deployment(manifest_json: text) -> Async[text]:
+    provisional = ""
     try:
         caller = str(ic.caller())
         if caller == "2vxsx-fae":
@@ -884,8 +887,7 @@ def request_deployment(manifest_json: text) -> Async[text]:
 
         from core.env_config import get_installer_id
 
-        configured_installer_id = get_installer_id()
-        installer_id = configured_installer_id or manifest.get("installer_canister_id", "")
+        installer_id = get_installer_id()  # never one the manifest names
         if not installer_id:
             return json.dumps({
                 "success": False,
@@ -909,7 +911,6 @@ def request_deployment(manifest_json: text) -> Async[text]:
 
         # The credits are held before the installer is asked, under a key of this request, so two requests at once
         # cannot both count on the same credits; the hold moves to the job the installer creates, or is released.
-        provisional = ""
         if not skip_credits:
             provisional = _provisional_hold_key()
             hold = create_deployment_hold(caller, provisional, DEPLOYMENT_COST_CREDITS,
@@ -948,6 +949,8 @@ def request_deployment(manifest_json: text) -> Async[text]:
         result["caller"] = caller
         return json.dumps(result)
     except Exception as e:
+        if provisional:  # the request ends here: its credits come back
+            drop_provisional_hold(provisional)
         return json.dumps({"success": False, "error": str(e)})
 
 
@@ -969,7 +972,7 @@ def _provisional_hold_key() -> str:
     of a round reads the same time, so a count tells them apart."""
     global _provisional_holds
     _provisional_holds += 1
-    return f"request_{ic.time()}_{_provisional_holds}"
+    return f"{PROVISIONAL_PREFIX}{ic.time()}_{_provisional_holds}"
 
 
 def _unwrap_enqueue(raw):
@@ -1249,8 +1252,7 @@ def request_upgrade(args_json: text) -> Async[text]:
 
         apply_env_inheritance(manifest)
 
-        configured_installer_id = get_installer_id()
-        installer_id = configured_installer_id or manifest.get("installer_canister_id", "")
+        installer_id = get_installer_id()
         if not installer_id:
             return json.dumps({
                 "success": False,

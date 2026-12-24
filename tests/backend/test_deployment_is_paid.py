@@ -210,3 +210,55 @@ def test_the_cycles_check_reads_the_same_file_registry_at_enqueue_and_before_the
              controller=False)
 
     assert seen == [FILE_REGISTRY_ID, FILE_REGISTRY_ID]
+
+
+# -- nothing an ordinary request names is called; no hold outlives its request -----------------------------------------
+
+def test_a_file_registry_an_ordinary_request_names_is_never_called_not_even_for_the_list(installer):
+    from test_installer_packages_lock import run
+
+    sim = run(installer, prepare=lambda sim: sim.manifest_fields.update(
+        file_registry_canister_id="someone-elses-canister", infra={"file_registry_canister_id": "someone-elses-canister"}))
+
+    assert not [c for c in sim.calls if c.target == "someone-elses-canister"]
+    assert [c for c in sim.calls if c.target == FILE_REGISTRY_ID and c.method == "get_file_chunk_icc"]
+    (job,) = installer.DeploymentJob.instances()
+    assert job.status == "completed"
+
+
+def test_the_registry_asks_only_the_installer_it_is_configured_with(registry_sending):
+    apply_env_config({"installer_id": ""})
+
+    reply = _request(registry_sending, _manifest("0.8.3", installer_canister_id="aaaaa-aa"))
+
+    assert reply == {"success": False, "error": "No installer configured (set installer_id via configure)"}
+    assert _Installer.sent == [] and holds() == {} and balance() == 5
+
+
+def test_an_upgrade_gives_back_the_credits_of_requests_it_interrupted(registry_sending):
+    from realm_registry_backend.api.credits import create_deployment_hold
+
+    add_user_credits(FOUNDER, 5)
+    assert create_deployment_hold(FOUNDER, "request_1798000000000000000_1", 5, "Realm deployment: A", record=False)[
+        "success"]
+    assert create_deployment_hold(FOUNDER, "job_real_1", 5, "Realm deployment: B")["success"]
+    assert balance() == 0
+
+    registry_sending.post_upgrade_canister()
+
+    assert holds() == {"job_real_1": "held"}  # a job's hold stays
+    assert balance() == 5
+
+
+def test_a_request_whose_callback_fails_gives_its_credits_back(registry_sending, monkeypatch):
+    def broken(provisional, job_id):
+        raise RuntimeError("the hold could not be moved")
+
+    monkeypatch.setattr(registry_sending, "move_deployment_hold", broken)
+    run = registry_sending.request_deployment(json.dumps(_manifest("0.8.3")))
+    run.send(None)
+    with pytest.raises(StopIteration) as done:
+        run.send(JOB)
+
+    assert json.loads(done.value.value) == {"success": False, "error": "the hold could not be moved"}
+    assert holds() == {} and balance() == 5

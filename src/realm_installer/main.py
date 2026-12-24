@@ -2115,6 +2115,11 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         requester = (manifest.get("requesting_principal") or str(ic.caller())).strip()
         canister_ids = manifest.get("canister_ids", {})
         caller_is_controller = ic.is_controller(ic.caller())
+        if not caller_is_controller:
+            # Before any call: the packages' list, the packages, the cycles check and the realm's own setting all read
+            # the installer's file registry, never a canister an ordinary request names.
+            for block in (manifest, manifest.get("infra") if isinstance(manifest.get("infra"), dict) else {}):
+                block.pop("file_registry_canister_id", None)
         if not caller_is_controller and not names_only_own_canisters(
             named_ids=canister_ids,
             own_canister_ids=canisters_of_requester(list(DeploymentJob.instances()), requester),
@@ -2167,11 +2172,6 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         ts = "%04d%02d%02d%02d%02d%02d" % (y, m, d, hh, mm, ss)
         job_id = new_job_id(timestamp=ts, realm_name=realm_name, requester=requester, secret=bytes(secret))
         expected_hashes = manifest.get("expected_hashes", {})
-        if not caller_is_controller:
-            # Packages, the cycles check and the realm's own setting all read the installer's file registry: only a
-            # controller may name another.
-            for block in (manifest, manifest.get("infra") if isinstance(manifest.get("infra"), dict) else {}):
-                block.pop("file_registry_canister_id", None)
         casals_manifest = bool(manifest.get("casals"))
         if casals_manifest:
             # Stored with the job so every later pass (re-kick, retry, destroy) finds the same stand.
