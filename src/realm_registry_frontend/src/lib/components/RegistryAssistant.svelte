@@ -54,7 +54,7 @@
     ASSISTANT_EXPERIMENTAL_PROMPT_RULES,
     isAssistantExperimentalNoticeEnabled,
   } from '$lib/assistant-experimental-flag.js';
-  import { renderMarkdown } from '$lib/geister/assistant-markdown.js';
+  import AssistantMarkdown from '$lib/components/AssistantMarkdown.svelte';
   import ConnectPersonalProviders from '$lib/components/ConnectPersonalProviders.svelte';
   import { loadPrefs, loadPanelWidth, savePanelWidth, dismissConnectSuggestion } from '$lib/geister/assistant-prefs.js';
   import { shouldOfferPersonalConnect } from '$lib/geister/assistant-providers.js';
@@ -1368,7 +1368,7 @@
           {:else}
             <div class="msg-wrap assistant-wrap">
               <div class="assistant-bubble markdown-content">
-                {@html renderMarkdown(m.text)}
+                <AssistantMarkdown text={m.text} />
               </div>
               <button
                 class="copy-btn copy-btn--assistant"
