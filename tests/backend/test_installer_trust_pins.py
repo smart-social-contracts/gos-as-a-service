@@ -119,7 +119,9 @@ def test_pins_carry_no_trust_policy_setting_but_the_approvers(installer):
 
 
 def test_without_a_list_nothing_is_pinned(installer):
-    sim = simulate(installer, realms=1, realm_fields=ORDER)
+    sim = simulate(installer, realms=1)  # neither a list nor a package
 
+    (job,) = installer.DeploymentJob.instances()
+    assert job.status == "completed"
     assert trust_policy_calls(sim) == []
     assert sim.trusted_approvers == {}

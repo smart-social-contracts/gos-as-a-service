@@ -105,3 +105,36 @@ def deployment_gos_version(manifest: dict) -> str:
     if str(gos.get("implementation") or "").strip() == MONAD_GOS:
         return ""
     return str(gos.get("version") or manifest.get("deploy_version") or "").strip()
+
+
+def _takes_packages(manifest: dict) -> bool:
+    realm = manifest.get("realm")
+    realm = realm if isinstance(realm, dict) else {}
+    return bool(realm.get("codex") or realm.get("extensions"))
+
+
+def deployment_list_error(manifest: dict, lock) -> str | None:
+    """Why a new realm may not be deployed as ``manifest`` asks, given ``lock``, the list of packages the catalog keeps
+    for the version it names (None when it keeps none), or None when it may.
+
+    A Realms GOS realm installs its packages from its version's list (and the setup wizard installs only what the
+    list's digests, pinned by the installer, let in), so the manifest names its version, in ``gos.version`` and, when
+    both are written, the same in ``deploy_version``, and that version has a list; ``main`` too. Monad GOS has no list
+    in this catalog: it is deployed only with no codex and no extensions to install."""
+    gos = manifest.get("gos")
+    gos = gos if isinstance(gos, dict) else {}
+    if str(gos.get("implementation") or "").strip() == MONAD_GOS:
+        if _takes_packages(manifest):
+            return ("Monad GOS has no list of packages, so a Monad realm installs none: "
+                    "leave realm.codex and realm.extensions out")
+        return None
+    named = str(gos.get("version") or "").strip()
+    deploy = str(manifest.get("deploy_version") or "").strip()
+    if not named and not deploy:
+        return "gos.version is required: name the Realms GOS version the realm is deployed on"
+    if named and deploy and named != deploy:
+        return f"deploy_version {deploy} and gos.version {named} name different versions: name one"
+    if lock is None:
+        return (f"Realms GOS {named or deploy} has no list of packages, so no new realm is deployed on it: "
+                "choose a version the catalog offers")
+    return None

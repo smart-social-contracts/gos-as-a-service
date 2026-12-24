@@ -88,8 +88,9 @@ def test_the_list_a_caller_names_is_replaced_by_the_catalogs(registry_sending):
     assert sent["packages_lock"] == {"gos_version": "0.8.3", "sha256": LOCK}
 
 
-def test_a_version_without_a_list_sends_none_even_if_the_caller_names_one(registry_sending):
-    _request(registry_sending, _manifest("0.8.2", packages_lock={"gos_version": "0.8.3", "sha256": LOCK}))
+def test_a_version_without_a_list_is_refused_even_if_the_caller_names_one(registry_sending):
+    reply = _request(registry_sending, _manifest("0.8.2", packages_lock={"gos_version": "0.8.3", "sha256": LOCK}))
 
-    (sent,) = _Installer.sent
-    assert "packages_lock" not in sent
+    assert reply == {"success": False, "error": "Realms GOS 0.8.2 has no list of packages, so no new realm is "
+                                                "deployed on it: choose a version the catalog offers"}
+    assert _Installer.sent == []

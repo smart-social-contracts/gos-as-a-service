@@ -163,7 +163,7 @@ def _populate(r):
     _ok(_as(r, "controller", lambda: r.publish_version(json.dumps({
         "version": "0.9.0", "backend_wasm_url": "https://example.org/realm_backend.wasm.gz",
         "frontend_tar_url": "https://example.org/realm_frontend.tar.gz",
-        "backend_wasm_hash": "00" * 32, "frontend_tar_hash": "00" * 32,
+        "backend_wasm_hash": "00" * 32, "frontend_tar_hash": "00" * 32, "packages_lock_sha256": "11" * 32,
     }))))
     models.ActivatedPrincipal(principal_id=USER, invitation_code_hash=hash_code("EARLIER"), activated_at=1.0)
     assert create_deployment_hold(USER, JOB, 5, "Realm deployment")["success"]
@@ -295,7 +295,8 @@ CALLS = {
     "get_transactions": lambda r: r.get_transactions(USER, 50),
     "billing_status": lambda r: r.billing_status(),
     "request_deployment": lambda r: r.request_deployment(json.dumps(
-        {"name": "New realm", "network": "local", "realm": {"name": "New realm"}})),
+        {"name": "New realm", "network": "local", "gos": {"implementation": "realms-gos", "version": "0.9.0"},
+         "realm": {"name": "New realm"}})),
     "deployment_failed": lambda r: r.deployment_failed(JOB, "the stand did not build", ""),
     "deployment_succeeded": lambda r: r.deployment_succeeded(JOB, ""),
     "deployment_retried": lambda r: r.deployment_retried(JOB, ""),

@@ -305,12 +305,6 @@ def branding_payload(branding: dict, default_registry_id: str = "") -> dict:
     return payload if len(payload) > 1 else {}
 
 
-def package_needs_version(version) -> bool:
-    """True when a package step names no version, which the realm needs: resolve the latest first."""
-    v = str(version or "").strip().lower()
-    return v in ("", "latest", "none")
-
-
 def package_install_call(kind: str, package_id: str, version: str, checksum: str = "") -> tuple[str, dict]:
     """The realm operation and arguments that install ``package_id`` at ``version`` from the file registry; with
     ``checksum`` (``sha256:<hex>``, the package digest a release's list names), the realm installs it only if the

@@ -6,10 +6,7 @@ decides which packages it installs, so a job retried after launch installs none 
 Runs of the installer's real main.py on a simulated IC (``installer_sim``).
 """
 
-from installer_sim import simulate
-
-# A codex block is what makes the installer install packages; the extension comes along with it.
-ORDER = {"codex": {"package": "codex-a", "version": "1.0.0"}, "extensions": [{"id": "ext-a", "version": "1.0.0"}]}
+from test_installer_packages_lock import ORDER, run  # a codex and an extension, each on the deployment's list
 
 
 def _installs(sim, since=0):
@@ -23,7 +20,7 @@ def _package_steps(installer, job):
 
 
 def test_a_founding_install_runs_while_the_realm_is_in_setup(installer):
-    sim = simulate(installer, realms=1, realm_fields=ORDER)
+    sim = run(installer, order=ORDER)
 
     assert [call.args[0] for call in _installs(sim)] == ["extension_install", "codex_install"]
     (job,) = installer.DeploymentJob.instances()
@@ -41,7 +38,7 @@ def test_a_retry_after_launch_installs_no_package(installer):
             return "the file registry did not answer"
         return None
 
-    sim = simulate(installer, realms=1, realm_fields=ORDER, realm_refuses=refuse)
+    sim = run(installer, order=ORDER, realm_refuses=refuse)
     (job,) = installer.DeploymentJob.instances()
     assert job.status == "failed"
     assert len(_installs(sim)) == 2  # the first pass tried both, while the realm was in setup

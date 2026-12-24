@@ -249,13 +249,6 @@ def test_a_digest_the_order_names_itself_is_never_sent(installer):
         installs(sim))
 
 
-def test_without_a_list_the_order_names_no_digest_either(installer):
-    order = {**ORDER, "extensions": [{"id": "ext-a", "version": "2.0.0", "checksum": "sha256:" + "0" * 64}]}
-    sim = simulate(installer, realms=1, realm_fields=order)
-
-    assert all("checksum" not in args for _, args in installs(sim))
-
-
 def test_a_realm_that_refuses_the_digest_fails_the_step(installer):
     refusal = f"ext/ext-a/2.0.0 is sha256:{'1' * 64}, not the {DIGEST['ext-a']} the call names: nothing was installed"
     sim = run(installer, realm_refuses=lambda call: refusal if call.args[0] == "extension_install" else None)

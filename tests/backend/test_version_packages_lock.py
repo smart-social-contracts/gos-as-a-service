@@ -48,11 +48,19 @@ def test_a_version_published_with_its_list_shows_the_lists_sha256(registry):
     assert listed(registry)["0.8.3"]["packages_lock_sha256"] == LOCK
 
 
-def test_a_caller_that_sends_no_list_publishes_a_version_without_one(registry):
+def test_a_caller_that_sends_no_list_publishes_a_version_without_one_which_is_not_offered(registry):
     assert "Ok" in publish(registry, backend_wasm_url="https://example.org/realm_backend.wasm.gz")
 
     assert latest(registry)["packages_lock_sha256"] == ""
-    assert listed(registry)["0.8.3"]["packages_lock_sha256"] == ""
+    assert "0.8.3" not in listed(registry)  # no new realm is deployed on it
+
+
+def test_a_version_with_a_leading_v_is_refused_with_a_list(registry):
+    reply = registry.publish_version(json.dumps({"version": "v0.8.3", "packages_lock_sha256": LOCK}))
+
+    assert "without a leading v (0.8.3, not v0.8.3)" in reply["Err"]
+    assert VersionInfo["id", "v0.8.3"] is None
+    assert "Ok" in registry.publish_version(json.dumps({"version": "v0.8.3"}))  # without a list, as before
 
 
 def test_publishing_again_without_the_field_keeps_the_list(registry):
@@ -105,6 +113,6 @@ def test_a_row_stored_before_the_field_existed_reads_as_a_version_without_a_list
     Database.get_instance().clear_registry()
 
     assert latest(registry)["packages_lock_sha256"] == ""
-    assert listed(registry)["0.8.3"]["packages_lock_sha256"] == ""
+    assert "0.8.3" not in listed(registry)
     assert "Ok" in publish(registry, packages_lock_sha256=LOCK)  # the old row takes a list when published again
     assert latest(registry)["packages_lock_sha256"] == LOCK

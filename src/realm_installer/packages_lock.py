@@ -23,6 +23,12 @@ BYTES_MAX = 512 * 1024  # a list of a few hundred packages is far smaller
 _HEX = frozenset("0123456789abcdef")
 
 
+# Why a deployment that installs packages and names no list installs none: a package is installed only at the
+# version and digest a list names.
+NO_LIST = ("the deployment installs packages and names no list of packages to install them from: "
+           "nothing was installed")
+
+
 class ListError(Exception):
     """Why the list cannot be used, or does not name a package: the message says what, and that nothing was
     installed."""

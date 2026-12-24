@@ -218,9 +218,11 @@ from ic_python_db import Database
 from ic_python_logging import get_logger
 from core.models import ActivatedPrincipal, InvitationCode, RegistryConfig, VersionInfo
 from core.release_versions import (
+    BRANCH_VERSION,
     PACKAGES_LOCK,
     PACKAGES_LOCK_SHA256,
     deployment_gos_version,
+    deployment_list_error,
     deployment_version_error,
     is_offered_release,
     packages_lock_sha256_error,
@@ -866,6 +868,10 @@ def request_deployment(manifest_json: text) -> Async[text]:
         if version_error:
             return json.dumps({"success": False, "error": version_error})
 
+        list_error = deployment_list_error(manifest, packages_lock_for(manifest))
+        if list_error:
+            return json.dumps({"success": False, "error": list_error})
+
         skip_credits = is_can_test_mode()
         if not skip_credits:
             cr = get_user_credits(caller)
@@ -1028,6 +1034,9 @@ def publish_version(args_json: text) -> UpgradeResult:
             error = packages_lock_sha256_error(lock_sha256)
             if error:
                 return {"Err": error}
+            if version.startswith("v"):
+                return {"Err": f"a version with a list of packages is written without a leading v ({version[1:]}, "
+                               f"not {version}), as its list's gos_version and its path release/<version>/ are"}
 
         now = float(ic.time() / 1_000_000_000)  # basilisk's frozen time.time() (up to v0.17) returns 0
         for vi in VersionInfo.instances():
@@ -1075,13 +1084,16 @@ def get_latest_version() -> UpgradeResult:
 
 @query
 def list_versions() -> text:
-    """The published releases a new realm may be deployed on, newest first: those at or above ``min_version``,
-    which a controller sets with ``configure`` (``min_realms_gos_version``)."""
+    """The published versions a new realm may be deployed on, newest first: those with a list of packages
+    (``packages_lock_sha256``), ``main`` or a release at or above ``min_version``, which a controller sets with
+    ``configure`` (``min_realms_gos_version``). ``request_deployment`` refuses every other."""
     try:
         from core.env_config import get_min_realms_gos_version
 
         minimum = get_min_realms_gos_version()
-        versions = [vi.to_dict() for vi in VersionInfo.instances() if is_offered_release(vi.version, minimum)]
+        versions = [vi.to_dict() for vi in VersionInfo.instances()
+                    if vi.packages_lock_sha256
+                    and (vi.version == BRANCH_VERSION or is_offered_release(vi.version, minimum))]
         versions.sort(key=lambda v: v.get("published_at", 0), reverse=True)
         return json.dumps({"success": True, "min_version": minimum, "versions": versions})
     except Exception as e:

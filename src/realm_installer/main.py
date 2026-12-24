@@ -89,7 +89,6 @@ from bootstrap import (
     manifest_has_codex_block,
     needs_enter_setup_step,
     package_install_call,
-    package_needs_version,
     realm_identity_payload,
     realm_unlisted_payload,
     registration_ids_json,
@@ -170,11 +169,8 @@ class RealmRegistryService(Service):
     def deployment_retried(self, job_id: text, caller_principal: text) -> text: ...
 
 class FileRegistryService(Service):
-    _arg_types = {"latest_version": "text"}
     @service_query
     def get_extension_manifest(self, args: text) -> text: ...
-    @service_query
-    def latest_version(self, args: text) -> text: ...
     @service_query
     def get_file_chunk_icc(self, namespace: text, path: text, offset: text, length: text) -> text: ...
 
@@ -1198,27 +1194,14 @@ def _execute_setup_infrastructure(task, step, args):
     _finish_realm_step(task, step, "", result)
 
 
-def _latest_package_version(registry_id: str, package_id: str):
-    """Generator: the highest version of ``package_id`` published under ``ext/`` in the file registry."""
-    registry = FileRegistryService(Principal.from_str(registry_id))
-    result: CallResult = yield registry.latest_version(
-        json.dumps({"category": "ext", "item_id": package_id})
-    )
-    data = coerce_realm_json(unwrap_call_result(result))
-    if not isinstance(data, dict) or not data.get("latest"):
-        detail = data.get("error") if isinstance(data, dict) else data
-        raise RuntimeError(f"no published version of {package_id} in {registry_id}: {detail}")
-    return str(data["latest"])
-
-
 def _execute_package_install(task, step, args):
     """``extension_install`` / ``codex_install`` from the realm's file registry (``ext/<id>/<version>``).
 
-    A deployment with a list of packages installs the version the list names and names the list's digest as
+    The step installs the version the deployment's list of packages names and names the list's digest as
     ``checksum``: the realm installs the package only if it has that digest, and only if the realm checks the
-    checksum and runs the list's GOS version. A package the list does not name fails its step. A deployment without
-    a list installs the version its order names, the latest published when it names none.
-    ``codex_install`` runs the codex's init hook itself. Only while the realm is in setup: a retried job never
+    checksum and runs the list's GOS version. A package the list does not name fails its step, and so does a step
+    that names no digest: there is no other way to install a package. ``codex_install`` runs the codex's init hook
+    itself. Only while the realm is in setup: a retried job never
     installs on a launched realm.
     """
     package_id = str(args.get("id") or "").strip()
@@ -1234,13 +1217,13 @@ def _execute_package_install(task, step, args):
         return
     version = str(args.get("version") or "").strip()
     checksum = str(args.get("checksum") or "")
-    if checksum:
-        problem = packages_lock.realm_problem(status, str(args.get("gos_version") or ""))
-        if problem:
-            _fail_step(task, step, problem)
-            return
-    elif package_needs_version(version):
-        version = yield from _latest_package_version(task.registry_canister_id, package_id)
+    if not (checksum and version):
+        _fail_step(task, step, f"{package_id}: {packages_lock.NO_LIST}")
+        return
+    problem = packages_lock.realm_problem(status, str(args.get("gos_version") or ""))
+    if problem:
+        _fail_step(task, step, problem)
+        return
     op, payload = package_install_call(step.kind, package_id, version, checksum)
     jlog(task.name).info(f"step {step.idx} calling {op} {package_id}@{version}" + (f" {checksum}" if checksum else ""))
     reply, error = yield from _realm_call(task.target_canister_id, op, payload)
@@ -1520,6 +1503,8 @@ def _order_against_list(manifest: dict, registry_id: str):
     be installed, and after, to build its package steps."""
     lock_ref = packages_lock.requested(manifest)
     packages = None
+    if lock_ref is None and manifest_has_codex_block(manifest):
+        raise packages_lock.ListError(packages_lock.NO_LIST)
     if lock_ref is not None:
         namespace, path = packages_lock.location(lock_ref["gos_version"])
         data = yield from _read_registry_file(registry_id, namespace, path, packages_lock.BYTES_MAX)
@@ -1558,10 +1543,11 @@ def _steps_failed_error(phase: str, failures: list) -> str:
 def _order_problem(manifest: dict):
     """Generator: why a deployment with a list can never be installed as the list stands, or "": the list cannot be
     read or used, or does not name an ordered package or a dependency (at the version the order names, as that kind),
-    in the words the job fails with once its stand exists. Checked before any canister is created. "" for a
-    deployment without a list: its list decides nothing."""
+    in the words the job fails with once its stand exists. Checked before any canister is created. A deployment
+    without a list installs no package: one that orders packages can never be installed, and one that orders none
+    has nothing for a list to decide."""
     if manifest.get(packages_lock.MANIFEST_KEY) is None:
-        return ""
+        return packages_lock.NO_LIST if manifest_has_codex_block(manifest) else ""
     registry_id = _resolve_file_registry_canister_id(manifest)
     if not registry_id:
         return "no file registry to read the list of packages from: nothing was installed"
@@ -2130,6 +2116,8 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
             return ResultEnqueue(Err=ie("canister_ids may only name canisters of your own realms"))
 
         problem = packages_lock.order_problem(manifest)
+        if not problem and manifest_has_codex_block(manifest) and manifest.get(packages_lock.MANIFEST_KEY) is None:
+            problem = packages_lock.NO_LIST
         if problem:
             return ResultEnqueue(Err=ie(problem))
 

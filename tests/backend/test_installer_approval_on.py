@@ -48,10 +48,10 @@ def balance():
     return int(get_user_credits(f"{FOUNDER}-0")["credits"]["balance"])
 
 
-@pytest.mark.parametrize("deployment", ["with a list", "without a list", "with test flags"])
+@pytest.mark.parametrize("deployment", ["with a list", "without a list or a package", "with test flags"])
 def test_no_step_switches_marketplace_approval_off(installer, deployment):
-    if deployment == "without a list":
-        sim = simulate(installer, realms=1, realm_fields=ORDER)
+    if deployment == "without a list or a package":
+        sim = simulate(installer, realms=1)
     elif deployment == "with test flags":
         data = lock_bytes()
         sim = simulate(installer, realms=1, realm_fields=ORDER,
