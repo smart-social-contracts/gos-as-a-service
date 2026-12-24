@@ -398,6 +398,7 @@ logger = get_logger("main")
 
 DEPLOYMENT_COST_CREDITS = 5
 UPGRADE_COST_CREDITS = 5
+UPGRADES_REFUSED = "Upgrades asked for by a realm are not available yet: only a controller may start one for now."
 MIN_CYCLES_FOR_UPGRADE = 1_000_000_000_000  # 1T cycles
 
 _NETWORK_FOR_CANISTER = {}  # populated from realm records
@@ -1160,8 +1161,13 @@ def request_upgrade(args_json: text) -> Async[text]:
         "current_version": str,
         "network": str
     }
+
+    Not available yet: who asks, who pays and whether Casals or the installer upgrades a realm are still to be
+    designed, so everyone but a controller is refused (UPGRADES_REFUSED) before any credit is looked at.
     """
     try:
+        if not ic.is_controller(ic.caller()):
+            return json.dumps({"success": False, "error": UPGRADES_REFUSED})
         caller = str(ic.caller())
         params = json.loads(args_json)
 
