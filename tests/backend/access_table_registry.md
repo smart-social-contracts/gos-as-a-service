@@ -49,14 +49,14 @@ holds an open cell to what the code does today, so it stays visible until the qu
 | resolve_slug | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public: the portal's router |
 | list_pending_pretty_hostnames | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only (AGENTS.md) |
 | set_pretty_hostname_status | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only (AGENTS.md) |
-| get_credits | open Q2: code allows | open Q2: code allows | allowed | open Q2: code allows | open Q2: code allows | open Q2: code allows | open Q2: code allows | allowed | open Q2: code allows | allowed | names the user |
+| get_credits | refused | refused | allowed | refused | refused | refused | refused | allowed | refused | allowed | names the user: the user, the billing service or a controller |
 | add_credits | refused | refused | refused | refused | refused | refused | refused | allowed | refused | open Q4: code refuses | the billing service; AGENTS.md: admin or Stripe webhook |
 | deduct_credits | refused | refused | refused | refused | refused | refused | refused | allowed | refused | open Q4: code refuses | the billing service; AGENTS.md: admin |
 | issue_voucher | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only |
 | redeem_voucher | refused | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | any signed-in caller; credits the caller |
 | my_voucher_redemptions | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | answers everybody, each with only their own redemptions |
-| get_transactions | open Q7: code fails | open Q7: code fails | open Q7: code fails | open Q7: code fails | open Q7: code fails | open Q7: code fails | open Q7: code fails | open Q7: code fails | open Q7: code fails | open Q7: code fails | names the user; fails for everyone today (Q7) |
-| billing_status | open Q3: code allows | open Q3: code allows | open Q3: code allows | open Q3: code allows | open Q3: code allows | open Q3: code allows | open Q3: code allows | allowed | open Q3: code allows | allowed | totals over every user |
+| get_transactions | refused | refused | allowed | refused | refused | refused | refused | allowed | refused | allowed | names the user: the user, the billing service or a controller |
+| billing_status | refused | refused | refused | refused | refused | refused | refused | allowed | refused | allowed | totals over every user |
 | request_deployment | open Q6: code allows | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | any signed-in caller with the credits |
 | deployment_failed | refused | refused | refused | refused | refused | refused | refused | refused | allowed | refused | the configured installer only (AGENTS.md) |
 | deployment_succeeded | refused | refused | refused | refused | refused | refused | refused | refused | allowed | refused | the configured installer only (AGENTS.md) |
@@ -66,7 +66,8 @@ holds an open cell to what the code does today, so it stays visible until the qu
 | list_versions | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public release catalog |
 | request_upgrade | refused | refused | refused | refused | allowed | refused | refused | refused | refused | refused | a realm upgrades itself |
 | get_invitation_mode | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public |
-| is_principal_activated | open Q5: code allows | open Q5: code allows | allowed | open Q5: code allows | open Q5: code allows | open Q5: code allows | open Q5: code allows | open Q5: code allows | open Q5: code allows | allowed | names the user |
+| is_principal_activated | refused | refused | allowed | refused | refused | refused | refused | refused | refused | allowed | invitation mode on, names the user: the user or a controller |
+| is_principal_activated [invitation mode off] | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | "open" to anyone |
 | redeem_invitation_code | refused | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | any signed-in caller; activates the caller |
 | set_invitation_mode | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only |
 | create_invitation_codes | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only |
@@ -87,22 +88,18 @@ holds an open cell to what the code does today, so it stays visible until the qu
 - **Q1.** `register_realm` with no backend named registers the caller itself. Any principal, the anonymous one included,
   can so add an entry to the public directory (`list_realms`), under any name. The docs speak of a realm registering
   itself; nothing tells a realm canister from a user. I would expect only realms, the installer or a controller.
-- **Q2.** `get_credits` and `get_transactions` answer anyone about anyone: a balance, and each transaction with its
-  amount, description and Stripe session id. The portal reads them with an anonymous actor
-  (`src/realm_registry_frontend/src/lib/canisters.js`, `backend`), passing the signed-in user's principal, and the
-  billing service reads them server-side. I would expect the user, the billing service and controllers only; the portal
-  would then need to read them as the user.
-- **Q3.** `billing_status` gives anyone the number of users and the platform's total balance, purchases and spending. Its
-  purpose is an operator's view (the realms CLI calls it "overall billing status across all users"). I would expect the
-  billing service and controllers only.
 - **Q4.** AGENTS.md (Credits system) has `add_user_credits` called by "Admin / Stripe webhook" and `deduct_user_credits` by
   "Admin". The code refuses a controller as soon as a billing service is configured, and lets only that service in.
   Which is meant?
-- **Q5.** `is_principal_activated` tells anyone whether a principal has joined through an invitation. The portal asks it
-  about the signed-in user. I would expect the principal itself and controllers.
 - **Q6.** `request_deployment` has no check of its own against the anonymous principal; it relies on that principal
   never holding credits (voucher and invitation redemption refuse it, but `add_credits` from the billing service does
   not). I would expect anonymous to be refused outright.
-- **Q7.** `get_transactions` fails for every caller: `get_user_transactions` calls `CreditTransaction.all()`, which
-  ic-python-db 0.12.0 (the version the build pins) does not have. The portal's "spent this month" reads it. Once it
-  works, Q2 applies to it as to `get_credits`.
+
+## Decided
+
+- **Q2, Q7** (24 Dec): `get_credits` and `get_transactions` answer the principal itself, the billing service and
+  controllers; anyone else, the anonymous principal included, gets a permission error. `get_transactions` reads the
+  account's own rows through its history (`api/credits.py`).
+- **Q3** (24 Dec): `billing_status` answers the billing service and controllers.
+- **Q5** (24 Dec): `is_principal_activated` answers the principal itself and controllers; "open", while invitation mode
+  is off, goes to anyone.

@@ -19,9 +19,14 @@ def registry():
     the IC would. Its rows live in the tests' mock database (tests/conftest.py); the test empties what it uses."""
     spec = importlib.util.spec_from_file_location("realm_registry_main", _REGISTRY_MAIN)
     module = importlib.util.module_from_spec(spec)
-    # main.py opens the canister's stable storage on import; the mock database is already open.
+    # main.py opens the canister's stable storage on import; the mock database is already open, and so is the
+    # credit histories' map (tests/conftest.py), which the canister's stub map must not replace.
+    from api import credits
+
+    history = credits._history
     with mock.patch.object(Database, "init"):
         spec.loader.exec_module(module)
+    credits.init_history(history)
     return module
 
 

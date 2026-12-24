@@ -7,6 +7,60 @@ from ic_python_logging import get_logger
 logger = get_logger("credits")
 
 
+# Each account's transactions, in the order they were made, in a stable map of their own (main.py):
+# "<principal>#" holds how many there are and "<principal>#<n>" the row id of the n-th. get_user_transactions reads an
+# account's own rows with one get each. An ic-python-db index on principal_id would keep all of an account's row ids
+# in one stored value, and the registry's values hold 2000 bytes: about 200 transactions.
+_history = None
+_HISTORY_FILLED = "#filled"
+
+
+def init_history(storage) -> None:
+    """Use *storage* (a StableBTreeMap[str, str] on the canister) for the accounts' histories."""
+    global _history
+    _history = storage
+
+
+def _history_count_key(principal_id: str) -> str:
+    return f"{principal_id}#"
+
+
+def _history_key(principal_id: str, n: int) -> str:
+    return f"{principal_id}#{n}"
+
+
+def _append_to_history(principal_id: str, row_id: str) -> None:
+    count = int(_history.get(_history_count_key(principal_id)) or 0)
+    _history.insert(_history_key(principal_id, count), str(row_id))
+    _history.insert(_history_count_key(principal_id), str(count + 1))
+
+
+def record_transaction(**fields) -> CreditTransaction:
+    """Create a CreditTransaction and append it to its account's history."""
+    tx = CreditTransaction(**fields)
+    _append_to_history(tx.principal_id, tx._id)
+    return tx
+
+
+def fill_history() -> None:
+    """Build the histories from the transactions stored before they existed, once.
+
+    Runs at init and after every upgrade; the first run marks the map filled, so the transactions are never
+    appended twice.
+    """
+    if _history.get(_HISTORY_FILLED):
+        return
+    from_id = 1
+    while True:
+        page = CreditTransaction.load_some(from_id, 200)
+        if not page:
+            break
+        for tx in page:
+            _append_to_history(tx.principal_id, tx._id)
+        from_id = int(page[-1]._id) + 1
+    _history.insert(_HISTORY_FILLED, "1")
+
+
 def _now() -> float:
     """Seconds since 1970 on the IC's clock.
 
@@ -43,7 +97,7 @@ def add_user_credits(principal_id: str, amount: int,
         else:
             uc = UserCredits(principal_id=principal_id, balance=amount,
                              total_purchased=amount, total_spent=0)
-        CreditTransaction(
+        record_transaction(
             id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=principal_id,
             amount=amount, transaction_type="topup", description=description,
             stripe_session_id=stripe_session_id, timestamp=_now(),
@@ -66,7 +120,7 @@ def deduct_user_credits(principal_id: str, amount: int,
             return {"success": False, "error": f"Insufficient credits: {bal} < {amount}"}
         uc.balance = bal - amount
         uc.total_spent = (uc.total_spent or 0) + amount
-        CreditTransaction(
+        record_transaction(
             id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=principal_id,
             amount=-amount, transaction_type="spend", description=description,
             stripe_session_id="", timestamp=_now(),
@@ -90,10 +144,15 @@ def get_billing_status() -> dict:
 
 
 def get_user_transactions(principal_id: str, limit: int = 50) -> dict:
+    """The account's newest ``limit`` transactions, newest first: its own rows only, found through its history."""
     try:
-        txs = [tx for tx in CreditTransaction.all() if tx.principal_id == principal_id]
-        txs.sort(key=lambda x: x.timestamp or 0, reverse=True)
-        return {"success": True, "transactions": [t.to_dict() for t in txs[:limit]]}
+        count = int(_history.get(_history_count_key(principal_id)) or 0)
+        found = []
+        for n in range(count - 1, max(count - int(limit), 0) - 1, -1):
+            tx = CreditTransaction.load(_history.get(_history_key(principal_id, n)))
+            if tx is not None:
+                found.append(tx.to_dict())
+        return {"success": True, "transactions": found}
     except Exception as e:
         return {"success": False, "error": str(e)}
 
@@ -118,7 +177,7 @@ def create_deployment_hold(principal_id: str, job_id: str, amount: int,
             job_id=job_id, principal_id=principal_id, amount=amount,
             status="held", reason=description, created_at=_now(), settled_at=0.0,
         )
-        CreditTransaction(
+        record_transaction(
             id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=principal_id,
             amount=-amount, transaction_type="hold",
             description=f"{description} (job={job_id})",
@@ -214,7 +273,7 @@ def retake_deployment_hold(job_id: str, description: str = "Deployment retried")
 
 def _log_hold_transaction(hold, transaction_type: str, amount: int, description: str) -> None:
     """History line for a hold that moved credits (a hold, or its release)."""
-    CreditTransaction(
+    record_transaction(
         id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=hold.principal_id,
         amount=amount, transaction_type=transaction_type,
         description=f"{description} (job={hold.job_id})",

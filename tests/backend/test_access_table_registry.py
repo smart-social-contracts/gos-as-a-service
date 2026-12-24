@@ -60,7 +60,8 @@ COLUMNS, ROWS, QUESTIONS = tables.read_table(TABLE)
 # The words of the registry's refusals for lack of permission. "A listing without a canister needs an id …" is how
 # listing_publish says that a realm's listing is the realm's own.
 PERMISSION = re.compile(
-    r"only (controllers|a controller|the configured|the installer|the realm)|may not|does not match|sign in"
+    r"only (controllers|a controller|the configured|the installer|the realm|the principal itself|the billing service)"
+    r"|may not|does not match|sign in"
     r"|register the realm before|belongs to another|a listing without a canister needs an id"
     r"|can only be edited while test_mode",
     re.I,
@@ -299,6 +300,7 @@ CALLS = {
         "network": "local"})),
     "get_invitation_mode": lambda r: r.get_invitation_mode(),
     "is_principal_activated": lambda r: r.is_principal_activated(USER),
+    "is_principal_activated [invitation mode off]": lambda r: r.is_principal_activated(USER),
     "redeem_invitation_code": lambda r: r.redeem_invitation_code("INVITE1"),
     "set_invitation_mode": lambda r: r.set_invitation_mode("true"),
     "create_invitation_codes": lambda r: r.create_invitation_codes(json.dumps(

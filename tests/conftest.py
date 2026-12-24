@@ -50,6 +50,12 @@ def _mock_database():
     from api import activity_poll
 
     activity_poll.init_poll(MockStorage(), MockStorage())
+    # Tests import the credits module under both names (api.credits, realm_registry_backend.api.credits): one map.
+    import importlib
+
+    history = MockStorage()
+    for name in ("api.credits", "realm_registry_backend.api.credits"):
+        importlib.import_module(name).init_history(history)
     yield
 
 
