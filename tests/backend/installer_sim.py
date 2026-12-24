@@ -147,6 +147,7 @@ class SimulatedIC:
         self.chunk_bytes = 128 * 1024  # what one get_file_chunk_icc sends at most
         self.manifest_fields = {}  # what each requested manifest holds besides the sim's own fields
         self.trusted_approvers = {}  # backend -> the realm's trusted_approvers, as setup_step trust_policy left them
+        self.refused = []  # what enqueue_deployment answered each request it refused with
 
     # -- the ic.* surface the installer uses --------------------------------
     def time(self):
@@ -397,5 +398,8 @@ def _request_deployment(installer, number, realm_fields=None, manifest_fields=No
         **(manifest_fields or {}),
     }
     result = yield from installer.enqueue_deployment(json.dumps(manifest))
+    if "Err" in result:  # the registry answers its caller with the refusal and holds nothing
+        installer.ic.refused.append(result["Err"]["message"])
+        return
     held = credits.create_deployment_hold(founder, result["Ok"]["job_id"], DEPLOYMENT_COST, "Realm deployment")
     assert held["success"], held

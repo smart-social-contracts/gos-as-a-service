@@ -19,9 +19,44 @@ from test_installer_approval_on import balance
 from test_installer_packages_lock import DIGEST, ORDER, installs, lock_bytes, ref_for, run, stand_creates
 
 
+def requested_then(installer, change, **kw):
+    """A deployment requested and stored while its list allowed it; ``change(sim)`` then happens before its first
+    provisioning pass."""
+    sim = run(installer, kick_passes=False, run_s=60, **kw)
+    (job,) = installer.DeploymentJob.instances()
+    change(sim)
+    installer._schedule_provision_kick = installer._real_schedule_provision_kick
+    installer._schedule_provision_kick(job.name, 0)
+    sim.run_until(sim.t + 900)
+    return sim, job
+
+
+@pytest.mark.parametrize("case", ["a dependency not on the list", "list bytes without the catalog's sha256",
+                                  "a list the file registry no longer holds"])
+def test_a_stored_order_that_can_no_longer_be_installed_creates_no_canister_and_gives_the_credits_back(installer, case):
+    if case == "a dependency not on the list":
+        change = lambda sim: sim.manifests.__setitem__(  # noqa: E731
+            ("codex-a", "1.0.0"), {"id": "codex-a", "version": "1.0.0", "dependencies": ["ext-b"]})
+        message = "founding installs failed (1 failed): ext-b: ext-b is not in the list of packages of GOS 0.8.3"
+    elif case == "list bytes without the catalog's sha256":
+        change = lambda sim: sim.files.__setitem__(packages_lock.location("0.8.3"), lock_bytes() + b"\n")  # noqa: E731
+        message = "published for GOS 0.8.3: nothing was installed"
+    else:
+        change = lambda sim: sim.files.clear()  # noqa: E731
+        message = "the file registry did not send release/0.8.3/packages.lock.json"
+
+    sim, job = requested_then(installer, change)
+
+    job = installer.DeploymentJob["name", job.name]
+    assert job.status == "failed" and message in job.error
+    assert stand_creates(sim) == [] and sim.stands == {}
+    assert sim.settlements[job.name] == ["failed"]
+    assert balance() == STARTING_CREDITS
+
+
 @pytest.mark.parametrize("case", ["a package not on the list", "a list sha256 other than the catalog's",
                                   "a list the file registry does not hold"])
-def test_an_order_that_can_never_be_installed_creates_no_canister_and_gives_the_credits_back(installer, case):
+def test_an_order_that_can_never_be_installed_is_refused_when_requested(installer, case):
     if case == "a package not on the list":
         sim = run(installer, order={**ORDER, "extensions": [{"id": "ext-b"}]})
         message = "ext-b is not in the list of packages of GOS 0.8.3"
@@ -32,10 +67,9 @@ def test_an_order_that_can_never_be_installed_creates_no_canister_and_gives_the_
         sim = run(installer, prepare=lambda sim: sim.files.clear())
         message = "the file registry did not send release/0.8.3/packages.lock.json"
 
-    (job,) = installer.DeploymentJob.instances()
-    assert job.status == "failed" and message in job.error
-    assert stand_creates(sim) == [] and sim.stands == {}
-    assert sim.settlements[job.name] == ["failed"]
+    assert [m for m in sim.refused if message in m]
+    assert list(installer.DeploymentJob.instances()) == []
+    assert stand_creates(sim) == [] and sim.settlements == {}
     assert balance() == STARTING_CREDITS
 
 
@@ -82,16 +116,23 @@ def test_a_list_that_stops_being_readable_after_the_stand_was_declared_fails_the
 # -- refused when enqueued: no call needed, no job stored ---------------------------------------------------------------
 
 def enqueue(installer, **fields):
-    simulate(installer, realms=0, run_s=0)
+    """``enqueue_deployment`` of an order with ``fields``, its calls answered by the simulated IC, up to the random
+    bytes it draws for the job id once it has checked the order."""
+    sim = simulate(installer, realms=0, run_s=0,
+                   before=lambda sim: sim.files.__setitem__(packages_lock.location("0.8.3"), lock_bytes()))
     manifest = {"network": "local", "realm": {"name": "Quiet Cove", **ORDER}, "casals": {"section": "Deployments"},
                 "registry_canister_id": "registry-principal", "requesting_principal": "founder-principal-0",
+                "file_registry_canister_id": "file-registry-principal",
                 "founder": "founder-principal-0", packages_lock.MANIFEST_KEY: ref_for(lock_bytes()), **fields}
-    run_ = installer.enqueue_deployment(json.dumps(manifest))
-    try:
-        call = run_.send(None)
-    except StopIteration as done:
-        return done.value
-    return {"went on": call.method}
+    run_, answer = installer.enqueue_deployment(json.dumps(manifest)), None
+    while True:
+        try:
+            call = run_.send(answer)
+        except StopIteration as done:
+            return done.value
+        if call.method == "raw_rand":
+            return {"went on": call.method}
+        answer = sim._answer(call)
 
 
 @pytest.mark.parametrize("fields, message", [

@@ -38,7 +38,7 @@
     specHash,
   } from '$lib/assistant-deploy-request.js';
   import { rememberFinalSpecHash, resumeClaimedRequest } from '$lib/assistant-deploy-resume.js';
-  import { resumedDeployVersion } from '$lib/deploy-versions.js';
+  import { NO_DEPLOY_VERSIONS, deployVersionLabel, resumedDeployVersion } from '$lib/deploy-versions.js';
   import { getAuthenticatedRegistryActor } from '$lib/canisters.js';
   import { deploymentJobUrl } from '$lib/deployment-url.js';
   import { friendlyNetworkError, retryOnTransientNetworkError } from '$lib/network-retry.js';
@@ -113,8 +113,8 @@
   let draftLockedForDeploy = false;
   let saveDraftTimer = null;
 
-  // Deploy version options (semver catalog + main)
-  let deployVersionOptions = [{ value: 'main', label: 'main (latest from file registry)' }];
+  // The versions the registry's catalog offers: those with a list of packages (none until it has one).
+  let deployVersionOptions = [];
   let loadingDeployVersions = true;
 
   let subnetOptions = [];
@@ -160,8 +160,7 @@
 
   function softwareVersionLabel(version) {
     const v = (version || '').trim();
-    if (!v || v === 'main' || v === 'latest') return 'Latest';
-    return v;
+    return v ? deployVersionLabel(v) : '—';
   }
 
   function ensureSubnetOptionsForChoice() {
@@ -179,6 +178,7 @@
       loadingDeployVersions = true;
       deployVersionOptions = await fetchDeployVersionOptions();
       loadingDeployVersions = false;
+      formData.deploy_version = resumedDeployVersion(deployVersionOptions, formData.deploy_version);
 
       const urlDraft = $page.url.searchParams.get('draft');
       const urlStep = $page.url.searchParams.get('step');
@@ -696,7 +696,7 @@
     gos_implementation: 'realms-gos',
     name: '',
     slug: '',
-    deploy_version: CONFIG.default_deploy_version || 'main',
+    deploy_version: '',  // the newest release the catalog offers, once it is read
     subnet_choice: 'automatic',
     subnet_id: '',
     // Empty: the manifest uses "Welcome to <name>." (an assistant's request fills them in).
@@ -764,6 +764,8 @@
       }
       if (loadingDeployVersions) {
         errors.deploy_version = 'Loading available versions…';
+      } else if (deployVersionOptions.length === 0) {
+        errors.deploy_version = NO_DEPLOY_VERSIONS;
       } else if (!formData.deploy_version?.trim()) {
         errors.deploy_version = 'Please select a software version';
       } else if (
@@ -1196,8 +1198,10 @@
             </select>
           {:else if soleDeployVersion}
             <p class="deploy-version-value" id="deploy-version">{soleDeployVersion.label}</p>
+          {:else}
+            <p class="deploy-version-none" id="deploy-version" role="status">{NO_DEPLOY_VERSIONS}</p>
           {/if}
-          {#if errors.deploy_version}
+          {#if errors.deploy_version && errors.deploy_version !== NO_DEPLOY_VERSIONS}
             <span class="error-message">{errors.deploy_version}</span>
           {/if}
         </div>
@@ -3046,6 +3050,17 @@
     margin: 0;
     font-size: 0.95rem;
     color: #404040;
+  }
+
+  .deploy-version-none {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-size: 0.95rem;
+    line-height: 1.45;
   }
 
   .field-hint {

@@ -95,8 +95,11 @@ def test_a_realm_that_refuses_a_founding_installs_digest_fails_the_job_and_gives
 
 
 def test_a_package_the_list_does_not_name_fails_the_job(installer):
-    order = {**ORDER, "extensions": [{"id": "ext-a"}, {"id": "ext-b"}]}
-    sim = run(installer, order=order)
+    def gain_a_dependency(sim):  # after the request and the check before the stand: only the steps can see it
+        sim.at(20, lambda: sim.manifests.__setitem__(
+            ("codex-a", "1.0.0"), {"id": "codex-a", "version": "1.0.0", "dependencies": ["ext-b"]}))
+
+    sim = run(installer, prepare=gain_a_dependency)
 
     (job,) = installer.DeploymentJob.instances()
     assert job.status == "failed"

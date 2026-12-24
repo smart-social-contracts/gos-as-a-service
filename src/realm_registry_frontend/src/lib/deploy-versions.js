@@ -1,12 +1,17 @@
 /**
- * The Realms GOS versions the create-realm wizard offers: `main`, the file registry's latest build, then the
- * releases in the registry's catalog (`list_versions`). The catalog already leaves out the releases below the
- * registry's minimum (`min_version`), which `request_deployment` refuses; the wizard holds its own build default
- * to the same rule as the registry (core/release_versions.py): a release, at or above the minimum.
+ * The Realms GOS versions the create-realm wizard offers: the versions in the registry's catalog (`list_versions`),
+ * which are those with a list of packages (`packages_lock_sha256`), `main` included when it has one. The catalog
+ * leaves out every other version, which `request_deployment` refuses; the wizard offers none the catalog does not,
+ * and writes each as the catalog does.
  */
 import { matchDeployVersion } from './assistant-deploy-request.js';
 
 export const BRANCH_VERSION = 'main';
+
+/** What the wizard says when the catalog offers no version: no new realm can be deployed until one is published. */
+export const NO_DEPLOY_VERSIONS =
+  'No version of Realms GOS can be deployed yet: the platform has not published one with its list of packages. ' +
+  'Please try again later.';
 
 // Semver without build metadata: numbers without a leading zero, pre-release identifiers non-empty.
 const NUMBER = '(?:0|[1-9]\\d*)';
@@ -54,24 +59,25 @@ export function isOfferedRelease(version, minimum) {
   return Boolean(release) && (!floor || compareReleases(release, floor) >= 0);
 }
 
+/** The label of a version option: `main` is the development build, and the latest release is marked. */
+export function deployVersionLabel(version, isLatest = false) {
+  if (version === BRANCH_VERSION) return 'main (development build)';
+  return version + (isLatest ? ' (latest release)' : '');
+}
+
 /**
- * The wizard's version options from the registry's `list_versions` reply (null when it could not be read) and the
- * build's default release tag. The catalog's releases come first after `main`, newest first.
+ * The wizard's version options from the registry's `list_versions` reply (null when it could not be read): the
+ * catalog's versions that have a list of packages, in its order (newest first), as it writes them. None when the
+ * catalog could not be read or offers none (`NO_DEPLOY_VERSIONS`).
  */
-export function deployVersionOptions(catalog, buildTag) {
-  const options = [{ value: BRANCH_VERSION, label: 'main (latest from file registry)' }];
-  const offer = (value, label) => {
-    if (value && !options.some((o) => o.value === value)) options.push({ value, label });
-  };
+export function deployVersionOptions(catalog) {
+  const options = [];
   if (catalog?.success && Array.isArray(catalog.versions)) {
     for (const v of catalog.versions) {
       const ver = (v.version || '').trim();
-      offer(ver, ver + (v.is_latest ? ' (latest release)' : ''));
+      if (!ver || !v.packages_lock_sha256 || options.some((o) => o.value === ver)) continue;
+      options.push({ value: ver, label: deployVersionLabel(ver, v.is_latest) });
     }
-  }
-  const buildDefault = (buildTag || '').trim().replace(/^v/, '');
-  if (isOfferedRelease(buildDefault, catalog?.min_version)) {
-    offer(buildDefault, `${buildDefault} (build default)`);
   }
   return options;
 }
@@ -91,12 +97,20 @@ function highestRelease(options) {
 }
 
 /**
- * The version a resumed wizard draft deploys: the option it names, else the highest release offered, else `main`.
- * A draft saved before the registry's minimum was raised names a release the catalog no longer offers; the draft
- * falls back here rather than being refused at the last step. The catalog lists by publication date, so its first
- * entry is not always the highest release (a patch to an older line is published after the newer line), and a
- * draft that named a final release is not moved onto a release candidate while a final one is offered.
+ * The version the wizard proposes: the newest release offered, else `main` when it is offered, else "" (nothing can
+ * be deployed). The catalog lists by publication date, so its first entry is not always the highest release (a patch
+ * to an older line is published after the newer line), and a final release comes before any release candidate.
+ */
+export function defaultDeployVersion(options) {
+  return highestRelease(options) || (options.some((o) => o.value === BRANCH_VERSION) ? BRANCH_VERSION : '');
+}
+
+/**
+ * The version a wizard deploys: the option its draft names, written as the catalog writes it, else the default
+ * (`defaultDeployVersion`). A draft saved before a version stopped being offered (the minimum was raised, or the
+ * version has no list of packages) falls back here rather than being refused at the last step, and a draft that named
+ * a final release is not moved onto a release candidate while a final one is offered.
  */
 export function resumedDeployVersion(options, version) {
-  return matchDeployVersion(options, version) || highestRelease(options) || BRANCH_VERSION;
+  return matchDeployVersion(options, version) || defaultDeployVersion(options);
 }

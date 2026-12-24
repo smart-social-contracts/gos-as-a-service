@@ -94,3 +94,18 @@ def test_a_version_without_a_list_is_refused_even_if_the_caller_names_one(regist
     assert reply == {"success": False, "error": "Realms GOS 0.8.2 has no list of packages, so no new realm is "
                                                 "deployed on it: choose a version the catalog offers"}
     assert _Installer.sent == []
+
+
+def test_an_order_the_installer_refuses_against_the_list_is_refused_with_its_reason_and_holds_no_credit(
+        registry_sending):
+    refusal = "founding installs failed (1 failed): ext-b: ext-b is not in the list of packages of GOS 0.8.3"
+    manifest = _manifest("0.8.3", realm={"name": "Quiet Cove", "codex": {"package": "agora"},
+                                         "extensions": [{"id": "ext-b"}]})
+    run = registry_sending.request_deployment(json.dumps(manifest))
+    run.send(None)  # the call to the installer
+    with pytest.raises(StopIteration) as done:
+        run.send({"Err": {"message": refusal}})
+
+    assert json.loads(done.value.value) == {"success": False, "error": refusal}
+    assert list(DeploymentCreditHold.instances()) == []
+    assert _Installer.sent[0]["packages_lock"] == {"gos_version": "0.8.3", "sha256": LOCK}

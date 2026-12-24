@@ -39,7 +39,8 @@ def ref_for(data, version=GOS):
 ORDER = {"codex": {"package": "codex-a", "version": "1.0.0"}, "extensions": [{"id": "ext-a"}]}
 
 
-def run(installer, *, data=None, published=None, order=ORDER, deps=(), realm_refuses=None, prepare=None, **world):
+def run(installer, *, data=None, published=None, order=ORDER, deps=(), realm_refuses=None, prepare=None,
+        kick_passes=True, run_s=900, **world):
     """One deployment of ``order`` whose registry names the list ``published`` (by default, the one the file
     registry holds); ``data`` is what the file registry holds at the list's place."""
     data = lock_bytes() if data is None else data
@@ -54,7 +55,8 @@ def run(installer, *, data=None, published=None, order=ORDER, deps=(), realm_ref
             prepare(sim)
 
     return simulate(installer, realms=1, realm_fields=order, realm_refuses=realm_refuses,
-                    manifest_fields={packages_lock.MANIFEST_KEY: published}, before=before)
+                    manifest_fields={packages_lock.MANIFEST_KEY: published}, before=before,
+                    kick_passes=kick_passes, run_s=run_s)
 
 
 def installs(sim, since=0):
@@ -142,35 +144,21 @@ def test_the_list_is_read_in_chunks(installer):
     assert [name for name, _ in installs(sim)] == ["extension_install", "codex_install"]
 
 
-def test_a_list_whose_bytes_do_not_match_the_published_sha256_installs_nothing(installer):
+def test_a_list_whose_bytes_do_not_match_the_published_sha256_is_refused_when_requested(installer):
     published = ref_for(lock_bytes())
     sim = run(installer, data=lock_bytes(packages=[
         {"id": "codex-a", "kind": "codex", "version": "0.9.0", "digest": DIGEST["codex-a"]},
         {"id": "ext-a", "kind": "extension", "version": "2.0.0", "digest": DIGEST["ext-a"]},
     ]), published=published)
 
-    assert installs(sim) == []
-    (job,) = installer.DeploymentJob.instances()
-    assert job.status == "failed"
-    assert published["sha256"] in job.error and "nothing was installed" in job.error
-    assert sim.settlements[job.name] == ["failed"]  # the credits held for it are given back
+    refusal = refused_when_requested(installer, sim, published["sha256"])
+    assert "nothing was installed" in refusal
 
 
-def test_a_list_the_file_registry_does_not_hold_installs_nothing(installer):
-    def before_files_vanish(sim):
-        sim.files.clear()
+def test_a_list_the_file_registry_does_not_hold_is_refused_when_requested(installer):
+    sim = run(installer, prepare=lambda sim: sim.files.clear())
 
-    sim = run(installer, realm_refuses=None)
-    assert installs(sim)  # the same deployment with its list installs
-    installer_sim_reset(installer)
-    data = lock_bytes()
-    sim = simulate(installer, realms=1, realm_fields=ORDER,
-                   manifest_fields={packages_lock.MANIFEST_KEY: ref_for(data)}, before=before_files_vanish)
-
-    assert installs(sim) == []
-    (job,) = installer.DeploymentJob.instances()
-    assert job.status == "failed"
-    assert "release/0.8.3/packages.lock.json" in job.error
+    refused_when_requested(installer, sim, "the file registry did not send release/0.8.3/packages.lock.json")
 
 
 def installer_sim_reset(installer):
@@ -183,29 +171,28 @@ def stand_creates(sim):
     return [c for c in sim.calls if c.method == "stand_create"]
 
 
-def refused_before_the_stand(installer, sim, message):
-    """The job failed with ``message`` before any canister was created, and its credits were given back."""
-    (job,) = installer.DeploymentJob.instances()
-    assert job.status == "failed"
-    assert message in job.error
+def refused_when_requested(installer, sim, message):
+    """The request was refused with ``message``: no job was stored, no canister created, no credit held."""
+    assert [m for m in sim.refused if message in m], sim.refused
+    assert list(installer.DeploymentJob.instances()) == []
     assert stand_creates(sim) == []
     assert installs(sim) == []
-    assert sim.settlements[job.name] == ["failed"]
-    return job
+    assert sim.settlements == {}
+    return sim.refused[0]
 
 
-def test_a_package_not_in_the_list_is_refused_before_a_canister_is_created(installer):
+def test_a_package_not_in_the_list_is_refused_when_requested(installer):
     order = {**ORDER, "extensions": [{"id": "ext-a"}, {"id": "ext-b", "version": "1.0.0"}]}
     sim = run(installer, order=order)
 
-    job = refused_before_the_stand(installer, sim, "ext-b is not in the list of packages of GOS 0.8.3")
-    assert job.error.startswith("founding installs failed (1 failed): ext-b: ext-b is not in the list")
+    refusal = refused_when_requested(installer, sim, "ext-b is not in the list of packages of GOS 0.8.3")
+    assert refusal.startswith("founding installs failed (1 failed): ext-b: ext-b is not in the list")
 
 
-def test_a_dependency_not_in_the_list_is_refused_before_a_canister_is_created(installer):
+def test_a_dependency_not_in_the_list_is_refused_when_requested(installer):
     sim = run(installer, deps=["ext-dep", "ext-b"])
 
-    refused_before_the_stand(installer, sim, "ext-b: ext-b is not in the list of packages of GOS 0.8.3")
+    refused_when_requested(installer, sim, "ext-b: ext-b is not in the list of packages of GOS 0.8.3")
     assert asked_for_latest(sim) == []
 
 
@@ -213,7 +200,7 @@ def test_a_codex_not_in_the_list_is_refused_and_its_dependencies_are_not_looked_
     order = {"codex": {"package": "codex-z", "version": "1.0.0"}, "extensions": []}
     sim = run(installer, order=order)
 
-    refused_before_the_stand(installer, sim, "codex-z: codex-z is not in the list of packages of GOS 0.8.3")
+    refused_when_requested(installer, sim, "codex-z: codex-z is not in the list of packages of GOS 0.8.3")
     assert not [c for c in sim.calls if c.method == "get_extension_manifest"]
 
 
@@ -221,7 +208,7 @@ def test_an_order_for_another_version_than_the_list_names_is_refused(installer):
     order = {**ORDER, "extensions": [{"id": "ext-a", "version": "1.9.0"}]}
     sim = run(installer, order=order)
 
-    refused_before_the_stand(
+    refused_when_requested(
         installer, sim, "ext-a 1.9.0 is not in the list of packages of GOS 0.8.3, which names ext-a 2.0.0")
 
 

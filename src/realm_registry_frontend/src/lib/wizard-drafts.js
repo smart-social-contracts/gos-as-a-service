@@ -164,6 +164,5 @@ export async function fetchDeployVersionOptions() {
   } catch (e) {
     console.warn('Could not load version catalog:', e);
   }
-  const tag = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_DEPLOY_RELEASE_TAG) || '';
-  return deployVersionOptions(catalog, tag);
+  return deployVersionOptions(catalog);
 }

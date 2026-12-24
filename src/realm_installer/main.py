@@ -2115,9 +2115,11 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         ):
             return ResultEnqueue(Err=ie("canister_ids may only name canisters of your own realms"))
 
+        # An order its list does not allow is refused here, so request_deployment answers with the reason before it
+        # holds any credits and no job is stored; the check runs again before the stand and after it.
         problem = packages_lock.order_problem(manifest)
-        if not problem and manifest_has_codex_block(manifest) and manifest.get(packages_lock.MANIFEST_KEY) is None:
-            problem = packages_lock.NO_LIST
+        if not problem:
+            problem = yield from _order_problem(manifest)
         if problem:
             return ResultEnqueue(Err=ie(problem))
 
