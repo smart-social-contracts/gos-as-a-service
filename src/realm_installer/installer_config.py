@@ -33,6 +33,8 @@ class InstallerConfig(Entity):
     # the last day, after which a new one waits. 0 turns a limit off. A retry is never held to the second.
     max_jobs_in_progress = Integer(default=1)
     max_failed_jobs_per_day = Integer(default=3)
+    # The subnet types an ordinary requester may ask for (the portal's "European"); [] offers none.
+    allowed_subnet_types_json = String(max_length=1024, default='["european"]')
 
 
 CASALS_DESTROY_REQUIRED = (
@@ -139,12 +141,26 @@ def apply_installer_config(params: dict) -> None:
         cfg.provision_via_casals = 1 if params["provision_via_casals"] else 0
     if "cycle_threshold_cycles" in params:
         cfg.cycle_threshold_cycles = int(params.get("cycle_threshold_cycles") or 0)
+    if "allowed_subnet_types" in params:
+        kinds = params.get("allowed_subnet_types")
+        if not isinstance(kinds, list) or not all(isinstance(k, str) and k.strip() for k in kinds):
+            raise ValueError("allowed_subnet_types must be a list of subnet types, like [\"european\"]")
+        cfg.allowed_subnet_types_json = json.dumps(sorted({k.strip() for k in kinds}))
     for key in ("max_jobs_in_progress", "max_failed_jobs_per_day"):
         if key in params:
             value = params.get(key)
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise ValueError(f"{key} must be a whole number, 0 for no limit")
             setattr(cfg, key, value)
+
+
+def configured_subnet_types() -> list:
+    """The subnet types an ordinary requester may ask for."""
+    try:
+        kinds = json.loads(get_config().allowed_subnet_types_json or "[]")
+    except ValueError:
+        return []
+    return [k for k in kinds if isinstance(k, str)] if isinstance(kinds, list) else []
 
 
 def configured_cycle_threshold_cycles() -> int:
@@ -169,6 +185,7 @@ def installer_config_payload() -> dict:
         "cycle_threshold_cycles": configured_cycle_threshold_cycles(),
         "max_jobs_in_progress": int(cfg.max_jobs_in_progress or 0),
         "max_failed_jobs_per_day": int(cfg.max_failed_jobs_per_day or 0),
+        "allowed_subnet_types": configured_subnet_types(),
     }
 
 

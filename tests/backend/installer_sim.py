@@ -149,6 +149,7 @@ class SimulatedIC:
         self.trusted_approvers = {}  # backend -> the realm's trusted_approvers, as setup_step trust_policy left them
         self.refused = []  # what enqueue_deployment answered each request it refused with
         self.casals_grants = {"stand.create"}  # what the conductor lets the installer do: the sheets' created_by
+        self.subnets = ["subnet-eu-1", "subnet-app-1"]  # what the conductor's subnet_list answers; None: unreadable
 
     # -- the ic.* surface the installer uses --------------------------------
     def time(self):
@@ -295,6 +296,10 @@ class SimulatedIC:
             trees = [self._orchestra(name) for name in self.stands]  # the whole tree: every stand declared
             return {"ok": True, "canisters": [c for t in trees for c in t["canisters"]],
                     "stands": [s for t in trees for s in t["stands"]]}
+        if call.method == "subnet_list":
+            if self.subnets is None:
+                return {"ok": False, "error": "not a reader of this orchestra"}
+            return {"ok": True, "subnets": list(self.subnets)}
         if call.method == "stand_destroy":  # as Casals' stands.stand_destroy answers it
             if "stand.delete" not in self.casals_grants:
                 return {"ok": False, "error": "unauthorized: needs stand.delete"}

@@ -112,6 +112,7 @@ from bootstrap import (
 from version_http import version_http_response
 import packages_lock
 from installer_config import (
+    configured_subnet_types,
     InstallerConfig,
     apply_installer_config,
     configured_cycle_threshold_cycles,
@@ -184,6 +185,8 @@ class CasalsService(Service):
     def orchestra_get(self, args: text) -> text: ...
     @service_query
     def cycles_get(self, args: text) -> text: ...
+    @service_query
+    def subnet_list(self, args: text) -> text: ...
     @service_update
     def stand_create(self, args: text) -> text: ...
     @service_update
@@ -2104,6 +2107,52 @@ def _cycles_preflight_gen(manifest: dict, cfg: InstallerConfig):
 
 
 _DAY_S = 86_400
+
+
+def _subnet_id(entry) -> str:
+    """A subnet's id from an entry of the conductor's ``subnet_list``: the id, or a record that names it."""
+    if isinstance(entry, str):
+        return entry.strip()
+    if isinstance(entry, dict):
+        for key in ("id", "subnet_id", "subnet", "principal"):
+            if isinstance(entry.get(key), str):
+                return entry[key].strip()
+    return ""
+
+
+def _placement_problem(casals_block):
+    """Generator: why the placement an ordinary request asks for (``casals.subnet_type``, ``casals.subnet``) is
+    refused, or "". The choice is the founder's, so it is kept or refused, never dropped: a subnet type must be one
+    the installer offers (``allowed_subnet_types``), and a subnet one the conductor lists (``subnet_list``, and its
+    ``creatable_subnets`` too when it gives them)."""
+    cas = casals_block if isinstance(casals_block, dict) else {}
+    subnet_type, subnet = cas.get("subnet_type"), cas.get("subnet")
+    if subnet_type not in (None, ""):
+        offered = configured_subnet_types()
+        if not isinstance(subnet_type, str) or subnet_type.strip() not in offered:
+            choose = f"Automatic or {', '.join(offered)}" if offered else "Automatic"
+            return f"subnet type {subnet_type!r} is not offered here: choose {choose}"
+    if subnet in (None, ""):
+        return ""
+    if not isinstance(subnet, str):
+        return "the subnet is not a subnet id: choose Automatic or a subnet the wizard lists"
+    unread = "the list of subnets could not be read; try again in a minute"
+    casals_id = (_config().casals_canister_id or "").strip()
+    if not casals_id:
+        return unread
+    try:
+        reply = json.loads(unwrap_call_result(
+            (yield CasalsService(Principal.from_str(casals_id)).subnet_list("{}"))))
+    except Exception:
+        return unread
+    if not isinstance(reply, dict) or reply.get("ok") is False or not isinstance(reply.get("subnets"), list):
+        return unread
+    listed = {_subnet_id(e) for e in reply["subnets"]}
+    creatable = reply.get("creatable_subnets")
+    if subnet.strip() not in listed or (isinstance(creatable, list)
+                                        and subnet.strip() not in {_subnet_id(e) for e in creatable}):
+        return f"subnet {subnet.strip()} is not one the platform places realms on: choose Automatic or a subnet the wizard lists"
+    return ""
 _DELETED_JOBS_KEPT = 1000  # the newest; the oldest go first
 # A failed job whose retry waits for the registry to take its credits again (retry_deployment).
 RETRYING = "retrying"
@@ -2233,6 +2282,8 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         problem = packages_lock.order_problem(manifest)
         if not problem and not caller_is_controller:
             problem = _requester_limit_problem(requester, new_job=True)
+        if not problem and not caller_is_controller:
+            problem = yield from _placement_problem(manifest.get("casals"))
         if not problem:
             problem = yield from _order_problem(manifest)
         if problem:
@@ -2281,7 +2332,9 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         if not caller_is_controller:
             # Every job of an ordinary requester gets a stand of its own, in the configured section: one the job
             # names, or one without a casals block (named after the realm), could be the platform's or another's.
-            cas = dict(cas or {})
+            # Of the block a request sends, only the founder's placement stays: a subnet or a subnet type, which
+            # _placement_problem checked. The section is the configured one and the stand is the job's own.
+            cas = {k: v for k, v in (cas or {}).items() if k in ("subnet", "subnet_type") and v}
             cas["section"] = (cfg.casals_section or "Deployments").strip()
             if (manifest.get("deploy_mode") or "").strip() == "upgrade":
                 cas["stand"] = _recorded_stand(canister_ids)
