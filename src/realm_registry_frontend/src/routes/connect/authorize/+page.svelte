@@ -16,6 +16,7 @@
   import { login, getIdentity, getPrincipal, isAuthenticated } from '$lib/auth.js';
   import { requestIdNonce, signProof } from '$lib/read-state-proof.js';
   import { MCP_ORIGIN as MCP_HOST } from '$lib/geister/constants.js';
+  import { followRedirect } from '$lib/consent-redirect.js';
 
   let phase = 'loading'; // loading | error | consent | redirecting
   let errorMsg = '';
@@ -88,7 +89,11 @@
         throw new Error(data?.error || `HTTP ${res.status}`);
       }
       phase = 'redirecting';
-      window.location.href = data.redirect_to;
+      if (!followRedirect(data.redirect_to)) {
+        return fail($_('mcpConsent.bad_redirect', {
+          default: 'Your client gave a return address this page does not open. Nothing was sent to it.',
+        }));
+      }
     } catch (err) {
       console.error('consent decision failed:', err);
       fail($_('mcpConsent.submit_error', {
