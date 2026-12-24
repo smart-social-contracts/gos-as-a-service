@@ -134,6 +134,7 @@ class SimulatedIC:
         self.realm_refuses = None  # (call) -> an error text the realm answers with, or None to accept it
         self.realm_fields = {}  # what each requested manifest's ``realm`` holds besides its name
         self.pinned = {}  # frontend -> the folders its realm pinned there (frontend_pin)
+        self.realm_status = "setup"  # what every realm's status read answers; a test launches them with "alpha"
 
     # -- the ic.* surface the installer uses --------------------------------
     def time(self):
@@ -214,7 +215,7 @@ class SimulatedIC:
         if call.method == "list_pinned_directories":  # the frontend lists what its realm pinned there
             return {"Ok": "(vec { " + "; ".join(f'"{p}"' for p in self.pinned.get(call.target, [])) + " })"}
         if call.method == "read" and call.args[0] == "status":
-            return {"Ok": json.dumps({"ok": True, "status": "setup"})}
+            return {"Ok": json.dumps({"ok": True, "status": self.realm_status})}
         refusal = self.realm_refuses(call) if self.realm_refuses else None
         if refusal:
             return {"Ok": json.dumps({"ok": False, "error": refusal})}

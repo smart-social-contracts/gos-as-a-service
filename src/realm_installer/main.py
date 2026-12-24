@@ -1110,14 +1110,15 @@ def _execute_founder_admin(task, step, args):
 def _setup_stage_problem(backend_id: str):
     """Generator: why the realm is not in setup, or "".
 
-    The installer holds every permission, so it must not assign admin on a
-    realm that has launched: its governance decides who administers it.
+    The installer holds every permission, so it acts on a realm only while the
+    realm is in setup. Once it has launched, its governance decides who
+    administers it and which packages it installs.
     """
     reply, error = yield from _realm_call(backend_id, "status", {}, query=True)
     if error:
         return f"status failed: {error}"
     if reply.get("status") != "setup":
-        return "the realm has launched: admin is governed now"
+        return "the realm has launched: its governance decides this now"
     return ""
 
 
@@ -1189,11 +1190,16 @@ def _execute_package_install(task, step, args):
     """``extension_install`` / ``codex_install`` from the realm's file registry (``ext/<id>/<version>``).
 
     The realm needs an exact version; a step without one installs the latest
-    published. ``codex_install`` runs the codex's init hook itself.
+    published. ``codex_install`` runs the codex's init hook itself. Only while
+    the realm is in setup: a retried job never installs on a launched realm.
     """
     package_id = str(args.get("id") or "").strip()
     if not package_id:
         _fail_step(task, step, f"{step.kind} step names no package")
+        return
+    problem = yield from _setup_stage_problem(task.target_canister_id)
+    if problem:
+        _fail_step(task, step, problem)
         return
     version = str(args.get("version") or "").strip()
     if package_needs_version(version):
