@@ -59,7 +59,13 @@ def verify_build_variant(wasm, variant):
 def pack(variant=DEFAULT_VARIANT):
     if variant not in VARIANTS:
         sys.exit(f"unknown variant {variant!r}; one of {VARIANTS}")
-    env = dict(os.environ, CANISTER_CANDID_PATH=str(SRC / f"{CANISTER}.did"))
+    # PYTHONHASHSEED=0: basilisk orders the method metadata it embeds by Python's hash seed, so the same tree gives the
+    # same wasm only under one seed.
+    env = dict(
+        os.environ,
+        CANISTER_CANDID_PATH=str(SRC / f"{CANISTER}.did"),
+        PYTHONHASHSEED="0",
+    )
     try:
         select_build_variant(variant)
         subprocess.run(

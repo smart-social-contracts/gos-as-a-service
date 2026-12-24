@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import pathlib
 import re
+import sys
 
 import pytest
 import yaml
@@ -37,6 +38,41 @@ def test_every_backend_build_is_handed_the_pinned_template(workflow, job, build)
     assert re.findall(r"ic-basilisk==([\d.]+)", "".join(steps)) == [
         template.BASILISK_VERSION
     ]
+
+
+def test_every_backend_build_takes_one_hash_seed(monkeypatch):
+    """basilisk orders the method metadata it embeds by Python's hash seed: one seed, one wasm per commit."""
+    steps = runs("release.yml", "build")
+    built = next(
+        i for i, r in enumerate(steps) if "python -m basilisk realm_installer" in r
+    )
+    assert steps[built].index("export PYTHONHASHSEED=0") < steps[built].index(
+        "python -m basilisk realm_installer"
+    )
+    icp = yaml.safe_load((ROOT / "icp.yaml").read_text())
+    commands = {
+        c["name"]: c["build"]["steps"][0]["commands"]
+        for c in icp["canisters"]
+        if "build" in c
+    }
+    assert commands["realm_installer"][0].startswith("PYTHONHASHSEED=0 ")
+    assert (
+        commands["realm_registry_backend"][0]
+        == "python scripts/pack_registry_backend.py"
+    )
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pack_registry_backend as packer
+
+    seen = []
+    monkeypatch.setenv("PYTHONHASHSEED", "random")
+    monkeypatch.setattr(
+        packer.subprocess, "run", lambda cmd, **kw: seen.append(kw["env"])
+    )
+    monkeypatch.setattr(packer, "select_build_variant", lambda variant: None)
+    monkeypatch.setattr(packer, "verify_build_variant", lambda wasm, variant: None)
+    packer.pack("test")
+    assert [env["PYTHONHASHSEED"] for env in seen] == ["0"]
 
 
 @pytest.fixture
