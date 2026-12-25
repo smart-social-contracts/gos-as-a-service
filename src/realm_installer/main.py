@@ -3584,10 +3584,10 @@ def report_canister_ready(args: text) -> Async[ResultReportReady]:
                     expected = (job.expected_wasm_hash or "").lower()
                     if expected and expected != actual.lower():
                         job.wasm_verified = -1
-                        job.status = "failed_verification"
-                        job.error = f"WASM mismatch: expected {expected}, got {actual}"
-                        job.completed_at = now_s()
-                        schedule_registry_settlement(job_id, success=False, reason=job.error)
+                        if _set_job_status(job, "failed_verification"):  # unless it ended during the read
+                            job.error = f"WASM mismatch: expected {expected}, got {actual}"
+                            job.completed_at = now_s()
+                            schedule_registry_settlement(job_id, success=False, reason=job.error)
                         return ResultReportReady(Ok=ReportReadyOk(
                             job_id=job_id, status="failed_verification", wasm_verified=False,
                             actual_wasm_hash=actual, extensions_started=False,
@@ -3657,10 +3657,10 @@ def report_frontend_verified(args: text) -> Async[ResultReportFrontend]:
                     expected_fe = (job.expected_frontend_wasm_hash or "").lower()
                     if expected_fe and expected_fe != actual_fe.lower():
                         job.frontend_wasm_verified = -1
-                        job.status = "failed_verification"
-                        job.error = f"frontend WASM mismatch: expected {expected_fe}, got {actual_fe}"[:1990]
-                        job.completed_at = now_s()
-                        schedule_registry_settlement(job_id, success=False, reason=job.error)
+                        if _set_job_status(job, "failed_verification"):  # unless it ended during the read
+                            job.error = f"frontend WASM mismatch: expected {expected_fe}, got {actual_fe}"[:1990]
+                            job.completed_at = now_s()
+                            schedule_registry_settlement(job_id, success=False, reason=job.error)
                         failed = True
                     else:
                         job.frontend_wasm_verified = 1
@@ -3677,10 +3677,10 @@ def report_frontend_verified(args: text) -> Async[ResultReportFrontend]:
             expected = (job.expected_assets_hash or "").strip().lower()
             if expected and assets_hash and expected != assets_hash:
                 job.assets_verified = -1
-                job.status = "failed_verification"
-                job.error = f"assets mismatch: expected {expected}, got {assets_hash}"[:1990]
-                job.completed_at = now_s()
-                schedule_registry_settlement(job_id, success=False, reason=job.error)
+                if _set_job_status(job, "failed_verification"):  # unless it ended while the frontend was read
+                    job.error = f"assets mismatch: expected {expected}, got {assets_hash}"[:1990]
+                    job.completed_at = now_s()
+                    schedule_registry_settlement(job_id, success=False, reason=job.error)
                 failed = True
             else:
                 job.assets_verified = 1
@@ -3691,9 +3691,10 @@ def report_frontend_verified(args: text) -> Async[ResultReportFrontend]:
                     f"frontend verified: has_codex_block={has_codex}, "
                     f"realm_info keys={list(realm_info.keys())}"
                 )
-                job.status = "extensions"
-                jlog(job_id).info("entering bootstrap/extensions phase")
-                yield from _start_extensions_for_job(job, manifest)
+                # The job may have ended while its frontend was read: a terminal status is final.
+                if _set_job_status(job, "extensions"):
+                    jlog(job_id).info("entering bootstrap/extensions phase")
+                    yield from _start_extensions_for_job(job, manifest)
 
         return ResultReportFrontend(Ok=ReportFrontendOk(
             job_id=job_id, status=job.status or "",

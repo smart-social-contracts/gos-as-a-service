@@ -5,6 +5,7 @@
     brandingAssetsFromManifest,
     formatManifestJson,
   } from '$lib/deployment-manifest-view.js';
+  import { httpsHref } from '$lib/https-href.js';
 
   /** @type {string|null} */
   export let manifestRaw = null;
@@ -62,7 +63,7 @@
         <div><dt>Slug</dt><dd><code>{summary.slug}</code></dd></div>
       {/if}
       {#if summary.portalUrl}
-        <div><dt>Portal</dt><dd><a href={summary.portalUrl} target="_blank" rel="noopener noreferrer">{summary.portalUrl}</a></dd></div>
+        <div><dt>Portal</dt><dd>{#if httpsHref(summary.portalUrl)}<a href={httpsHref(summary.portalUrl)} target="_blank" rel="noopener noreferrer">{summary.portalUrl}</a>{:else}{summary.portalUrl}{/if}</dd></div>
       {/if}
       {#if summary.requestingPrincipal}
         <div><dt>Creator</dt><dd><code class="principal">{summary.requestingPrincipal}</code></dd></div>

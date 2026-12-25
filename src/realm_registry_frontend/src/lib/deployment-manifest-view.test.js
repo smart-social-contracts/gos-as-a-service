@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { brandingAssetsFromManifest, summarizeManifest } from './deployment-manifest-view.js';
 
@@ -46,4 +47,10 @@ test('summarizeManifest exposes GOS implementation and version', () => {
 
   assert.equal(summary.gosImplementation, 'realms-gos');
   assert.equal(summary.gosVersion, '0.4.0');
+});
+
+test('the manifest panel links its portal address only when it is https', () => {
+  const panel = readFileSync(new URL('./components/DeploymentManifestPanel.svelte', import.meta.url), 'utf-8');
+  assert.match(panel, /\{#if httpsHref\(summary\.portalUrl\)\}<a href=\{httpsHref\(summary\.portalUrl\)\}/);
+  assert.doesNotMatch(panel, /href=\{summary\.portalUrl\}/);
 });

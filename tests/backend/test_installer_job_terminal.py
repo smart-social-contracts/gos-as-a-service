@@ -99,3 +99,33 @@ def test_no_writer_leaves_a_terminal_status(installer, terminal):
     for status in ("provisioning", "extensions", "registering", "completed", "failed"):
         assert installer._set_job_status(job, status) is False
         assert job.status == terminal
+
+
+@pytest.mark.parametrize("assets_hash", ["", "a-different-hash"])
+def test_a_job_that_ends_while_its_frontend_is_read_stays_ended(installer, assets_hash):
+    """The off-Casals report of a verified frontend reads the frontend's status; a job failed meanwhile is not
+    reopened, nor is its failure written over or settled twice."""
+    import json
+
+    import installer_sim
+
+    sim = simulate(installer, realms=0, run_s=0)
+    job = installer._create_job(
+        name="job_verifying", status="verifying", manifest_json="{}", caller_principal="founder-principal-0",
+        backend_canister_id="realm-x-backend", frontend_canister_id="realm-x-frontend",
+        expected_assets_hash="the-hash", registry_canister_id=installer_sim.REGISTRY_ID,
+    )
+    sim.caller_id = installer_sim.CASALS_ID
+    report = installer.report_frontend_verified(json.dumps({"job_id": job.name, "assets_hash": assets_hash}))
+    call = report.send(None)  # the frontend's canister_status
+    assert call.method == "canister_status"
+    installer._fail_job(job, "failed by an operator")
+
+    with pytest.raises(StopIteration):
+        report.send(sim._answer(call))
+
+    assert (job.status, job.error) == ("failed", "failed by an operator")
+    assert installer.DeployTask["name", installer.deploy_task_id(job.name)] is None
+    assert [c.method for c in sim.calls if c.method == "deployment_failed"] == []  # only _fail_job's, still armed
+    sim.run_until(sim.t + 60)
+    assert [c.method for c in sim.calls if c.method == "deployment_failed"] == ["deployment_failed"]
