@@ -59,11 +59,20 @@ def verify_build_variant(wasm, variant):
 def pack(variant=DEFAULT_VARIANT):
     if variant not in VARIANTS:
         sys.exit(f"unknown variant {variant!r}; one of {VARIANTS}")
-    env = dict(os.environ, CANISTER_CANDID_PATH=str(SRC / f"{CANISTER}.did"))
+    # PYTHONHASHSEED=0: basilisk orders the method metadata it embeds by Python's hash seed, so the same tree gives the
+    # same wasm only under one seed.
+    env = dict(
+        os.environ,
+        CANISTER_CANDID_PATH=str(SRC / f"{CANISTER}.did"),
+        PYTHONHASHSEED="0",
+    )
     try:
         select_build_variant(variant)
+        # The entry relative to the checkout, as icp.yaml gives the installer's: basilisk reads its types from every
+        # file under the first directory named "src" on the entry's path, so an absolute path in a checkout that has
+        # a "src" above it (…/src/gos-as-a-service/src/…) would put other files in the .did and the wasm.
         subprocess.run(
-            [sys.executable, "-m", "basilisk", CANISTER, str(SRC / "main.py")],
+            [sys.executable, "-m", "basilisk", CANISTER, f"src/{CANISTER}/main.py"],
             cwd=ROOT,
             env=env,
             check=True,
@@ -75,9 +84,12 @@ def pack(variant=DEFAULT_VARIANT):
 
 
 def release_gzip(wasm):
-    """What a release publishes: the wasm gzipped next to it."""
+    """What a release publishes: the wasm gzipped next to it, with no file name or time in the gzip header, so that
+    the same wasm always gives the same .wasm.gz."""
     gz = wasm.with_suffix(".wasm.gz")
-    with open(wasm, "rb") as plain, gzip.open(gz, "wb", compresslevel=9) as packed:
+    with open(wasm, "rb") as plain, open(gz, "wb") as raw, gzip.GzipFile(
+        filename="", mode="wb", compresslevel=9, fileobj=raw, mtime=0
+    ) as packed:
         shutil.copyfileobj(plain, packed)
     return gz
 

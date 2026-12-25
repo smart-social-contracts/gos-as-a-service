@@ -1,10 +1,10 @@
 """Single-use credit vouchers. The canister stores sha256 checksums only."""
 
 import hashlib
-import uuid
 
 from _cdk import ic
-from core.models import CreditTransaction, UserCredits, Voucher
+from api.credits import record_transaction
+from core.models import UserCredits, Voucher
 from ic_python_logging import get_logger
 
 logger = get_logger("vouchers")
@@ -67,15 +67,15 @@ def issue_voucher(checksum: str, credits: int, *, is_controller: bool) -> dict:
         stored = parse_checksum(checksum)
     except ValueError as exc:
         return {"success": False, "error": str(exc)}
-    if Voucher[stored]:
+    if Voucher["checksum", stored]:
         return {"success": False, "error": "voucher already issued"}
-    Voucher(checksum=stored, credits=amount, redeemer="", redeemed_at=0.0)
-    logger.info(f"issued voucher {stored[:16]} credits={amount}")
+    voucher = Voucher(checksum=stored, credits=amount, redeemer="", redeemed_at=0.0)
+    logger.info(f"issued voucher #{voucher._id} credits={amount}")
     return {"success": True, "checksum": stored, "credits": amount}
 
 
 def credit_caller(principal_id: str, amount: int, description: str) -> dict:
-    uc = UserCredits[principal_id]
+    uc = UserCredits["principal_id", principal_id]
     if uc:
         uc.balance = (uc.balance or 0) + amount
         uc.total_purchased = (uc.total_purchased or 0) + amount
@@ -84,8 +84,8 @@ def credit_caller(principal_id: str, amount: int, description: str) -> dict:
             principal_id=principal_id, balance=amount,
             total_purchased=amount, total_spent=0,
         )
-    CreditTransaction(
-        id=f"tx_v_{uuid.uuid4().hex[:16]}",
+    record_transaction(
+        prefix="tx_v_",
         principal_id=principal_id,
         amount=amount,
         transaction_type="topup",
@@ -104,7 +104,7 @@ def redeem_voucher(code: str, caller: str) -> dict:
         stored = checksum_for_code(code)
     except ValueError:
         return {"success": False, "error": INVALID}
-    voucher = Voucher[stored]
+    voucher = Voucher["checksum", stored]
     if not voucher:
         return {"success": False, "error": INVALID}
     if (voucher.redeemer or "").strip():
@@ -115,7 +115,7 @@ def redeem_voucher(code: str, caller: str) -> dict:
     credits = credit_caller(caller, amount, "Voucher")
     voucher.redeemer = caller
     voucher.redeemed_at = _now()
-    logger.info(f"redeemed voucher {stored[:16]} by {caller}")
+    logger.info(f"redeemed voucher #{voucher._id} credits={amount}")
     return {
         "success": True,
         "message": f"Successfully redeemed {amount} credits",

@@ -11,6 +11,10 @@ existing task from its first unfinished step and leaves completed steps alone.
 import hashlib
 import json
 
+import reply_json
+
+from stand_create_args import public_job_label
+
 # A step left ``running`` for longer than this lost its runner (a trap, a
 # canister upgrade, or a dropped timer) and may be re-driven.
 STALE_RUNNING_S = 15 * 60
@@ -27,6 +31,7 @@ BOOTSTRAP_STEP_KINDS = (
     "setup_infrastructure",
     "grant_frontend_access",
     "codex",
+    "trust_pins",
 )
 
 # Task statuses the step runner will not pick up again (mirrors
@@ -191,6 +196,25 @@ def failed_bootstrap_step_kinds(steps) -> list:
     return [_kind_of(s) for s in sorted(failed, key=_idx_of)]
 
 
+def failed_listed_installs(steps) -> list:
+    """Labels of the failed package steps of a deployment with a list of packages, in step order.
+
+    Each is one of the realm's founding installs, named by the list (its step names the list's digest) or refused by
+    it. A realm that misses one is not the realm the list describes, so the job fails, as it does for a failed
+    bootstrap step, and the credits held for it are given back."""
+    failed = []
+    for s in sorted(steps or [], key=_idx_of):
+        if _status_of(s) != "failed" or _kind_of(s) not in ("extension", "codex"):
+            continue
+        try:
+            args = json.loads(getattr(s, "args_json", None) or "{}")
+        except ValueError:
+            args = {}
+        if isinstance(args, dict) and (args.get("checksum") or args.get("not_listed")):
+            failed.append((getattr(s, "label", None) or "").strip())
+    return failed
+
+
 def task_belongs_to_job(task_target_canister_id: str, job_backend_canister_id: str) -> bool:
     """True when a recorded task really is this job's.
 
@@ -296,7 +320,7 @@ def extensions_stall_reason(
     """
     if int(now_s) - int(last_activity_s or 0) < int(stall_s):
         return ""
-    recorded = (recorded_task_id or "").strip()
+    recorded = public_job_label((recorded_task_id or "").strip())  # the reason is logged
     if not recorded:
         return "stuck in the extensions phase with no deploy task recorded"
     if task is None:
@@ -337,13 +361,13 @@ def coerce_realm_json(raw):
         return None
     if s[0] in "{[":
         try:
-            return json.loads(s)
+            return reply_json.loads(s)
         except Exception:
             return s
     start, end = s.find("{"), s.rfind("}")
     if start >= 0 and end > start:
         try:
-            return json.loads(s[start : end + 1])
+            return reply_json.loads(s[start : end + 1])
         except Exception:
             return s
     return s

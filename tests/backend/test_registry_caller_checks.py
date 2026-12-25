@@ -186,15 +186,14 @@ def test_settlement_refuses_everyone_when_no_installer_is_configured():
 
 
 def test_settlement_reaches_the_hold_for_the_installer():
-    # No hold exists for this job, so the installer gets past the caller check
-    # to the "not found" error of the hold lookup.
+    # No hold exists for this job, so the installer gets past the caller check to the hold lookup: a failure has
+    # nothing to release, and a success is kept as unpaid for an operator to see.
     apply_env_config({"can_test_mode": False})
-    for out in (
-        settle_deployment_succeeded("job-no-hold", INSTALLER),
-        settle_deployment_failed("job-no-hold", "reason", INSTALLER),
-    ):
-        assert out["success"] is False
-        assert "not found" in out["error"].lower()
+    out = settle_deployment_failed("job-no-hold", "reason", INSTALLER)
+    assert out["success"] is False
+    assert "not found" in out["error"].lower()
+    out = settle_deployment_succeeded("job-no-hold", INSTALLER, "requester-principal", 5)
+    assert out == {"success": True, "job_id": "job-no-hold", "settlement": "unpaid"}
 
 
 # ── register_realm and set_pretty_hostname_status (audit M8) ───────────

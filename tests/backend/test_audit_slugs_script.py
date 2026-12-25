@@ -1,8 +1,13 @@
 """scripts/audit_slugs.py: flags the slugs whose frontend no deployment job recorded."""
 
+import contextlib
 import importlib.util
+import io
 import json
+import subprocess
 from pathlib import Path
+
+from realm_registry_backend.core.models import SlugRecord
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "audit_slugs.py"
 spec = importlib.util.spec_from_file_location("audit_slugs", SCRIPT)
@@ -33,22 +38,52 @@ def test_every_slug_is_flagged_when_there_are_no_jobs():
     assert audit_slugs.unverified_slugs(slugs, []) == slugs
 
 
-def test_entities_reads_every_page_and_keeps_only_the_requested_type(monkeypatch):
-    rows = [
-        ("SlugRecord@1", json.dumps({"slug": "one"})),
-        ("RealmRecord@x", json.dumps({"id": "x"})),
-        ("SlugRecord@2", json.dumps({"slug": "two"})),
-    ]
+def _run_like_shell(code: str) -> dict:
+    """Run *code* as `__shell__` does, in a namespace of its own, and decode what it printed."""
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        exec(code, {"__builtins__": __builtins__})
+    return json.loads(printed.getvalue())
+
+
+def test_entities_pages_through_every_row_of_the_type_with_only_the_asked_fields(monkeypatch):
+    for slug in list(SlugRecord.instances()):
+        slug.delete()
+    for name in ("one", "two", "three"):
+        SlugRecord(slug=name, realm_id=f"backend-{name}", frontend_canister_id="f", claimed_by="c", portal_url="p")
+    calls = []
+
+    def fake_shell(canister, code, network, identity):
+        calls.append(canister)
+        return _run_like_shell(code)
+
     monkeypatch.setattr(audit_slugs, "PAGE_SIZE", 2)
+    monkeypatch.setattr(audit_slugs, "shell", fake_shell)
+    try:
+        found = audit_slugs.entities("registry", "SlugRecord", ("slug", "realm_id"), "ic", "controller")
+    finally:
+        for slug in list(SlugRecord.instances()):
+            slug.delete()
+    assert found == [
+        {"slug": "one", "realm_id": "backend-one"},
+        {"slug": "two", "realm_id": "backend-two"},
+        {"slug": "three", "realm_id": "backend-three"},
+    ]
+    assert calls == ["registry", "registry"]
 
-    def fake_browse(canister, query, network, identity):
-        assert query["map"] == "storage"
-        page = rows[query["offset"]:query["offset"] + query["limit"]]
-        return {"result": page, "total": len(rows)}
 
-    monkeypatch.setattr(audit_slugs, "browse", fake_browse)
-    found = audit_slugs.entities("registry", "storage", "SlugRecord", "ic", None)
-    assert [e["slug"] for e in found] == ["one", "two"]
+def test_the_audit_reads_through_the_controller_only_shell(monkeypatch):
+    commands = []
+
+    def fake_run(cmd, **kwargs):
+        commands.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(json.dumps({"rows": []})), stderr="")
+
+    monkeypatch.setattr(audit_slugs.subprocess, "run", fake_run)
+    assert audit_slugs.entities("registry", "SlugRecord", ("slug",), "ic", "controller") == []
+    assert commands[0][4] == "__shell__"
+    assert "--query" not in commands[0]
+    assert commands[0][commands[0].index("--identity") + 1] == "controller"
 
 
 def test_a_canister_recorded_by_two_requesters_is_listed():

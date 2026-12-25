@@ -29,6 +29,12 @@ class InstallerConfig(Entity):
     shared_tokens_json = String(max_length=4096, default="{}")
     portal_url = String(max_length=512, default="")
     cycle_threshold_cycles = Integer(default=2_000_000_000_000)
+    # What one requester may have at once (a controller is never limited): jobs in progress, and jobs that failed in
+    # the last day, after which a new one waits. 0 turns a limit off. A retry is never held to the second.
+    max_jobs_in_progress = Integer(default=1)
+    max_failed_jobs_per_day = Integer(default=3)
+    # The subnet types an ordinary requester may ask for (the portal's "European"); [] offers none.
+    allowed_subnet_types_json = String(max_length=1024, default='["european"]')
 
 
 CASALS_DESTROY_REQUIRED = (
@@ -48,7 +54,7 @@ def require_casals_for_destroy(casals_id: str = "") -> str:
 
 def get_config() -> InstallerConfig:
     list(InstallerConfig.instances())
-    cfg = InstallerConfig["singleton"]
+    cfg = InstallerConfig["key", "singleton"]
     if cfg is None:
         cfg = InstallerConfig(key="singleton")
     return cfg
@@ -96,12 +102,14 @@ def portal_url_to_origin(portal_url: str) -> str:
 
 
 def configured_portal_base(manifest=None):
-    manifest = manifest or {}
-    federation = manifest.get("federation") or {}
-    url = (federation.get("portal_url") or "").strip()
-    if url:
-        return portal_url_to_origin(url)
-    return (get_config().portal_url or "").strip().rstrip("/")
+    """The portal realms are listed under: the configured ``portal_url``, or where nothing is configured the origin of
+    the manifest's ``federation.portal_url``."""
+    configured = (get_config().portal_url or "").strip().rstrip("/")
+    if configured:
+        return configured
+    federation = (manifest or {}).get("federation")
+    url = federation.get("portal_url") if isinstance(federation, dict) else ""
+    return portal_url_to_origin(url) if isinstance(url, str) else ""
 
 
 def apply_installer_config(params: dict) -> None:
@@ -135,6 +143,26 @@ def apply_installer_config(params: dict) -> None:
         cfg.provision_via_casals = 1 if params["provision_via_casals"] else 0
     if "cycle_threshold_cycles" in params:
         cfg.cycle_threshold_cycles = int(params.get("cycle_threshold_cycles") or 0)
+    if "allowed_subnet_types" in params:
+        kinds = params.get("allowed_subnet_types")
+        if not isinstance(kinds, list) or not all(isinstance(k, str) and k.strip() for k in kinds):
+            raise ValueError("allowed_subnet_types must be a list of subnet types, like [\"european\"]")
+        cfg.allowed_subnet_types_json = json.dumps(sorted({k.strip() for k in kinds}))
+    for key in ("max_jobs_in_progress", "max_failed_jobs_per_day"):
+        if key in params:
+            value = params.get(key)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{key} must be a whole number, 0 for no limit")
+            setattr(cfg, key, value)
+
+
+def configured_subnet_types() -> list:
+    """The subnet types an ordinary requester may ask for."""
+    try:
+        kinds = json.loads(get_config().allowed_subnet_types_json or "[]")
+    except ValueError:
+        return []
+    return [k for k in kinds if isinstance(k, str)] if isinstance(kinds, list) else []
 
 
 def configured_cycle_threshold_cycles() -> int:
@@ -157,6 +185,9 @@ def installer_config_payload() -> dict:
         "portal_url": cfg.portal_url or "",
         "provision_via_casals": bool(cfg.provision_via_casals),
         "cycle_threshold_cycles": configured_cycle_threshold_cycles(),
+        "max_jobs_in_progress": int(cfg.max_jobs_in_progress or 0),
+        "max_failed_jobs_per_day": int(cfg.max_failed_jobs_per_day or 0),
+        "allowed_subnet_types": configured_subnet_types(),
     }
 
 

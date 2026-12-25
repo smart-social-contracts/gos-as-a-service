@@ -16,7 +16,7 @@ FOUNDER = "founder-principal"
 CONTROLLER = "controller-principal"
 INSTALLER = "aaaaa-aa"  # any principal the stub parses; the test answers for the installer
 SETTING = "env:min_realms_gos_version"
-CATALOG = ["0.7.2", "0.8.0-rc3", "0.8.0", "v0.8.1", "0.8.2-rc1", "0.9.0"]  # oldest first
+CATALOG = ["0.7.2", "0.8.0-rc3", "0.8.0", "0.8.1", "0.8.2-rc1", "0.9.0"]  # oldest first, each with a list
 
 
 @pytest.fixture
@@ -26,7 +26,9 @@ def registry_with_catalog(registry):
     previous_installer, previous_caller = get_installer_id(), registry.ic.caller.return_value
     _clear_rows()
     for n, version in enumerate(CATALOG):
-        VersionInfo(id=version, version=version, published_at=float(n), is_latest=version == CATALOG[-1])
+        VersionInfo(id=version, version=version, published_at=float(n), is_latest=version == CATALOG[-1],
+                    packages_lock_sha256=f"{n:02d}" * 32)
+    VersionInfo(id="main", version="main", published_at=-1.0, packages_lock_sha256="ab" * 32)
     apply_env_config({"installer_id": INSTALLER})
     add_user_credits(FOUNDER, 5)
     _call_as(registry, FOUNDER)
@@ -138,7 +140,7 @@ def test_the_minimum_must_be_a_release(registry_with_catalog, not_a_release):
 def test_the_catalog_offers_the_releases_from_the_minimum_on_newest_first(registry_with_catalog):
     catalog = _catalog(registry_with_catalog)
     assert catalog["success"] is True
-    assert [v["version"] for v in catalog["versions"]] == ["0.9.0", "0.8.2-rc1", "v0.8.1"]
+    assert [v["version"] for v in catalog["versions"]] == ["0.9.0", "0.8.2-rc1", "0.8.1", "main"]
 
 
 # ── request_deployment ─────────────────────────────────────────────────
@@ -162,7 +164,7 @@ def test_the_version_is_checked_wherever_the_manifest_names_it(registry_with_cat
     assert "0.8.0-rc3" in reply["error"] and installer_calls == 0
 
 
-@pytest.mark.parametrize("version", ["0.8.1", "v0.8.1", "0.9.0", "main"])
+@pytest.mark.parametrize("version", ["0.8.1", "0.9.0", "main"])
 def test_the_minimum_a_later_release_and_main_are_deployed(registry_with_catalog, version):
     registry = registry_with_catalog
     reply, installer_calls = _request_deployment(registry, _manifest(version))
@@ -197,7 +199,7 @@ def test_raising_the_minimum_to_0_8_2_hides_and_refuses_0_8_1(registry_with_cata
     registry = registry_with_catalog
     assert "Ok" in _set_minimum(registry, "0.8.2")
 
-    assert [v["version"] for v in _catalog(registry)["versions"]] == ["0.9.0"]
+    assert [v["version"] for v in _catalog(registry)["versions"]] == ["0.9.0", "main"]
     reply, installer_calls = _request_deployment(registry, _manifest("0.8.1"))
     assert "0.8.2" in reply["error"] and installer_calls == 0
     # 0.8.2-rc1 is a pre-release of 0.8.2, so below it.

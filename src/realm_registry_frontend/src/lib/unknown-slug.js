@@ -1,15 +1,8 @@
 import { slugify } from './deployment-manifest-core.js';
 import { deploymentJobUrl } from './deployment-url.js';
+import { ACTIVE_JOB_STATUSES } from './job-status.js';
 
-export const ACTIVE_DEPLOY_STATUSES = new Set([
-  'queued',
-  'pending',
-  'provisioning',
-  'verifying',
-  'extensions',
-  'registering',
-  'in_progress',
-]);
+export const ACTIVE_DEPLOY_STATUSES = new Set(['queued', ...ACTIVE_JOB_STATUSES, 'in_progress']);
 
 export const FAILED_DEPLOY_STATUSES = new Set([
   'failed',

@@ -24,11 +24,17 @@ concurrency:
   group: gaas-e2e-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   PYTHON_VERSION: "3.11"
   NODE_VERSION: "20"
   CASALS_VERSION: "main"
   REALMS_VERSION: "main"
+  # The tools at the versions this repo's CI and Casals' e2e run.
+  ICP_CLI_VERSION: "1.11.0"
+  IC_WASM_VERSION: "0.11.1"
   # The whole GaaS environment is `casals.json`; the Casals e2e harness builds it
   # from an empty replica and grades it, then a realm is born the way the portal
   # does it. Both scripts share one CASALS_HOME (bindings) and one icp identity.
@@ -45,12 +51,12 @@ jobs:
     steps:
       # The sheet installs release artifacts. realms is a sibling because
       # `realms files publish` reads codices and extensions from that checkout.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           path: gos-as-a-service
 
       - name: Checkout Casals (conductor + CLI + e2e harness)
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: smart-social-contracts/Casals
           ref: ${{ env.CASALS_VERSION }}
@@ -58,31 +64,31 @@ jobs:
           submodules: recursive
 
       - name: Checkout realms (realm backend/frontend the stand template installs)
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: smart-social-contracts/realms-gos
           ref: ${{ env.REALMS_VERSION }}
           path: realms
           submodules: recursive
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: ${{ env.NODE_VERSION }}
 
       - name: Install icp-cli and ic-wasm
         run: |
-          npm install -g @icp-sdk/icp-cli @icp-sdk/ic-wasm
+          npm install -g "@icp-sdk/icp-cli@${ICP_CLI_VERSION}" "@icp-sdk/ic-wasm@${IC_WASM_VERSION}"
           icp --version
 
       # One interpreter for the Casals CLI (`build:` runs `make build-backend`,
       # which needs `python3 -m basilisk` on PATH) and for the product builds.
       - name: Install Python toolchain (Casals CLI + Basilisk)
         run: |
-          python3 -m pip install --upgrade pip
+          python3 -m pip install pip==26.1.1
           python3 -m pip install -r Casals/requirements-dev.txt
           python3 -m pip install -r gos-as-a-service/requirements-dev.txt
           python3 -m basilisk --version || true

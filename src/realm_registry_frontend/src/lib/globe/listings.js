@@ -70,8 +70,27 @@ function readCache(storage) {
 }
 
 /**
+ * The details of one batch of ids. The registry leaves out of a reply the ids
+ * that would make it too large (`rest`); those are asked for again until none
+ * is left, or a reply carries none of them.
+ */
+async function fetchDetailsBatch(backend, ids) {
+  const found = {};
+  let wanted = ids;
+  while (wanted.length) {
+    const reply = parseReply(await backend.get_listings(JSON.stringify(wanted)));
+    Object.assign(found, reply.listings);
+    const rest = (reply.rest || []).filter((id) => wanted.includes(id));
+    if (rest.length >= wanted.length) break;
+    wanted = rest;
+  }
+  return found;
+}
+
+/**
  * Manifesto and zones for each realm, keyed by id. Only listings whose
- * revision differs from the cached copy are fetched.
+ * revision differs from the cached copy are fetched. Each batch stands on its
+ * own: one that fails leaves its realms as the cache has them, never the others.
  * @returns {Promise<Record<string, { revision: number, manifesto: string, zones: object[] }>>}
  */
 export async function fetchListingDetails(backend, realms, storage = browserStorage()) {
@@ -83,10 +102,11 @@ export async function fetchListingDetails(backend, realms, storage = browserStor
   for (let i = 0; i < stale.length; i += DETAILS_BATCH) {
     batches.push(stale.slice(i, i + DETAILS_BATCH));
   }
-  const replies = await Promise.all(
-    batches.map((ids) => backend.get_listings(JSON.stringify(ids)).then(parseReply)),
-  );
-  for (const reply of replies) Object.assign(cache, reply.listings);
+  const replies = await Promise.allSettled(batches.map((ids) => fetchDetailsBatch(backend, ids)));
+  for (const reply of replies) {
+    if (reply.status === 'fulfilled') Object.assign(cache, reply.value);
+    else console.warn('Listing details batch failed:', reply.reason?.message || reply.reason);
+  }
 
   const details = {};
   for (const realm of wanted) {

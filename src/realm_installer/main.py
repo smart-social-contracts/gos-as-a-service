@@ -5,8 +5,11 @@ and realm registration. The off-chain realms-deployer polls for pending jobs,
 deploys, and reports back.
 """
 
-__basilisk_features__ = ["shell", "browse"]
+# Only "shell", which answers controllers alone: the stored rows are read through the canister's own methods,
+# which check the caller.
+__basilisk_features__ = ["shell"]
 
+import base64
 import json
 import traceback
 from typing import Tuple
@@ -49,6 +52,7 @@ from deploy_resume import (
     realm_json_response_failed,
     extensions_stall_reason,
     failed_bootstrap_step_kinds,
+    failed_listed_installs,
     plan_resume,
     step_already_satisfied,
     steps_satisfied_by_prior_task,
@@ -56,7 +60,9 @@ from deploy_resume import (
     task_owner_job,
 )
 from claim_args import build_claim_slug_args
-from stand_create_args import build_stand_create_args, casals_placement_from_cfg, new_job_id, stand_for_new_job
+from stand_create_args import (
+    build_stand_create_args, casals_placement_from_cfg, new_job_id, public_job_label, stand_for_new_job,
+)
 from stand_readiness import (
     stand_baton_id,
     stand_build_gate,
@@ -67,6 +73,7 @@ from stand_readiness import (
 )
 from manifest_access import (
     is_registry_or_controller,
+    can_follow_job,
     can_report_on_job,
     can_view_deployment_manifest,
     names_only_own_canisters,
@@ -74,8 +81,12 @@ from manifest_access import (
     canisters_of_other_requesters,
 )
 from bootstrap import (
-    RELAX_TRUST_POLICY_STEP,
     branding_payload,
+    configured_over_manifest,
+    federation_slug,
+    named_realm,
+    registered_name,
+    problem_before_build,
     build_enter_setup_candid,
     enter_setup_args,
     founder_admin_args,
@@ -84,7 +95,6 @@ from bootstrap import (
     manifest_has_codex_block,
     needs_enter_setup_step,
     package_install_call,
-    package_needs_version,
     realm_identity_payload,
     realm_unlisted_payload,
     registration_ids_json,
@@ -96,6 +106,7 @@ from bootstrap import (
     CASALS_FIELDS,
     setup_install_args,
     setup_install_payload,
+    step_args_for_log,
     realm_test_mode_payload,
     tokens_payload,
     uses_realms_bootstrap,
@@ -103,11 +114,16 @@ from bootstrap import (
     _resolve_marketplace_canister_id,
 )
 from version_http import version_http_response
+import packages_lock
+import reply_json
 from installer_config import (
+    configured_gos_environment,
+    configured_subnet_types,
     InstallerConfig,
     apply_installer_config,
     configured_cycle_threshold_cycles,
     configured_file_registry_id,
+    configured_marketplace_id,
     configured_nft_canister_id,
     configured_shared_tokens,
     get_config,
@@ -163,11 +179,10 @@ class RealmRegistryService(Service):
     def deployment_retried(self, job_id: text, caller_principal: text) -> text: ...
 
 class FileRegistryService(Service):
-    _arg_types = {"latest_version": "text"}
     @service_query
     def get_extension_manifest(self, args: text) -> text: ...
     @service_query
-    def latest_version(self, args: text) -> text: ...
+    def get_file_chunk_icc(self, namespace: text, path: text, offset: text, length: text) -> text: ...
 
 class CasalsService(Service):
     """The Casals conductor: JSON text in, JSON text out ({"ok": true, ...} | {"ok": false, "error": …}).
@@ -177,6 +192,8 @@ class CasalsService(Service):
     def orchestra_get(self, args: text) -> text: ...
     @service_query
     def cycles_get(self, args: text) -> text: ...
+    @service_query
+    def subnet_list(self, args: text) -> text: ...
     @service_update
     def stand_create(self, args: text) -> text: ...
     @service_update
@@ -209,6 +226,7 @@ class DeployStep(Entity, TimestampedMixin):
     error = String(max_length=2000)
 
 _JOB_TERMINAL_STATUSES = ("completed", "failed", "failed_verification", "cancelled")
+NOT_CHECKED = 2  # a wasm whose module hash was not compared (DeploymentJob.wasm_verified)
 # Failed terminal jobs the owner may remove from their dashboard.
 _JOB_DELETABLE_STATUSES = ("failed", "failed_verification", "cancelled")
 # Jobs reserved for on-chain Casals provisioning — invisible to the off-chain worker.
@@ -231,6 +249,9 @@ class DeploymentJob(Entity, TimestampedMixin):
     actual_wasm_hash = String(max_length=128)
     actual_assets_hash = String(max_length=128)
     actual_frontend_wasm_hash = String(max_length=128)
+    # wasm_verified / frontend_wasm_verified: 1 when the module hash was compared and is the expected one, -1 when it
+    # is not, NOT_CHECKED when no hash was compared (the installer is no controller of a Casals stand's canisters, so
+    # it cannot read their module hash), 0 until then.
     wasm_verified = Integer(default=0)
     assets_verified = Integer(default=0)
     frontend_wasm_verified = Integer(default=0)
@@ -241,6 +262,17 @@ class DeploymentJob(Entity, TimestampedMixin):
     settlement_notified = Integer(default=0)
     # Settlements the registry did not accept; reset by retry_deployment.
     settlement_attempts = Integer(default=0)
+    # 1 from the moment a settlement of the job's current run is armed until the registry accepts it or the installer
+    # gives up on it (_settlement_pending).
+    settlement_due = Integer(default=0)
+    # How many times the job was retried. A settlement belongs to the run it was armed for, and never touches a later one.
+    retries = Integer(default=0)
+    # 1 when a controller enqueued the job: no credits are held for it, so it is never settled with the registry.
+    enqueued_by_controller = Integer(default=0)
+    # Whose stand this is, for a job of an ordinary requester: "pending" until its own stand_create answers that it
+    # created the stand, then "created". Only then are the stand's canisters recorded as the job's. "" for a job a
+    # controller enqueued, which may name a stand that exists, and for jobs stored before this was kept.
+    stand_claim = String(max_length=16, default="")
     snapshot_id = String(max_length=200, default="")
     snapshot_taken = Integer(default=0)
     skip_snapshot = Integer(default=0)
@@ -250,6 +282,20 @@ class DeploymentJob(Entity, TimestampedMixin):
     error = String(max_length=2000)
     created_at = Integer(default=0)
     completed_at = Integer(default=0)
+
+
+class DeletedJob(Entity):
+    """A job its owner deleted, by its public label: when it failed, for the limit on failed jobs a day (deleting a
+    job does not give its turn back), and its stand, which nothing removes, for an operator (``list_abandoned_stands``).
+    """
+    __alias__ = "name"
+    name = String(max_length=64)
+    requester = String(max_length=64, default="")
+    status = String(max_length=32, default="")
+    stand = String(max_length=128, default="")
+    backend_canister_id = String(max_length=64, default="")
+    failed_at = Integer(default=0)
+    deleted_at = Integer(default=0)
 
 
 class DeploymentJobRef(Entity):
@@ -460,7 +506,8 @@ class ResultCasalsConfig(Variant, total=False):
 # ── Helpers ────────────────────────────────────────────────────────────
 
 def jlog(job_id: str):
-    return _get_logger(job_id)
+    """The log of a job or its deploy task, named without the id's random part: logs are not where ids are handed out."""
+    return _get_logger(public_job_label(job_id))
 
 
 def now_s() -> int:
@@ -545,26 +592,54 @@ def _registry_accepted(call_result) -> None:
     credits") as a successful call whose JSON says ``success: false``, so a call
     that returned is not a call that settled.
     """
-    reply = json.loads(unwrap_call_result(call_result) or "{}")
+    reply = reply_json.loads(unwrap_call_result(call_result) or "{}")
     if not (isinstance(reply, dict) and reply.get("success")):
         raise RuntimeError(str((reply or {}).get("error") or "the registry refused"))
 
 
 def _settlement_pending(job) -> bool:
-    """True while a settlement the registry has not accepted is still being retried."""
+    """True from the moment a settlement of the job's current run is armed until the registry has accepted it or the
+    installer has given up on it. A job stored before ``settlement_due`` was kept counts while it is retried."""
+    if int(job.settlement_notified or 0):
+        return False
     attempts = int(job.settlement_attempts or 0)
-    return not int(job.settlement_notified or 0) and 0 < attempts < _SETTLEMENT_MAX_ATTEMPTS
+    return bool(int(job.settlement_due or 0)) or 0 < attempts < _SETTLEMENT_MAX_ATTEMPTS
 
 
-def schedule_registry_settlement(job_id: str, success: bool, reason: str = "", delay_s: int = 0):
+def _settles(job, success: bool, run: int) -> bool:
+    """Whether a settlement armed for ``run`` still settles ``job``: the job is on that run, and in the status it
+    settles (completed for a success; failed, failed_verification or cancelled for a failure)."""
+    statuses = ("completed",) if success else _JOB_DELETABLE_STATUSES
+    return int(job.retries or 0) == run and (job.status or "") in statuses
+
+
+def schedule_registry_settlement(job_id: str, success: bool, reason: str = "", delay_s: int = 0, run=None):
+    """Settle ``job_id``'s credits with the registry: its current run's settlement, pending from now until the registry
+    accepts it, or with ``run`` a retry of one armed before. Once the job has moved to another run or out of the
+    status it settles, the settlement is dropped and changes nothing."""
+    if run is None:
+        job = DeploymentJob["name", job_id]
+        if job is None:
+            return
+        run = int(job.retries or 0)
+        if not int(job.settlement_notified or 0):
+            job.settlement_due = 1
+
     def _cb():
         try:
-            list(DeploymentJob.instances())
-            job = DeploymentJob[job_id]
-            if job is None or int(job.settlement_notified or 0) == 1:
+            job = DeploymentJob["name", job_id]
+            if job is None or not _settles(job, success, run):
+                return
+            if int(job.settlement_notified or 0) == 1:
+                job.settlement_due = 0
+                return
+            if int(job.enqueued_by_controller or 0):
+                job.settlement_notified, job.settlement_due = 1, 0  # a controller enqueued it: no credits are held
+                jlog(job_id).info("no settlement: a controller enqueued this job, so no credits are held for it")
                 return
             reg_id = (job.registry_canister_id or "").strip()
             if not reg_id:
+                job.settlement_due = 0  # no registry holds its credits
                 return
             caller = (job.caller_principal or "").strip()
             registry = RealmRegistryService(Principal.from_str(reg_id))
@@ -575,26 +650,28 @@ def schedule_registry_settlement(job_id: str, success: bool, reason: str = "", d
                 result = yield registry.deployment_failed(job_id, msg, caller)
             _registry_accepted(result)
             jlog(job_id).info(f"settlement {'success' if success else 'failure'} callback done")
-            job = DeploymentJob[job_id]
-            if job:
-                job.settlement_notified = 1
+            job = DeploymentJob["name", job_id]
+            if job and _settles(job, success, run):
+                job.settlement_notified, job.settlement_due = 1, 0
                 if success and int(job.snapshot_taken or 0) == 1 and (job.snapshot_id or "").strip():
                     _schedule_snapshot_delete(job_id)
         except Exception as e:
-            _settlement_not_accepted(job_id, success, reason, e)
+            _settlement_not_accepted(job_id, success, reason, e, run)
 
     ic.set_timer(Duration(int(delay_s)), _cb)
 
 
-def _settlement_not_accepted(job_id: str, success: bool, reason: str, error: Exception) -> None:
-    """Count a settlement the registry did not accept, and try again or give up."""
+def _settlement_not_accepted(job_id: str, success: bool, reason: str, error: Exception, run: int) -> None:
+    """Count a settlement of ``run`` the registry did not accept, and try again or give up."""
     try:
-        job = DeploymentJob[job_id]
-        if job is None:
+        job = DeploymentJob["name", job_id]
+        if job is None or not _settles(job, success, run):
             return
         attempts = int(job.settlement_attempts or 0) + 1
         job.settlement_attempts = attempts
         if attempts >= _SETTLEMENT_MAX_ATTEMPTS:
+            # No longer pending: the owner or a controller may retry the job, and the registry decides what it holds.
+            job.settlement_due = 0
             jlog(job_id).error(f"settlement not accepted after {attempts} attempts; giving up: {error}")
             return
         delay = _SETTLEMENT_RETRY_BASE_S * 2 ** (attempts - 1)
@@ -602,15 +679,14 @@ def _settlement_not_accepted(job_id: str, success: bool, reason: str, error: Exc
             f"settlement not accepted ({error}); attempt {attempts} of {_SETTLEMENT_MAX_ATTEMPTS}, "
             f"trying again in {delay} s"
         )
-        schedule_registry_settlement(job_id, success, reason, delay_s=delay)
+        schedule_registry_settlement(job_id, success, reason, delay_s=delay, run=run)
     except Exception as e:
         jlog(job_id).error(f"settlement retry could not be scheduled: {e}")
 
 
 def _resume_pending_settlements() -> None:
-    """After an upgrade the retry timers are gone: arm one for every settlement still being retried."""
+    """After an upgrade the timers are gone: arm one for every settlement still pending."""
     try:
-        list(DeploymentJob.instances())
         for job in DeploymentJob.instances():
             if (job.status or "") in _JOB_TERMINAL_STATUSES and _settlement_pending(job):
                 schedule_registry_settlement(job.name, (job.status or "") == "completed", job.error or "")
@@ -623,7 +699,7 @@ def _schedule_snapshot_rollback(job_id: str):
     def _rollback_cb():
         try:
             list(DeploymentJob.instances())
-            job = DeploymentJob[job_id]
+            job = DeploymentJob["name", job_id]
             if job is None:
                 return
             snap_hex = (job.snapshot_id or "").strip()
@@ -648,7 +724,7 @@ def _schedule_snapshot_delete(job_id: str):
     def _delete_cb():
         try:
             list(DeploymentJob.instances())
-            job = DeploymentJob[job_id]
+            job = DeploymentJob["name", job_id]
             if job is None:
                 return
             snap_hex = (job.snapshot_id or "").strip()
@@ -739,7 +815,7 @@ def schedule_registration(job_id_val: str):
     def _register_cb():
         try:
             list(DeploymentJob.instances())
-            j = DeploymentJob[job_id_val]
+            j = DeploymentJob["name", job_id_val]
             if j is None or (j.status or "") in _JOB_TERMINAL_STATUSES:
                 return
             reg_id = j.registry_canister_id
@@ -750,7 +826,7 @@ def schedule_registration(job_id_val: str):
                 return
             manifest = json.loads(j.manifest_json or "{}")
             realm_info = manifest.get("realm", {})
-            realm_name = realm_info.get("display_name") or realm_info.get("name", "")
+            realm_name = registered_name(manifest)
             manifest_ids = manifest.get("canister_ids", {})
             backend_id = j.backend_canister_id or manifest_ids.get("backend", "")
             frontend_id = j.frontend_canister_id or manifest_ids.get("frontend", "")
@@ -767,35 +843,34 @@ def schedule_registration(job_id_val: str):
             # The wizard never asks for the name, and launch refuses a nameless
             # realm, so naming it here is part of the install: a failure stops
             # registration and the credit settlement.
-            # Tokens and branding are the wizard's to finish, so those stay
-            # warnings. The founder and the canister ids were set by the deploy
-            # task's setup_install / setup_infrastructure steps.
+            # Tokens, branding and the slug are the wizard's to finish, so those
+            # stay warnings, whatever the manifest holds. The founder and the
+            # canister ids were set by the deploy task's setup_install /
+            # setup_infrastructure steps.
             if backend_id and uses_realms_bootstrap(manifest):
-                if realm_info:
-                    named = dict(realm_info)
-                    if not (named.get("display_name") or named.get("name")):
-                        top = (manifest.get("name") or "").strip()
-                        if top:
-                            named["name"] = top
-                    identity = realm_identity_payload(named)
-                    if not (identity.get("name") or "").strip():
-                        raise RuntimeError(
-                            "the realm has no name (realm.display_name, realm.name, "
-                            "or manifest name); the founder cannot open a nameless realm"
-                        )
-                    _reply, name_error = yield from _realm_call(backend_id, "setup_step", identity)
-                    if name_error:
-                        raise RuntimeError(f"setup_step realm (name) failed: {name_error[:500]}")
-                    jlog(job_id_val).info(f"setup_step realm: name={identity.get('name')}")
-                    realm_name = identity.get("name") or realm_name
-                    unlisted = realm_unlisted_payload(realm_info)
-                    if unlisted:
-                        yield from _realm_setup_step_logged(
-                            job_id_val, backend_id, unlisted,
-                            "unlisted (if this release refuses it, the registry still leaves the realm out)",
-                        )
+                identity = realm_identity_payload(named_realm(manifest))
+                if not (identity.get("name") or "").strip():
+                    raise RuntimeError(
+                        "the realm has no name (realm.display_name, realm.name, "
+                        "or manifest name); the founder cannot open a nameless realm"
+                    )
+                _reply, name_error = yield from _realm_call(backend_id, "setup_step", identity)
+                if name_error:
+                    raise RuntimeError(f"setup_step realm (name) failed: {name_error[:500]}")
+                jlog(job_id_val).info(f"setup_step realm: name={identity.get('name')}")
+                realm_name = identity.get("name") or realm_name
+                unlisted = realm_unlisted_payload(realm_info)
+                if unlisted:
+                    yield from _realm_setup_step_logged(
+                        job_id_val, backend_id, unlisted,
+                        "unlisted (if this release refuses it, the registry still leaves the realm out)",
+                    )
 
-                tokens = tokens_payload(configured_nft_canister_id(), configured_shared_tokens())
+                try:
+                    tokens = tokens_payload(configured_nft_canister_id(), configured_shared_tokens())
+                except Exception as e:
+                    jlog(job_id_val).error(f"tokens not set (non-fatal): {e}")
+                    tokens = {}
                 if tokens:
                     yield from _realm_setup_step_logged(
                         job_id_val, backend_id, tokens,
@@ -806,9 +881,13 @@ def schedule_registration(job_id_val: str):
                 # The portal uploaded the user's logo/background straight into
                 # the file registry (signed by the user's II); the realm links
                 # to them where the registry serves them.
-                branding = branding_payload(
-                    manifest.get("branding") or {}, _resolve_file_registry_canister_id(manifest),
-                )
+                try:
+                    branding = branding_payload(
+                        manifest.get("branding") or {}, _resolve_file_registry_canister_id(manifest),
+                    )
+                except Exception as e:  # a job stored before its manifest's branding was checked
+                    jlog(job_id_val).error(f"branding not set (non-fatal): {e}")
+                    branding = {}
                 if branding:
                     done = yield from _realm_setup_step_logged(
                         job_id_val, backend_id, branding, "branding from the file registry",
@@ -827,8 +906,7 @@ def schedule_registration(job_id_val: str):
             # Claim the federation slug so the portal page in the injected
             # portal_url resolves (portal-first login depends on it). Must run
             # after register_realm — claim_slug requires the RealmRecord.
-            fed = manifest.get("federation") or {}
-            slug = (fed.get("slug") or "").strip()
+            slug = federation_slug(manifest)
             if slug and backend_id and frontend_id:
                 try:
                     claim_arg = build_claim_slug_args(
@@ -847,7 +925,7 @@ def schedule_registration(job_id_val: str):
                 except Exception as slug_err:
                     jlog(job_id_val).warning(f"claim_slug error (non-fatal): {slug_err}")
 
-            j = DeploymentJob[job_id_val]
+            j = DeploymentJob["name", job_id_val]
             if j and _set_job_status(j, "completed"):
                 # Dashboard treats any leftover error string as "not finished".
                 j.error = ""
@@ -856,7 +934,7 @@ def schedule_registration(job_id_val: str):
         except Exception as e:
             jlog(job_id_val).error(f"registration failed: {e}")
             try:
-                j = DeploymentJob[job_id_val]
+                j = DeploymentJob["name", job_id_val]
                 if j:
                     _fail_job(j, str(e))
             except Exception:
@@ -883,6 +961,8 @@ def _count_expected_steps(manifest: dict, backend_id: str = "", frontend_id: str
         count += 2 if uses_realms_bootstrap(manifest) else 1  # + founder_admin
     if uses_realms_bootstrap(manifest) and (has_pair or deploy_scope == "both"):
         count += 2  # setup_infrastructure + grant_frontend_access
+        if manifest.get(packages_lock.MANIFEST_KEY):
+            count += 1  # trust_pins
     if not manifest_has_codex_block(manifest):
         return count
     realm_info = manifest.get("realm") or {}
@@ -905,7 +985,7 @@ def _build_steps(task, manifest: dict) -> list:
         kind = setup_entry_kind(manifest)
         args = (setup_install_args(manifest, backend_id) if kind == "setup_install"
                 else enter_setup_args(manifest, backend_id))
-        _log.info(f"[{task.name}] step {idx}: {kind} backend={backend_id}")
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: {kind} backend={backend_id}")
         steps.append(DeployStep(
             task=task, idx=idx, kind=kind, label=kind,
             args_json=json.dumps(args),
@@ -913,7 +993,7 @@ def _build_steps(task, manifest: dict) -> list:
         ))
         idx += 1
         if uses_realms_bootstrap(manifest):
-            _log.info(f"[{task.name}] step {idx}: founder_admin backend={backend_id}")
+            _log.info(f"[{public_job_label(task.name)}] step {idx}: founder_admin backend={backend_id}")
             steps.append(DeployStep(
                 task=task, idx=idx, kind="founder_admin", label="founder_admin",
                 args_json=json.dumps(founder_admin_args(manifest, backend_id)),
@@ -921,14 +1001,14 @@ def _build_steps(task, manifest: dict) -> list:
             ))
             idx += 1
     if uses_realms_bootstrap(manifest) and frontend_id and backend_id:
-        _log.info(f"[{task.name}] step {idx}: setup_infrastructure frontend={frontend_id}")
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: setup_infrastructure frontend={frontend_id}")
         steps.append(DeployStep(
             task=task, idx=idx, kind="setup_infrastructure", label="setup_infrastructure",
             args_json=json.dumps(setup_infrastructure_args(manifest, backend_id, frontend_id)),
             status="pending",
         ))
         idx += 1
-        _log.info(f"[{task.name}] step {idx}: grant_frontend_access backend={backend_id} frontend={frontend_id}")
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: grant_frontend_access backend={backend_id} frontend={frontend_id}")
         steps.append(DeployStep(
             task=task, idx=idx, kind="grant_frontend_access", label="grant_frontend_access",
             args_json=json.dumps({"backend_canister_id": backend_id, "frontend_canister_id": frontend_id}),
@@ -942,10 +1022,10 @@ def _build_steps(task, manifest: dict) -> list:
             _log.warning(f"skipping extension with no id: {ext}")
             continue
         ext_id = str(ext_id)
-        _log.info(f"[{task.name}] step {idx}: extension '{ext_id}'")
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: extension '{ext_id}'")
         steps.append(DeployStep(
             task=task, idx=idx, kind="extension", label=ext_id,
-            args_json=json.dumps({"id": ext_id, "version": ext.get("version")}),
+            args_json=json.dumps({"id": ext_id, "version": ext.get("version"), **_listed_args(ext)}),
             status="pending",
         ))
         idx += 1
@@ -955,15 +1035,33 @@ def _build_steps(task, manifest: dict) -> list:
             _log.warning(f"skipping codex with no id: {cdx}")
             continue
         cdx_id = str(cdx_id)
-        _log.info(f"[{task.name}] step {idx}: codex '{cdx_id}'")
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: codex '{cdx_id}'")
         steps.append(DeployStep(
             task=task, idx=idx, kind="codex", label=cdx_id,
-            args_json=json.dumps({"id": cdx_id, "version": cdx.get("version")}),
+            args_json=json.dumps({"id": cdx_id, "version": cdx.get("version"), **_listed_args(cdx)}),
             status="pending",
         ))
         idx += 1
-    _log.info(f"[{task.name}] built {len(steps)} total steps")
+    lock = manifest.get(packages_lock.MANIFEST_KEY)
+    if lock and uses_realms_bootstrap(manifest) and frontend_id and backend_id:
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: trust_pins backend={backend_id}")
+        steps.append(DeployStep(
+            task=task, idx=idx, kind="trust_pins", label="trust_pins",
+            args_json=json.dumps({"backend_canister_id": backend_id, **lock}),
+            status="pending",
+        ))
+        idx += 1
+    _log.info(f"[{public_job_label(task.name)}] built {len(steps)} total steps")
     return steps
+
+
+# What a package step of a deployment with a list of packages carries besides its id and version: the digest it names
+# as ``checksum`` and the list's GOS version, or why the list does not let it be installed.
+_LISTED_KEYS = ("checksum", "gos_version", "not_listed")
+
+
+def _listed_args(package: dict) -> dict:
+    return {k: package[k] for k in _LISTED_KEYS if package.get(k)}
 
 
 def _next_pending(task):
@@ -977,7 +1075,7 @@ def _execute_step(task, step):
     jlog(task.name).info(f"step {step.idx} ({step.kind} '{step.label}') starting → target={task.target_canister_id}")
     try:
         args = json.loads(step.args_json or "{}")
-        jlog(task.name).info(f"step {step.idx} args: {step.args_json[:200]}")
+        jlog(task.name).info(f"step {step.idx} args: {json.dumps(step_args_for_log(args))[:200]}")
 
         if step.kind == "setup_install":
             yield from _execute_setup_install(task, step, args)
@@ -1001,6 +1099,10 @@ def _execute_step(task, step):
 
         if step.kind in ("extension", "codex"):
             yield from _execute_package_install(task, step, args)
+            return
+
+        if step.kind == "trust_pins":
+            yield from _execute_trust_pins(task, step, args)
             return
 
         step.error = f"unknown kind: {step.kind}"
@@ -1073,7 +1175,7 @@ def _execute_setup_install(task, step, args):
         _fail_step(task, step, problem)
         return
     jlog(task.name).info(
-        f"setup_step install on {backend_id}: founder={payload['founder'][:8]}…, "
+        f"setup_step install on {backend_id}: "
         f"network={payload['network'] or '–'}, can_test_mode={payload['can_test_mode']}"
     )
     _reply, error = yield from _realm_call(backend_id, "setup_step", payload)
@@ -1099,7 +1201,7 @@ def _execute_founder_admin(task, step, args):
     if problem:
         _fail_step(task, step, problem)
         return
-    jlog(task.name).info(f"role_assign {payload['profile']} to founder {payload['user'][:8]}… on {backend_id}")
+    jlog(task.name).info(f"role_assign {payload['profile']} to the founder on {backend_id}")
     _reply, error = yield from _realm_call(backend_id, "role_assign", payload)
     _finish_realm_step(task, step, error, payload)
 
@@ -1107,19 +1209,27 @@ def _execute_founder_admin(task, step, args):
 def _setup_stage_problem(backend_id: str):
     """Generator: why the realm is not in setup, or "".
 
-    The installer holds every permission, so it must not assign admin on a
-    realm that has launched: its governance decides who administers it.
+    The installer holds every permission, so it acts on a realm only while the
+    realm is in setup. Once it has launched, its governance decides who
+    administers it and which packages it installs.
     """
+    _status, problem = yield from _realm_status_in_setup(backend_id)
+    return problem
+
+
+def _realm_status_in_setup(backend_id: str):
+    """Generator: ``(status, problem)``, the realm's ``status`` read and why the realm is not in setup, or ""."""
     reply, error = yield from _realm_call(backend_id, "status", {}, query=True)
     if error:
-        return f"status failed: {error}"
+        return reply, f"status failed: {error}"
     if reply.get("status") != "setup":
-        return "the realm has launched: admin is governed now"
-    return ""
+        return reply, "the realm has launched: its governance decides this now"
+    return reply, ""
 
 
 def _execute_setup_infrastructure(task, step, args):
-    """Tell the realm its canisters, test flags and trust policy before any package install."""
+    """Tell the realm its canisters and test flags before any package install. The realm's trust policy stays as it
+    is: marketplace approval on, so a founding install names the digest of the package it installs."""
     backend_id = (args.get("backend_canister_id") or "").strip()
     frontend_id = (args.get("frontend_canister_id") or "").strip()
     if not backend_id or not frontend_id:
@@ -1153,52 +1263,83 @@ def _execute_setup_infrastructure(task, step, args):
             result["test_mode"] = flags["test_mode"]
             jlog(task.name).info(f"test flags applied: test_mode={flags['test_mode']}, {flags['test_flags']}")
 
-    yield from _relax_trust_policy(task, backend_id)
     _finish_realm_step(task, step, "", result)
-
-
-def _relax_trust_policy(task, backend_id: str):
-    """``setup_step`` trust_policy: no marketplace approval needed for the founding installs. Not fatal."""
-    try:
-        _reply, error = yield from _realm_call(backend_id, "setup_step", RELAX_TRUST_POLICY_STEP)
-    except Exception as exc:
-        error = str(exc)
-    if error:
-        jlog(task.name).warning(f"require_marketplace_approval=false failed: {error[:200]}")
-    else:
-        jlog(task.name).info("require_marketplace_approval=false for the founding installs")
-
-
-def _latest_package_version(registry_id: str, package_id: str):
-    """Generator: the highest version of ``package_id`` published under ``ext/`` in the file registry."""
-    registry = FileRegistryService(Principal.from_str(registry_id))
-    result: CallResult = yield registry.latest_version(
-        json.dumps({"category": "ext", "item_id": package_id})
-    )
-    data = coerce_realm_json(unwrap_call_result(result))
-    if not isinstance(data, dict) or not data.get("latest"):
-        detail = data.get("error") if isinstance(data, dict) else data
-        raise RuntimeError(f"no published version of {package_id} in {registry_id}: {detail}")
-    return str(data["latest"])
 
 
 def _execute_package_install(task, step, args):
     """``extension_install`` / ``codex_install`` from the realm's file registry (``ext/<id>/<version>``).
 
-    The realm needs an exact version; a step without one installs the latest
-    published. ``codex_install`` runs the codex's init hook itself.
+    The step installs the version the deployment's list of packages names and names the list's digest as
+    ``checksum``: the realm installs the package only if it has that digest, and only if the realm checks the
+    checksum and runs the list's GOS version. A package the list does not name fails its step, and so does a step
+    that names no digest: there is no other way to install a package. ``codex_install`` runs the codex's init hook
+    itself. Only while the realm is in setup: a retried job never
+    installs on a launched realm.
     """
     package_id = str(args.get("id") or "").strip()
     if not package_id:
         _fail_step(task, step, f"{step.kind} step names no package")
         return
+    if args.get("not_listed"):
+        _fail_step(task, step, str(args["not_listed"]))
+        return
+    status, problem = yield from _realm_status_in_setup(task.target_canister_id)
+    if problem:
+        _fail_step(task, step, problem)
+        return
     version = str(args.get("version") or "").strip()
-    if package_needs_version(version):
-        version = yield from _latest_package_version(task.registry_canister_id, package_id)
-    op, payload = package_install_call(step.kind, package_id, version)
-    jlog(task.name).info(f"step {step.idx} calling {op} {package_id}@{version}")
+    checksum = str(args.get("checksum") or "")
+    if not (checksum and version):
+        _fail_step(task, step, f"{package_id}: {packages_lock.NO_LIST}")
+        return
+    problem = packages_lock.realm_problem(status, str(args.get("gos_version") or ""))
+    if problem:
+        _fail_step(task, step, problem)
+        return
+    op, payload = package_install_call(step.kind, package_id, version, checksum)
+    jlog(task.name).info(f"step {step.idx} calling {op} {package_id}@{version}" + (f" {checksum}" if checksum else ""))
     reply, error = yield from _realm_call(task.target_canister_id, op, payload)
-    _finish_realm_step(task, step, error, {**reply, "version": version})
+    _finish_realm_step(task, step, error, {**reply, "version": version, **({"checksum": checksum} if checksum else {})})
+
+
+def _execute_trust_pins(task, step, args):
+    """Pin the digest of every package of the deployment's list in the realm's ``trusted_approvers``, while the realm
+    is in setup, so that the setup wizard installs the list's packages, and only those, with approval on.
+
+    ``setup_step trust_policy`` replaces the approvers the realm has, so they are read first (``setup_state``) and
+    kept, the list's digests after them; a realm that has them all is left as it is. The list is read again and
+    used only when its bytes still have the SHA-256 the deployment names.
+    """
+    backend_id = (args.get("backend_canister_id") or "").strip()
+    try:
+        ref = packages_lock.requested({packages_lock.MANIFEST_KEY: {k: args.get(k) for k in ("gos_version", "sha256")}})
+        problem = yield from _setup_stage_problem(backend_id)
+        if problem:
+            _fail_step(task, step, problem)
+            return
+        namespace, path = packages_lock.location(ref["gos_version"])
+        data = yield from _read_registry_file(task.registry_canister_id, namespace, path, packages_lock.BYTES_MAX)
+        digests = [entry["digest"] for entry in packages_lock.read(data, ref).values()]
+    except packages_lock.ListError as e:
+        _fail_step(task, step, str(e))
+        return
+    state, error = yield from _realm_call(backend_id, "setup_state", {})
+    have = (state.get("realm") or {}).get("trusted_approvers") if not error else None
+    if error or not isinstance(have, list):
+        _fail_step(task, step, f"setup_state did not say which approvers the realm trusts: {error or state}"[:600])
+        return
+    pins = have + [d for d in digests if d not in have]
+    if pins == have:
+        _finish_realm_step(task, step, "", {"pinned": 0, "trusted_approvers": len(have)})
+        return
+    jlog(task.name).info(f"setup_step trust_policy: {len(pins) - len(have)} digests of the list of GOS "
+                         f"{ref['gos_version']} pinned after the {len(have)} approvers the realm trusts")
+    reply, error = yield from _realm_call(
+        backend_id, "setup_step", {"step": "trust_policy", "trusted_approvers": pins})
+    kept = (reply.get("realm") or {}).get("trusted_approvers")
+    if not error and isinstance(kept, list) and any(p not in kept for p in pins):
+        error = "the realm did not keep every pin it was sent"
+    _finish_realm_step(task, step, error, {"pinned": len(pins) - len(have), "trusted_approvers": len(pins)})
 
 
 def _execute_enter_setup(task, step, args):
@@ -1218,8 +1359,7 @@ def _execute_enter_setup(task, step, args):
         return
 
     jlog(task.name).info(
-        f"entering setup on backend {backend_id}: creator={creator[:8]}…, "
-        f"registry={registry_id or '–'}"
+        f"entering setup on backend {backend_id}: registry={registry_id or '–'}"
     )
     environment = (args.get("environment") or "").strip()
     setup_arg = build_enter_setup_candid(creator, registry_id, environment)
@@ -1318,6 +1458,7 @@ def _check_job_after_extensions(task):
     try:
         list(DeploymentJob.instances())
         broken_bootstrap = failed_bootstrap_step_kinds(list(task.steps))
+        broken_installs = failed_listed_installs(list(task.steps))
         # By owner, not by the first job that happens to record this task id:
         # two jobs that shared a task name had one realm's failure applied to
         # the other realm's job (and its credits settled).
@@ -1330,7 +1471,7 @@ def _check_job_after_extensions(task):
                 f"(target {task.target_canister_id or '–'}); leaving every job untouched"
             )
             return
-        if task.status in ("completed", "partial") and not broken_bootstrap:
+        if task.status in ("completed", "partial") and not broken_bootstrap and not broken_installs:
             if not _set_job_status(job, "registering"):
                 return
             if task.status == "partial":
@@ -1343,11 +1484,9 @@ def _check_job_after_extensions(task):
             schedule_registration(job.name)
         else:
             failed_steps = [s for s in task.steps if s.status == "failed"]
-            errors = "; ".join(
-                f"{s.label}: {s.error}" for s in failed_steps[:10]
-            )
-            phase = "realm bootstrap" if broken_bootstrap else "extension install"
-            _fail_job(job, f"{phase} failed ({len(failed_steps)} failed): {errors}")
+            phase = ("realm bootstrap" if broken_bootstrap
+                     else "founding installs" if broken_installs else "extension install")
+            _fail_job(job, _steps_failed_error(phase, [(s.label, s.error) for s in failed_steps]))
     except Exception as e:
         jlog(task.name).error(f"_check_job_after_extensions: {e}")
 
@@ -1365,7 +1504,7 @@ def _schedule_step_runner(task_id: str, delay_s: int = 0):
         try:
             list(DeployStep.instances())
             list(DeployTask.instances())
-            task = DeployTask[task_id]
+            task = DeployTask["name", task_id]
             if not task or (task.status or "queued") in _TERMINAL_TASK_STATUSES:
                 return
             if (task.status or "queued") == "queued":
@@ -1391,7 +1530,7 @@ def _schedule_step_runner(task_id: str, delay_s: int = 0):
         except Exception as e:
             jlog(task_id).error(f"runner fatal: {e}")
             try:
-                t = DeployTask[task_id]
+                t = DeployTask["name", task_id]
                 if t and (t.status or "queued") not in _TERMINAL_TASK_STATUSES:
                     t.status = "failed"
                     t.error = str(e)[:1990]
@@ -1400,6 +1539,109 @@ def _schedule_step_runner(task_id: str, delay_s: int = 0):
                 pass
 
     ic.set_timer(Duration(int(delay_s)), _cb)
+
+
+def _read_registry_file(registry_id: str, namespace: str, path: str, limit: int):
+    """Generator: the bytes of ``namespace/path`` in the file registry, read in chunks; a ListError when the registry
+    does not answer with them or the file is larger than ``limit`` bytes."""
+    registry = FileRegistryService(Principal.from_str(registry_id))
+    data = b""
+    while True:
+        try:
+            result: CallResult = yield registry.get_file_chunk_icc(namespace, path, str(len(data)), "")
+            reply = reply_json.loads(unwrap_call_result(result))
+        except Exception as e:
+            raise packages_lock.ListError(
+                f"the file registry did not send {namespace}/{path}: {str(e)[:200]}; nothing was installed")
+        if not isinstance(reply, dict) or "content_b64" not in reply:
+            detail = reply.get("error") if isinstance(reply, dict) else reply
+            raise packages_lock.ListError(
+                f"the file registry did not send {namespace}/{path}: {str(detail)[:200]}; nothing was installed")
+        chunk = base64.b64decode(reply["content_b64"])
+        data += chunk
+        if len(data) > limit:
+            raise packages_lock.ListError(f"{namespace}/{path} is larger than {limit} bytes: nothing was installed")
+        if reply.get("eof") or not chunk:
+            return data
+
+
+def _order_against_list(manifest: dict, registry_id: str):
+    """Generator: ``(lock_ref, packages, ext_list, codex_list)``, the list the deployment names (both None without one)
+    and its order as the installer installs it: every entry with the version and digest the list names, or
+    ``not_listed``, why it is not installed, and the dependencies of every codex the list names added as extensions.
+    A ListError when the list cannot be used.
+
+    The one reading of a deployment against its list: before the stand is declared, to refuse an order that can never
+    be installed, and after, to build its package steps."""
+    lock_ref = packages_lock.requested(manifest)
+    packages = None
+    if lock_ref is None and manifest_has_codex_block(manifest):
+        raise packages_lock.ListError(packages_lock.NO_LIST)
+    if lock_ref is not None:
+        namespace, path = packages_lock.location(lock_ref["gos_version"])
+        data = yield from _read_registry_file(registry_id, namespace, path, packages_lock.BYTES_MAX)
+        packages = packages_lock.read(data, lock_ref)
+    if not manifest_has_codex_block(manifest):
+        return lock_ref, packages, [], []
+    ext_list, codex_list = resolve_legacy_install_lists(manifest.get("realm") or {})
+    for package in ext_list + codex_list:  # only the list names a digest, never the order
+        for key in _LISTED_KEYS:
+            package.pop(key, None)
+    seen = {str(e.get("id")) for e in ext_list if e.get("id")}
+    for cdx in codex_list:
+        cdx_id = (cdx.get("id") or "").strip()
+        if not cdx_id:
+            continue
+        if packages is not None and not _pin_to_list(packages, lock_ref, "codex", cdx):
+            continue  # not installed, so neither are its dependencies
+        deps = yield from _fetch_codex_dependency_ids(registry_id, cdx_id, cdx.get("version"))
+        for dep in deps:
+            if dep not in seen:
+                ext_list.append({"id": dep})
+                seen.add(dep)
+    if packages is not None:
+        for ext in ext_list:
+            if ext.get("id"):
+                _pin_to_list(packages, lock_ref, "extension", ext)
+    return lock_ref, packages, ext_list, codex_list
+
+
+def _steps_failed_error(phase: str, failures: list) -> str:
+    """A failed job's error: ``phase``, and the label and error of each of ``failures`` (the first ten)."""
+    errors = "; ".join(f"{label}: {error}" for label, error in failures[:10])
+    return f"{phase} failed ({len(failures)} failed): {errors}"
+
+
+def _order_problem(manifest: dict):
+    """Generator: why a deployment with a list can never be installed as the list stands, or "": the list cannot be
+    read or used, or does not name an ordered package or a dependency (at the version the order names, as that kind),
+    in the words the job fails with once its stand exists. Checked before any canister is created. A deployment
+    without a list installs no package: one that orders packages can never be installed, and one that orders none
+    has nothing for a list to decide."""
+    if manifest.get(packages_lock.MANIFEST_KEY) is None:
+        return packages_lock.NO_LIST if manifest_has_codex_block(manifest) else ""
+    registry_id = _resolve_file_registry_canister_id(manifest)
+    if not registry_id:
+        return "no file registry to read the list of packages from: nothing was installed"
+    try:
+        _ref, _packages, ext_list, codex_list = yield from _order_against_list(manifest, registry_id)
+    except packages_lock.ListError as e:
+        return str(e)
+    refused = [(p.get("id") or "", p["not_listed"]) for p in ext_list + codex_list if p.get("not_listed")]
+    return _steps_failed_error("founding installs", refused) if refused else ""
+
+
+def _pin_to_list(packages: dict, ref: dict, kind: str, package: dict) -> bool:
+    """Give ``package`` (an install list entry) the version and digest the list names, or the reason it is not
+    installed. True when the list names it."""
+    try:
+        version, digest = packages_lock.pinned(packages, ref["gos_version"], kind, package.get("id"),
+                                              package.get("version"))
+    except packages_lock.ListError as e:
+        package["not_listed"] = str(e)
+        return False
+    package.update(version=version, checksum=digest, gos_version=ref["gos_version"])
+    return True
 
 
 def _fetch_codex_dependency_ids(registry_id: str, codex_id: str, version=None) -> Async[list]:
@@ -1415,7 +1657,7 @@ def _fetch_codex_dependency_ids(registry_id: str, codex_id: str, version=None) -
             "version": version or None,
         }))
         raw = unwrap_call_result(call_result)
-        data = json.loads(raw) if isinstance(raw, str) else raw
+        data = reply_json.loads(raw) if isinstance(raw, str) else raw
         if not isinstance(data, dict) or data.get("error"):
             return []
         raw_deps = data.get("dependencies") or []
@@ -1437,15 +1679,15 @@ def _discard_stale_deploy_task(task_id: str, job_id_val: str) -> None:
     try:
         list(DeployStep.instances())
         list(DeployTask.instances())
-        stale = DeployTask[task_id]
+        stale = DeployTask["name", task_id]
         if stale is None:
             return
         for step in list(stale.steps):
             step.delete()
         stale.delete()
-        jlog(job_id_val).warning(f"discarded incomplete deploy task {task_id} before rebuilding")
+        jlog(job_id_val).warning(f"discarded incomplete deploy task {public_job_label(task_id)} before rebuilding")
     except Exception as e:
-        jlog(job_id_val).warning(f"could not discard deploy task {task_id}: {e}")
+        jlog(job_id_val).warning(f"could not discard deploy task {public_job_label(task_id)}: {e}")
 
 
 def _carry_over_completed_steps(job, task) -> None:
@@ -1500,9 +1742,9 @@ def _resume_deploy_task(job) -> bool:
         return False
     list(DeployStep.instances())
     list(DeployTask.instances())
-    task = DeployTask[task_id]
+    task = DeployTask["name", task_id]
     if task is None:
-        jlog(job.name).warning(f"deploy task {task_id} recorded on the job is missing; rebuilding")
+        jlog(job.name).warning(f"deploy task {public_job_label(task_id)} recorded on the job is missing; rebuilding")
         return False
     if not task_belongs_to_job(task.target_canister_id, job.backend_canister_id):
         # Left by the old wall-clock task ids: another job in the same round
@@ -1510,7 +1752,7 @@ def _resume_deploy_task(job) -> bool:
         # this job's own row became unreachable by name. Never re-drive the
         # other realm's steps; rebuild and carry over what this realm did.
         jlog(job.name).warning(
-            f"deploy task {task_id} targets {task.target_canister_id or '–'}, not this job's "
+            f"deploy task {public_job_label(task_id)} targets {task.target_canister_id or '–'}, not this job's "
             f"backend {job.backend_canister_id or '–'} (task id collision); rebuilding"
         )
         return False
@@ -1531,7 +1773,7 @@ def _resume_deploy_task(job) -> bool:
     task.error = ""
     task.completed_at = 0
     job.expected_step_count = len(steps)
-    jlog(job.name).info(f"resuming deploy task {task_id}: {describe_resume(plan)}")
+    jlog(job.name).info(f"resuming deploy task {public_job_label(task_id)}: {describe_resume(plan)}")
     _schedule_step_runner(task_id, 0)
     return True
 
@@ -1597,14 +1839,19 @@ def _start_extensions_for_job(job, manifest: dict, baton_canister_id: str = "", 
     gos = manifest.get("gos")
     if isinstance(gos, dict) and gos:
         ext_manifest["gos"] = gos
-    ext_list = []
-    codex_list = []
+    try:
+        lock_ref, packages, ext_list, codex_list = yield from _order_against_list(manifest, registry_id)
+    except packages_lock.ListError as e:
+        jlog(job.name).error(str(e))
+        _fail_job(job, str(e))
+        return
+    if lock_ref is not None:
+        ext_manifest[packages_lock.MANIFEST_KEY] = lock_ref
+        jlog(job.name).info(
+            f"list of packages of GOS {lock_ref['gos_version']}: {len(packages)} packages, sha256 {lock_ref['sha256']}")
     has_codex_block = manifest_has_codex_block(manifest)
     if has_codex_block:
-        ext_list, codex_list = resolve_legacy_install_lists(realm_info)
-        if ext_list:
-            ext_manifest["extensions"] = ext_list
-        jlog(job.name).info(f"resolved {len(ext_list)} extensions")
+        jlog(job.name).info(f"resolved {len(ext_list)} extensions with dependencies")
 
         codex = realm_info.get("codex")
         if codex and isinstance(codex, dict) and not codex_list:
@@ -1619,17 +1866,6 @@ def _start_extensions_for_job(job, manifest: dict, baton_canister_id: str = "", 
             )
         if codex_list:
             ext_manifest["codices"] = codex_list
-
-        seen = {str(e.get("id")) for e in ext_list if e.get("id")}
-        for cdx in codex_list:
-            cdx_id = (cdx.get("id") or "").strip()
-            if not cdx_id:
-                continue
-            deps = yield from _fetch_codex_dependency_ids(registry_id, cdx_id, cdx.get("version"))
-            for dep in deps:
-                if dep not in seen:
-                    ext_list.append({"id": dep})
-                    seen.add(dep)
         if ext_list:
             ext_manifest["extensions"] = ext_list
     else:
@@ -1645,7 +1881,8 @@ def _start_extensions_for_job(job, manifest: dict, baton_canister_id: str = "", 
         # round), so two stands provisioned together shared one task.
         task_id = deploy_task_id(job.name)
         _discard_stale_deploy_task(task_id, job.name)
-        jlog(job.name).info(f"creating deploy task {task_id} with {len(ext_list)} ext + {len(codex_list)} codex")
+        jlog(job.name).info(
+            f"creating deploy task {public_job_label(task_id)} with {len(ext_list)} ext + {len(codex_list)} codex")
         task = DeployTask(
             name=task_id, status="queued", target_canister_id=job.backend_canister_id,
             registry_canister_id=registry_id, manifest_json=json.dumps(ext_manifest)[:8190], error="",
@@ -1653,11 +1890,11 @@ def _start_extensions_for_job(job, manifest: dict, baton_canister_id: str = "", 
         _build_steps(task, ext_manifest)
         _carry_over_completed_steps(job, task)
         steps = list(task.steps)
-        jlog(job.name).info(f"built {len(steps)} steps for task {task_id}")
+        jlog(job.name).info(f"built {len(steps)} steps for task {public_job_label(task_id)}")
         job.ext_deploy_task_id = task_id
         job.expected_step_count = len(steps)
         _schedule_step_runner(task_id, 0)
-        jlog(job.name).info(f"extension task {task_id} scheduled")
+        jlog(job.name).info(f"extension task {public_job_label(task_id)} scheduled")
     except Exception as e:
         jlog(job.name).error(f"failed to create extension task: {type(e).__name__}: {e}")
         jlog(job.name).error(f"ext_manifest keys: {list(ext_manifest.keys())}, ext_list sample: {ext_list[:3]}")
@@ -1764,7 +2001,7 @@ def _serialize_deploy_task(task: DeployTask) -> DeployTaskView:
 def _upsert_job_ref(job: DeploymentJob) -> None:
     if job is None or not (job.name or "").strip():
         return
-    ref = DeploymentJobRef[job.name]
+    ref = DeploymentJobRef["name", job.name]
     if ref is None:
         ref = DeploymentJobRef(name=job.name)
     ref.caller_principal = job.caller_principal or ""
@@ -1772,7 +2009,7 @@ def _upsert_job_ref(job: DeploymentJob) -> None:
 
 
 def _delete_job_ref(job_id: text) -> None:
-    ref = DeploymentJobRef[(job_id or "").strip()]
+    ref = DeploymentJobRef["name", (job_id or "").strip()]
     if ref is not None:
         ref.delete()
 
@@ -1795,7 +2032,7 @@ def _backfill_job_refs_batch(schedule_next: bool = True) -> None:
             if jid == resume:
                 passed = True
             continue
-        if DeploymentJobRef[jid] is None:
+        if DeploymentJobRef["name", jid] is None:
             _upsert_job_ref(job)
         _resolve_job_realm_name(job)
         last_id = jid
@@ -1842,8 +2079,9 @@ def _on_init(config_json: text = "") -> None:
 def _on_post_upgrade() -> None:
     _log.info("post_upgrade — resuming in-flight deploys")
     _reindex_job_status()
+    _resume_pending_settlements()  # before the interrupted retries, which arm their own
+    _end_interrupted_retries()
     _resume_in_flight()
-    _resume_pending_settlements()
     _schedule_job_ref_backfill()
     _arm_provision_heartbeat()
 
@@ -1916,6 +2154,142 @@ def _cycles_preflight_gen(manifest: dict, cfg: InstallerConfig):
     )
 
 
+_DAY_S = 86_400
+_DELETED_JOBS_KEPT = 1000  # the newest; the oldest go first
+# A failed job whose retry waits for the registry to take its credits again (retry_deployment).
+RETRYING = "retrying"
+
+
+def _subnet_id(entry) -> str:
+    """A subnet's id from an entry of the conductor's ``subnet_list``: the id, or a record that names it."""
+    if isinstance(entry, str):
+        return entry.strip()
+    if isinstance(entry, dict):
+        for key in ("id", "subnet_id", "subnet", "principal"):
+            if isinstance(entry.get(key), str):
+                return entry[key].strip()
+    return ""
+
+
+def _placement_problem(casals_block):
+    """Generator: why the placement an ordinary request asks for (``casals.subnet_type``, ``casals.subnet``) is
+    refused, or "". The choice is the founder's, so it is kept or refused, never dropped: a subnet type must be one
+    the installer offers (``allowed_subnet_types``), and a subnet one the conductor lists (``subnet_list``, and its
+    ``creatable_subnets`` too when it gives them)."""
+    cas = casals_block if isinstance(casals_block, dict) else {}
+    subnet_type, subnet = cas.get("subnet_type"), cas.get("subnet")
+    if subnet_type not in (None, ""):
+        offered = configured_subnet_types()
+        if not isinstance(subnet_type, str) or subnet_type.strip() not in offered:
+            choose = f"Automatic or {', '.join(offered)}" if offered else "Automatic"
+            return f"subnet type {subnet_type!r} is not offered here: choose {choose}"
+    if subnet in (None, ""):
+        return ""
+    if not isinstance(subnet, str):
+        return "the subnet is not a subnet id: choose Automatic or a subnet the wizard lists"
+    unread = "the list of subnets could not be read; try again in a minute"
+    casals_id = (_config().casals_canister_id or "").strip()
+    if not casals_id:
+        return unread
+    try:
+        reply = reply_json.loads(unwrap_call_result(
+            (yield CasalsService(Principal.from_str(casals_id)).subnet_list("{}"))))
+    except Exception:
+        return unread
+    if not isinstance(reply, dict) or reply.get("ok") is False or not isinstance(reply.get("subnets"), list):
+        return unread
+    listed = {_subnet_id(e) for e in reply["subnets"]}
+    creatable = reply.get("creatable_subnets")
+    if subnet.strip() not in listed or (isinstance(creatable, list)
+                                        and subnet.strip() not in {_subnet_id(e) for e in creatable}):
+        return f"subnet {subnet.strip()} is not one the platform places realms on: choose Automatic or a subnet the wizard lists"
+    return ""
+
+
+def _end_interrupted_retries() -> None:
+    """After an upgrade no retry is still waiting for the registry: each job left "retrying" is failed again, and its
+    credits, which the registry may have taken again, are given back."""
+    for job in list(DeploymentJob.instances()):
+        if (job.status or "") == RETRYING:
+            job.status = "failed"
+            job.settlement_notified = 0
+            job.settlement_attempts = 0
+            jlog(job.name).warning("its retry was interrupted by an upgrade: failed again, its credits given back")
+            schedule_registry_settlement(job.name, success=False, reason="the retry was interrupted by an upgrade")
+
+
+def _recorded_stand(canister_ids: dict) -> str:
+    """The stand of the deployment that built the realm whose backend ``canister_ids`` names, as its job keeps it, or
+    "" when no job of this installer built it."""
+    backend = ((canister_ids or {}).get("backend") or "").strip()
+    if not backend:
+        return ""
+    for job in DeploymentJob.instances():
+        if (job.backend_canister_id or "") == backend and (job.status or "") == "completed":
+            try:
+                return ((json.loads(job.manifest_json or "{}").get("casals") or {}).get("stand") or "").strip()
+            except ValueError:
+                return ""
+    return ""
+
+
+def _stand_of_job(job) -> str:
+    """The Casals stand the job provisions into, as its manifest keeps it, or ""."""
+    try:
+        return str((json.loads(job.manifest_json or "{}").get("casals") or {}).get("stand") or "")
+    except ValueError:
+        return ""
+
+
+def _remember_deleted_job(job) -> None:
+    """Keep what the limit and an operator need of ``job`` before its row goes (``DeletedJob``)."""
+    label = public_job_label(job.name or "")
+    if DeletedJob["name", label] is None:
+        DeletedJob(name=label, requester=(job.caller_principal or "")[:64], status=(job.status or "")[:32],
+                   stand=_stand_of_job(job)[:128], backend_canister_id=(job.backend_canister_id or "")[:64],
+                   failed_at=int(job.completed_at or job.created_at or 0), deleted_at=now_s())
+    kept = sorted(DeletedJob.instances(), key=lambda d: int(d.deleted_at or 0))
+    for old in kept[:max(0, len(kept) - _DELETED_JOBS_KEPT)]:
+        old.delete()
+
+
+def _failed_in_the_last_day(requester: str) -> list:
+    """When ``requester``'s jobs failed in the last day, oldest first: the jobs that are there and the ones deleted."""
+    since = now_s() - _DAY_S
+    times = [int(j.completed_at or j.created_at or 0) for j in DeploymentJob.instances()
+             if (j.caller_principal or "") == requester and (j.status or "") in ("failed", "failed_verification")]
+    times += [int(d.failed_at or 0) for d in DeletedJob.instances()
+              if (d.requester or "") == requester and (d.status or "") in ("failed", "failed_verification")]
+    return sorted(t for t in times if t > since)
+
+
+def _requester_limit_problem(requester: str, new_job: bool) -> str:
+    """Why ``requester`` may not start a deployment now, or "": a job of theirs is in progress (``max_jobs_in_progress``
+    at once), or, for a new job (never a retry), ``max_failed_jobs_per_day`` of theirs failed in the last day. A
+    controller of the installer is not limited."""
+    requester = (requester or "").strip()
+    try:
+        if requester and ic.is_controller(Principal.from_str(requester)):
+            return ""
+    except Exception:
+        pass
+    cfg = _config()
+    mine = [j for j in DeploymentJob.instances() if (j.caller_principal or "") == requester]
+    in_progress = [j for j in mine if (j.status or "pending") not in _JOB_TERMINAL_STATUSES]
+    most = int(cfg.max_jobs_in_progress or 0)
+    if most and len(in_progress) >= most:
+        return (f"you have {len(in_progress)} deployment{'s' if len(in_progress) > 1 else ''} in progress; "
+                f"wait until {'they finish' if len(in_progress) > 1 else 'it finishes'}, then try again")
+    most_failed = int(cfg.max_failed_jobs_per_day or 0)
+    if new_job and most_failed:
+        failed = _failed_in_the_last_day(requester)
+        if len(failed) >= most_failed:
+            wait_h = max(1, -(-(failed[-most_failed] + _DAY_S - now_s()) // 3600))
+            return (f"{len(failed)} of your deployments failed in the last day: retry one of them from your "
+                    f"dashboard, or start a new one in about {wait_h} hour{'s' if wait_h > 1 else ''}")
+    return ""
+
+
 def _caller_may_report() -> bool:
     return can_report_on_job(
         caller=str(ic.caller()),
@@ -1944,17 +2318,49 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         requester = (manifest.get("requesting_principal") or str(ic.caller())).strip()
         canister_ids = manifest.get("canister_ids", {})
         caller_is_controller = ic.is_controller(ic.caller())
+        if not caller_is_controller:
+            # Before any call: the packages' list, the packages, the cycles check and the realm's own setting all read
+            # the installer's file registry, never a canister an ordinary request names.
+            for block in (manifest, manifest.get("infra") if isinstance(manifest.get("infra"), dict) else {}):
+                block.pop("file_registry_canister_id", None)
+            cfg = _config()
+            configured_over_manifest(
+                manifest, marketplace_id=configured_marketplace_id(), registry_id=(cfg.registry_principal or "").strip(),
+                portal_url=(cfg.portal_url or "").strip().rstrip("/"), platform=configured_gos_environment(),
+            )
+            network = manifest.get("network", "")  # the job keeps the network its realm records
         if not caller_is_controller and not names_only_own_canisters(
             named_ids=canister_ids,
             own_canister_ids=canisters_of_requester(list(DeploymentJob.instances()), requester),
         ):
             return ResultEnqueue(Err=ie("canister_ids may only name canisters of your own realms"))
 
+        # An order its list does not allow is refused here, so request_deployment answers with the reason before it
+        # holds any credits and no job is stored; the check runs again before the stand and after it.
+        problem = packages_lock.order_problem(manifest)
+        if not problem and not caller_is_controller:
+            problem = _requester_limit_problem(requester, new_job=True)
+        if not problem and not caller_is_controller:
+            problem = yield from _placement_problem(manifest.get("casals"))
+        if not problem:
+            problem = yield from _order_problem(manifest)
+        if problem:
+            return ResultEnqueue(Err=ie(problem))
+
         realm_info = manifest.get("realm", {})
         ext_count = len(realm_info.get("extensions") or [])
         codex_info = realm_info.get("codex")
         _log.info(f"enqueue: realm='{realm_name}' network={network} manifest_len={len(manifest_json)} extensions={ext_count} codex={bool(codex_info)}")
         _log.info(f"enqueue: realm_info keys={list(realm_info.keys())}")
+
+        # The job id's random part, before anything is stored: whoever holds the id may follow the job.
+        try:
+            secret = unwrap_call_result((yield management_canister.raw_rand()))
+        except Exception as e:
+            _log.error(f"enqueue: raw_rand failed: {e}")
+            secret = None
+        if not isinstance(secret, (bytes, bytearray, list)) or len(secret) < 16:
+            return ResultEnqueue(Err=ie("no random bytes for a job id; nothing was stored, try again"))
 
         epoch_s = ic.time() // 1_000_000_000
         # Manual UTC datetime from epoch — no stdlib time/datetime needed
@@ -1977,23 +2383,41 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
         if m <= 2:
             y += 1
         ts = "%04d%02d%02d%02d%02d%02d" % (y, m, d, hh, mm, ss)
-        job_id = new_job_id(timestamp=ts, realm_name=realm_name, requester=requester)
+        job_id = new_job_id(timestamp=ts, realm_name=realm_name, requester=requester, secret=bytes(secret))
         expected_hashes = manifest.get("expected_hashes", {})
-        casals_manifest = bool(manifest.get("casals"))
-        if casals_manifest:
+        cfg = _config()
+        cas = manifest.get("casals") if isinstance(manifest.get("casals"), dict) else None
+        if not caller_is_controller:
+            # Every job of an ordinary requester gets a stand of its own, in the configured section: one the job
+            # names, or one without a casals block (named after the realm), could be the platform's or another's.
+            # Of the block a request sends, only the founder's placement stays: a subnet or a subnet type, which
+            # _placement_problem checked. The section is the configured one and the stand is the job's own.
+            cas = {k: v for k, v in (cas or {}).items() if k in ("subnet", "subnet_type") and v}
+            cas["section"] = (cfg.casals_section or "Deployments").strip()
+            if (manifest.get("deploy_mode") or "").strip() == "upgrade":
+                cas["stand"] = _recorded_stand(canister_ids)
+                if not cas["stand"]:
+                    return ResultEnqueue(Err=ie(
+                        "no deployment of this installer built these canisters, so it has no stand to upgrade"))
+            else:
+                cas["stand"] = stand_for_new_job(requested="", realm_slug=_slugify(realm_name), job_id=job_id,
+                                                 enqueuer_is_controller=False)
+            manifest["casals"] = cas
+        elif cas is not None:
             # Stored with the job so every later pass (re-kick, retry, destroy) finds the same stand.
-            manifest["casals"]["stand"] = stand_for_new_job(
-                requested=manifest["casals"].get("stand"), realm_slug=_slugify(realm_name),
-                job_id=job_id, enqueuer_is_controller=caller_is_controller,
-            )
-            manifest_json = json.dumps(manifest, separators=(",", ":"))
+            cas["stand"] = stand_for_new_job(requested=cas.get("stand"), realm_slug=_slugify(realm_name),
+                                             job_id=job_id, enqueuer_is_controller=True)
+        casals_manifest = bool(manifest.get("casals"))
+        manifest_json = json.dumps(manifest, separators=(",", ":"))
+        problem = problem_before_build(manifest, manifest_json)
+        if problem:
+            return ResultEnqueue(Err=ie(problem))
         canister_ids = manifest.get("canister_ids") or {}
         expected_steps = _count_expected_steps(
             manifest,
             canister_ids.get("backend", ""),
             canister_ids.get("frontend", ""),
         )
-        cfg = _config()
         provision_via_casals = bool(int(cfg.provision_via_casals or 0))
 
         preflight_err = None
@@ -2002,10 +2426,16 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
             if preflight_err:
                 jlog(job_id).error(f"cycles preflight rejected: {preflight_err}")
 
-        # Checked after the preflight awaits, with none before the job is created: another
-        # enqueue may have taken this id meanwhile, and overwriting would repoint its canisters.
-        if DeploymentJob[job_id] is not None:
+        # Checked after the preflight awaits, with none before the job is created. Jobs of the same requester
+        # and realm name in the same second share a public label, and so a stand (stand_for_new_job): the
+        # second waits, as when they shared an id.
+        label = public_job_label(job_id)
+        if any(public_job_label(job.name or "") == label for job in DeploymentJob.instances()):
             return ResultEnqueue(Err=ie("a deployment with this job id already exists; retry in a second"))
+        # Again here, with no await before the job is stored: requests sent together all passed the first check.
+        busy = "" if caller_is_controller else _requester_limit_problem(requester, new_job=True)
+        if busy:
+            return ResultEnqueue(Err=ie(busy))
 
         if preflight_err:
             initial_status = "failed"
@@ -2022,8 +2452,10 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
                 error=preflight_err[:1990],
                 created_at=now_s(),
                 completed_at=now_s(),
+                enqueued_by_controller=1 if caller_is_controller else 0,
+                stand_claim="" if caller_is_controller else "pending",
             )
-            _upsert_job_ref(DeploymentJob[job_id])
+            _upsert_job_ref(DeploymentJob["name", job_id])
             schedule_registry_settlement(job_id, success=False, reason=preflight_err)
             return ResultEnqueue(Ok=EnqueueOk(
                 job_id=job_id, status=initial_status, realm_name=realm_name, network=network,
@@ -2041,8 +2473,10 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
             expected_frontend_wasm_hash=expected_hashes.get("frontend_wasm", ""),
             expected_step_count=expected_steps,
             created_at=now_s(),
+            enqueued_by_controller=1 if caller_is_controller else 0,
+            stand_claim="" if caller_is_controller else "pending",
         )
-        _upsert_job_ref(DeploymentJob[job_id])
+        _upsert_job_ref(DeploymentJob["name", job_id])
         has_hashes = bool(expected_hashes.get("backend_wasm") or expected_hashes.get("frontend_wasm"))
         jlog(job_id).info(f"enqueued for '{realm_name}' on {network} (extensions={ext_count}, codex={bool(codex_info)}, cli_hashes={has_hashes})")
         if should_kick_provision_on_enqueue(
@@ -2063,7 +2497,8 @@ def take_pre_upgrade_snapshot(args: text) -> Async[ResultTakeSnapshot]:
 
     Called by Casals or a controller before the backend WASM is installed.
     The snapshot is stored on the job so it can be loaded on failure or
-    deleted on success.
+    deleted on success. The ``backend_canister_id`` it is given is taken as the
+    job's, unchecked, because only Casals or a controller may call this.
     """
     try:
         params = json.loads(args)
@@ -2077,7 +2512,7 @@ def take_pre_upgrade_snapshot(args: text) -> Async[ResultTakeSnapshot]:
         if not _caller_may_report():
             return ResultTakeSnapshot(Err=ie("unauthorized: controller or Casals only"))
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultTakeSnapshot(Err=ie(f"unknown job_id: {job_id}"))
         if (job.status or "pending") != "pending":
@@ -2134,37 +2569,50 @@ def get_pending_deployments() -> ResultPendingJobs:
     except Exception as e:
         return ResultPendingJobs(Err=ie(str(e)))
 
+def _caller_may_follow(job) -> bool:
+    """``can_follow_job`` for the caller. A job the caller may not follow is answered as unknown."""
+    return can_follow_job(job_id=job.name or "", caller=str(ic.caller()), owner=job.caller_principal or "",
+                          is_controller=ic.is_controller(ic.caller()))
+
+
 @query
 def get_deployment_job_status(job_id: text) -> ResultJobIdStatus:
     try:
-        list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
-        if job is None:
+        job = DeploymentJob["name", job_id]
+        if job is None or not _caller_may_follow(job):
             return ResultJobIdStatus(Err=ie(f"unknown job_id: {job_id}"))
         return ResultJobIdStatus(Ok=_job_to_view(job))
     except Exception as e:
         return ResultJobIdStatus(Err=ie(str(e)))
+
+def _job_of_task(task):
+    """The job ``task`` belongs to (``task_owner_job``): the one it was made from, or for a task id of the old
+    wall-clock kind, for a controller only, the one found among every job."""
+    own = DeploymentJob["name", task.name[len("deploy_"):]] if (task.name or "").startswith("deploy_") else None
+    if own is not None:
+        return task_owner_job([own], task.name, task.target_canister_id)
+    if ic.is_controller(ic.caller()):
+        return task_owner_job(DeploymentJob.instances(), task.name, task.target_canister_id)
+    return None
+
 
 @query
 def get_deploy_task_status(job_id: text) -> ResultDeployTaskStatus:
     """Return the bootstrap/extension steps of a deployment job (if started).
 
     Takes a **job id**. A deploy task id is accepted too, since operators reach
-    for the id they see on the card; it is resolved back to its owning job.
+    for the id they see on the card; it is resolved back to its owning job, the
+    job it was made from (``deploy_task_id``). A task id of the old wall-clock
+    kind names no job: only for a controller is every job searched for its owner.
     """
     try:
-        list(DeploymentJob.instances())
-        list(DeployTask.instances())
-        list(DeployStep.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
-            direct = DeployTask[job_id]
+            direct = DeployTask["name", job_id]
             if direct is not None:
-                job = task_owner_job(
-                    DeploymentJob.instances(), direct.name, direct.target_canister_id,
-                )
-            if job is None:
-                return ResultDeployTaskStatus(Err=ie(f"unknown job_id: {job_id}"))
+                job = _job_of_task(direct)
+        if job is None or not _caller_may_follow(job):
+            return ResultDeployTaskStatus(Err=ie(f"unknown job_id: {job_id}"))
         task_id = (job.ext_deploy_task_id or "").strip()
         expected = int(job.expected_step_count or 0)
         if not task_id:
@@ -2175,7 +2623,7 @@ def get_deploy_task_status(job_id: text) -> ResultDeployTaskStatus:
                 completed_count=nat32(0),
                 total_count=nat32(expected),
             ))
-        task = DeployTask[task_id]
+        task = DeployTask["name", task_id]
         if task is None:
             return ResultDeployTaskStatus(Ok=DeployTaskView(
                 task_id=task_id,
@@ -2203,8 +2651,7 @@ def get_deployment_manifest(job_id: text) -> ResultJobManifest:
     """Return the deployment manifest JSON for a job (owner or controller)."""
     try:
         caller = str(ic.caller())
-        list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobManifest(Err=ie(f"unknown job_id: {job_id}"))
         if not can_view_deployment_manifest(
@@ -2249,7 +2696,7 @@ def list_deployment_jobs(offset: Opt[nat32] = None, limit: Opt[nat32] = None) ->
 
         jobs = []
         for ref in matched:
-            job = DeploymentJob[ref.name]
+            job = DeploymentJob["name", ref.name]
             if job is not None:
                 jobs.append(_job_to_view(job))
         return ResultJobsList(Ok=JobsListOk(jobs=jobs, count=nat32(total)))
@@ -2262,7 +2709,7 @@ def cancel_deployment(job_id: text) -> ResultJobCancel:
         if not _caller_is_registry_or_controller():
             return ResultJobCancel(Err=ie("unauthorized: controller or configured registry only"))
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobCancel(Err=ie(f"unknown job_id: {job_id}"))
         prev = job.status or "pending"
@@ -2279,6 +2726,30 @@ def cancel_deployment(job_id: text) -> ResultJobCancel:
         return ResultJobCancel(Err=ie(str(e)))
 
 
+@query
+def list_abandoned_stands() -> text:
+    """Controller-only: the stands no finished realm uses, newest first (``stand``, ``job``, ``requester``,
+    ``status``, ``backend_canister_id``, ``failed_at``, ``deleted_at``): those of jobs their owners deleted, and those
+    a failed or cancelled job built for itself (``deleted_at`` 0), whose realm may hold its founder's rights while
+    the job's credits were given back. Nothing removes such a stand; a retry that completes takes it off the list."""
+    if not ic.is_controller(ic.caller()):
+        return json.dumps({"success": False, "error": "unauthorized: controller only"})
+    rows = [
+        {"stand": d.stand or "", "job": d.name or "", "requester": d.requester or "", "status": d.status or "",
+         "backend_canister_id": d.backend_canister_id or "", "failed_at": int(d.failed_at or 0),
+         "deleted_at": int(d.deleted_at or 0)}
+        for d in DeletedJob.instances() if d.stand
+    ]
+    rows += [
+        {"stand": _stand_of_job(j), "job": public_job_label(j.name or ""), "requester": j.caller_principal or "",
+         "status": j.status or "", "backend_canister_id": j.backend_canister_id or "",
+         "failed_at": int(j.completed_at or j.created_at or 0), "deleted_at": 0}
+        for j in _jobs_with_status(*_JOB_DELETABLE_STATUSES) if (j.stand_claim or "") == "created"
+    ]
+    rows.sort(key=lambda r: r["deleted_at"] or r["failed_at"], reverse=True)
+    return json.dumps({"success": True, "stands": rows})
+
+
 @update
 def finalize_deployment(job_id: text) -> ResultJobCancel:
     """Controller-only: mark a job completed and clear residual step errors.
@@ -2291,7 +2762,7 @@ def finalize_deployment(job_id: text) -> ResultJobCancel:
         if not ic.is_controller(ic.caller()):
             return ResultJobCancel(Err=ie("unauthorized: controller only"))
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobCancel(Err=ie(f"unknown job_id: {job_id}"))
         prev = job.status or "pending"
@@ -2312,8 +2783,7 @@ def delete_deployment_job(job_id: text) -> ResultJobCancel:
     """Remove a terminal failed deployment record. Only the job owner may delete."""
     try:
         caller = str(ic.caller())
-        list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobCancel(Err=ie(f"unknown job_id: {job_id}"))
         if (job.caller_principal or "") != caller:
@@ -2321,9 +2791,13 @@ def delete_deployment_job(job_id: text) -> ResultJobCancel:
         prev = job.status or "pending"
         if prev not in _JOB_DELETABLE_STATUSES:
             return ResultJobCancel(Err=ie(f"cannot delete job with status '{prev}'"))
+        if _settlement_pending(job):  # its credits would never be given back
+            return ResultJobCancel(Err=ie("the failure is still being settled with the registry; "
+                                          "delete it in a few minutes"))
+        _remember_deleted_job(job)
         job.delete()
         _delete_job_ref(job_id)
-        jlog(job_id).info(f"deleted by owner ({caller})")
+        jlog(job_id).info("deleted by its owner")
         return ResultJobCancel(Ok=JobStatusAck(job_id=job_id, prev_status=prev, status="deleted", noop=False))
     except Exception as e:
         return ResultJobCancel(Err=ie(str(e)))
@@ -2345,7 +2819,7 @@ def _parse_registry_remove_result(raw) -> None:
         raw = raw.decode("utf-8", errors="replace")
     if isinstance(raw, str):
         try:
-            data = json.loads(raw)
+            data = reply_json.loads(raw)
             if isinstance(data, dict) and data.get("success") is False:
                 raise RuntimeError(str(data.get("error") or "registry remove failed"))
         except json.JSONDecodeError:
@@ -2369,12 +2843,12 @@ def _parse_ic_text_json(raw) -> dict:
         inner = s[1:s.rfind(")")].strip().rstrip(",").strip()
         if inner.startswith('"') and inner.endswith('"'):
             try:
-                inner_text = json.loads(inner)
+                inner_text = reply_json.loads(inner)
                 if isinstance(inner_text, str):
                     s = inner_text
             except json.JSONDecodeError:
                 pass
-    return json.loads(s or "{}")
+    return reply_json.loads(s or "{}")
 
 
 def _method_missing(error) -> bool:
@@ -2448,6 +2922,12 @@ def _destroy_realm_canisters_gen(job, job_id: text, backend_id: text, frontend_i
         raise RuntimeError(f"casals could not destroy all canisters: {errors}")
 
 
+# What the owner of a realm reads when the conductor will not destroy its stand: the installer holds no stand.delete,
+# and the stand's canisters belong to its baton once built. Nothing has changed by then.
+DESTROY_UNAVAILABLE = "Deleting a realm isn't available yet. Nothing was changed."
+_CONDUCTOR_KEEPS_THE_STAND = ("needs stand.delete", "not the conductor; the conductor cannot destroy it")
+
+
 @update
 def destroy_realm_job(job_id: text) -> Async[ResultJobCancel]:
     """Destroy an alpha-stage realm owned by the caller.
@@ -2459,8 +2939,7 @@ def destroy_realm_job(job_id: text) -> Async[ResultJobCancel]:
     """
     try:
         caller = str(ic.caller())
-        list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobCancel(Err=ie(f"unknown job_id: {job_id}"))
         if (job.caller_principal or "") != caller:
@@ -2480,7 +2959,13 @@ def destroy_realm_job(job_id: text) -> Async[ResultJobCancel]:
             ))
 
         frontend_id = (job.frontend_canister_id or "").strip()
-        yield from _destroy_realm_canisters_gen(job, job_id, backend_id, frontend_id)
+        try:
+            yield from _destroy_realm_canisters_gen(job, job_id, backend_id, frontend_id)
+        except RuntimeError as e:
+            if not any(reason in str(e) for reason in _CONDUCTOR_KEEPS_THE_STAND):
+                raise
+            jlog(job_id).warning(f"destroy refused by the conductor: {str(e)[:300]}")
+            return ResultJobCancel(Err=ie(DESTROY_UNAVAILABLE))
 
         reg_id = (job.registry_canister_id or "").strip()
         if reg_id:
@@ -2490,7 +2975,7 @@ def destroy_realm_job(job_id: text) -> Async[ResultJobCancel]:
 
         job.delete()
         _delete_job_ref(job_id)
-        jlog(job_id).info(f"destroyed alpha realm by owner ({caller})")
+        jlog(job_id).info("destroyed alpha realm at its owner's request")
         return ResultJobCancel(Ok=JobStatusAck(
             job_id=job_id, prev_status=prev, status="destroyed", noop=False,
         ))
@@ -2508,7 +2993,7 @@ def report_deployment_failure(args: text) -> ResultReportFailure:
         if not _caller_may_report():
             return ResultReportFailure(Err=ie("unauthorized: controller or Casals only"))
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultReportFailure(Err=ie(f"unknown: {job_id}"))
         prev = job.status or "pending"
@@ -2557,7 +3042,7 @@ def _casals_ok(call_result):
     """Unwrap a CasalsService CallResult into its parsed JSON dict, raising on a
     transport error or a Casals-level {"ok": false}."""
     text_resp = unwrap_call_result(call_result)
-    data = json.loads(text_resp if isinstance(text_resp, str) else json.dumps(text_resp))
+    data = reply_json.loads(text_resp if isinstance(text_resp, str) else json.dumps(text_resp))
     if isinstance(data, dict) and data.get("ok") is False:
         raise RuntimeError(f"casals: {data.get('error', 'unknown error')}")
     return data
@@ -2635,7 +3120,7 @@ def get_casals_config() -> ResultCasalsConfig:
 
 def _mark_provision_failed(job_id: str, reason: str):
     try:
-        j = DeploymentJob[job_id]
+        j = DeploymentJob["name", job_id]
         if j:
             _fail_job(j, reason or "deployment failed")
     except Exception:
@@ -2680,7 +3165,7 @@ def _reconcile_stranded_extension_jobs() -> None:
                 continue
             recorded = (job.ext_deploy_task_id or "").strip()
             reason = extensions_stall_reason(
-                task=DeployTask[recorded] if recorded else None,
+                task=DeployTask["name", recorded] if recorded else None,
                 backend_canister_id=job.backend_canister_id or "",
                 recorded_task_id=recorded,
                 now_s=now_s(),
@@ -2778,7 +3263,7 @@ def _provision_via_casals_gen(job_id: str):
         raise RuntimeError("casals_canister_id not configured")
 
     list(DeploymentJob.instances())
-    job = DeploymentJob[job_id]
+    job = DeploymentJob["name", job_id]
     if job is None:
         raise RuntimeError(f"unknown job_id: {job_id}")
     status = job.status or "pending"
@@ -2833,28 +3318,31 @@ def _provision_via_casals_body(job_id: str, job: DeploymentJob, cfg: InstallerCo
 
     casals = CasalsService(Principal.from_str(casals_id))
 
-    file_registry_id = resolve_file_registry_id(
-        manifest,
-        network=network,
-        configured_id=(cfg.file_registry_id or "").strip() or configured_file_registry_id(network),
-    )
     tree_res: CallResult = yield casals.orchestra_get(json.dumps({"stand": stand}))
     tree = _casals_ok(tree_res)
     # Once declared, the stand's creation cost is already spent; re-checking it on every re-kick fails healthy jobs.
     if not stand_declared(tree, stand):
-        cycles_res: CallResult = yield casals.cycles_get(json.dumps({"canister": FILE_REGISTRY_CANISTER_NAME}))
-        preflight_err = check_cycles_preflight(
-            parse_cycles_report(unwrap_call_result(cycles_res)),
-            casals_canister_id=casals_id,
-            required_conductor_cycles=estimate_conductor_cycles_required(manifest),
-            file_registry_id=file_registry_id,
-            file_registry_min_cycles=configured_cycle_threshold_cycles(),
-        )
+        # The check enqueue_deployment ran, on the same file registry: the stored manifest names one only when a
+        # controller enqueued the job.
+        preflight_err = yield from _cycles_preflight_gen(manifest, cfg)
         if preflight_err:
             raise RuntimeError(preflight_err)
+        # What the list and the order decide is checked before a canister exists; the same check runs again once the
+        # stand is built (_start_extensions_for_job), for a list that stopped being readable and for a resumed job.
+        problem = yield from _order_problem(manifest)
+        if problem:
+            jlog(job_id).error(problem)
+            _fail_job(job, problem)
+            return _provision_ok_for_job(job_id, job)
 
     # 1. Declare the stand. Idempotent: on an existing stand this is a member
     # union and answers created=false, so a re-kick converges instead of failing.
+    # The job is read again first: it may have been cancelled or failed during the awaits above, and then nothing
+    # is built for it.
+    current = DeploymentJob["name", job_id]
+    if current is None or (current.status or "pending") not in ("pending", "provisioning"):
+        jlog(job_id).info(f"job is {current.status if current else 'gone'}: no stand is declared for it")
+        return _provision_ok_for_job(job_id, current or job)
     stand_args = build_stand_create_args(section, stand, f"realm {realm_name}", subnet, subnet_type)
     stand_res: CallResult = yield casals.stand_create(json.dumps(stand_args))
     created = _casals_ok(stand_res).get("created")
@@ -2862,6 +3350,15 @@ def _provision_via_casals_body(job_id: str, job: DeploymentJob, cfg: InstallerCo
         f"stand '{stand}' declared in '{section}' (created={created}, "
         f"subnet={subnet or '–'}, subnet_type={subnet_type or '–'})"
     )
+    owner = DeploymentJob["name", job_id] or job
+    if (owner.stand_claim or "") == "pending":
+        if created is True:
+            owner.stand_claim = "created"
+        else:
+            reason = f"stand '{stand}' existed before this job; it is not this job's: nothing was recorded"
+            _fail_job(owner, reason)
+            jlog(job_id).error(reason)
+            return _provision_ok_for_job(job_id, owner)
 
     # 2. Wait until the conductor has installed the canisters and finished
     # uploading the frontend. ``installed`` is only the wasm. ``built`` is
@@ -2902,9 +3399,9 @@ def _provision_via_casals_body(job_id: str, job: DeploymentJob, cfg: InstallerCo
     job.backend_canister_id = backend_id
     job.frontend_canister_id = frontend_id
     # Reached only after stand_build_gate says built, so the frontend files
-    # including /index.html have been synced.
-    job.wasm_verified = 1
-    job.frontend_wasm_verified = 1
+    # including /index.html have been synced. The modules are the sheet's; their hashes are not compared here.
+    job.wasm_verified = NOT_CHECKED
+    job.frontend_wasm_verified = NOT_CHECKED
     job.assets_verified = 1
     job.registry_canister_id = job.registry_canister_id or (manifest.get("registry_canister_id") or "").strip()
     jlog(job_id).info(
@@ -2955,8 +3452,7 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
     """
     try:
         caller = str(ic.caller())
-        list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultProvision(Err=ie(f"unknown job_id: {job_id}"))
         is_owner = (job.caller_principal or "") == caller
@@ -2965,22 +3461,50 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
         prev = (job.status or "pending").lower()
         if prev != "failed":
             return ResultProvision(Err=ie(f"cannot retry job with status '{prev}'"))
+        if not ic.is_controller(ic.caller()):
+            busy = _requester_limit_problem(job.caller_principal or "", new_job=False)
+            if busy:
+                return ResultProvision(Err=ie(busy))
         if _settlement_pending(job):
             # The failure's refund may still arrive after the hold is taken again.
             return ResultProvision(Err=ie("the failure is still being settled with the registry; retry in a few minutes"))
+        # The turn is the job's before the registry is asked: "retrying" counts as in progress, the heartbeat does not
+        # pick it up, and the job is neither deleted nor retried again until the registry has answered. So nothing
+        # refuses the retry once the registry has taken the credits again. A new run starts: a settlement armed for an
+        # earlier one changes nothing from now on.
+        job.status = RETRYING
+        job.retries = int(job.retries or 0) + 1
         reg_id = (job.registry_canister_id or "").strip()
-        if reg_id:
+        if reg_id and not int(job.enqueued_by_controller or 0):  # a controller's job holds no credits
             registry = RealmRegistryService(Principal.from_str(reg_id))
-            result = yield registry.deployment_retried(job_id, (job.caller_principal or "").strip())
-            _registry_accepted(result)
-        list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
-        if job is None or (job.status or "").lower() != "failed":
+            try:
+                result = yield registry.deployment_retried(job_id, (job.caller_principal or "").strip())
+                reply = reply_json.loads(unwrap_call_result(result) or "{}")
+            except Exception as e:
+                # No answer: the registry may have taken the credits again. The job fails again and its failure is
+                # settled, which gives them back if it did and does nothing if it did not.
+                back = DeploymentJob["name", job_id]
+                if back is not None and (back.status or "") == RETRYING:
+                    back.status = "failed"
+                    back.settlement_notified = 0
+                    back.settlement_attempts = 0
+                    schedule_registry_settlement(job_id, success=False,
+                                                 reason="the retry got no answer from the registry")
+                return ResultProvision(Err=ie(f"the registry did not answer the retry ({str(e)[:200]}); "
+                                              "nothing was retried, and any credits it took are given back"))
+            if not (isinstance(reply, dict) and reply.get("success")):
+                back = DeploymentJob["name", job_id]
+                if back is not None and (back.status or "") == RETRYING:
+                    back.status = "failed"  # the registry refused and took nothing: the job is as it was
+                return ResultProvision(Err=ie(str((reply or {}).get("error") or "the registry refused")))
+        job = DeploymentJob["name", job_id]
+        if job is None or (job.status or "") != RETRYING:  # a controller acted on it meanwhile
             return ResultProvision(Err=ie("the job changed while the retry was being settled; look again"))
         # The next outcome settles again. Same job_id; keep last error so the
         # card can show auto/manual retry.
         job.settlement_notified = 0
         job.settlement_attempts = 0
+        job.settlement_due = 0
         job.status = "provisioning"
         _schedule_provision_kick(job_id, 0)
         return ResultProvision(Ok=_provision_ok_for_job(job_id, job))
@@ -3025,7 +3549,7 @@ def report_canister_ready(args: text) -> Async[ResultReportReady]:
         if not _caller_may_report():
             return ResultReportReady(Err=ie("unauthorized: controller or Casals only"))
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultReportReady(Err=ie(f"unknown: {job_id}"))
         if (job.status or "pending") != "pending":
@@ -3058,8 +3582,7 @@ def report_canister_ready(args: text) -> Async[ResultReportReady]:
 
         wasm_verified = False
         if deploy_scope == "frontend_only" or not backend_id:
-            job.wasm_verified = 1
-            wasm_verified = True
+            job.wasm_verified = NOT_CHECKED  # no backend to compare
         else:
             try:
                 status_call: CallResult = yield management_canister.canister_status(
@@ -3072,10 +3595,10 @@ def report_canister_ready(args: text) -> Async[ResultReportReady]:
                     expected = (job.expected_wasm_hash or "").lower()
                     if expected and expected != actual.lower():
                         job.wasm_verified = -1
-                        job.status = "failed_verification"
-                        job.error = f"WASM mismatch: expected {expected}, got {actual}"
-                        job.completed_at = now_s()
-                        schedule_registry_settlement(job_id, success=False, reason=job.error)
+                        if _set_job_status(job, "failed_verification"):  # unless it ended during the read
+                            job.error = f"WASM mismatch: expected {expected}, got {actual}"
+                            job.completed_at = now_s()
+                            schedule_registry_settlement(job_id, success=False, reason=job.error)
                         return ResultReportReady(Ok=ReportReadyOk(
                             job_id=job_id, status="failed_verification", wasm_verified=False,
                             actual_wasm_hash=actual, extensions_started=False,
@@ -3084,11 +3607,9 @@ def report_canister_ready(args: text) -> Async[ResultReportReady]:
                     job.wasm_verified = 1
                     wasm_verified = True
                 else:
-                    job.wasm_verified = 1
-                    wasm_verified = True
+                    job.wasm_verified = NOT_CHECKED  # no module hash to compare
             except Exception:
-                job.wasm_verified = 1
-                wasm_verified = True
+                job.wasm_verified = NOT_CHECKED  # its status could not be read: nothing was compared
 
         return ResultReportReady(Ok=ReportReadyOk(
             job_id=job_id, status=job.status, wasm_verified=wasm_verified,
@@ -3099,7 +3620,7 @@ def report_canister_ready(args: text) -> Async[ResultReportReady]:
     except Exception as e:
         if job_id:
             try:
-                j = DeploymentJob[job_id]
+                j = DeploymentJob["name", job_id]
                 if j and (j.status or "") not in _JOB_TERMINAL_STATUSES:
                     j.status = "failed"
                     j.error = str(e)[:1990]
@@ -3121,7 +3642,7 @@ def report_frontend_verified(args: text) -> Async[ResultReportFrontend]:
         if not _caller_may_report():
             return ResultReportFrontend(Err=ie("unauthorized: controller or Casals only"))
         list(DeploymentJob.instances())
-        job = DeploymentJob[job_id]
+        job = DeploymentJob["name", job_id]
         if job is None:
             return ResultReportFrontend(Err=ie(f"unknown: {job_id}"))
         if (job.status or "") in _JOB_TERMINAL_STATUSES:
@@ -3147,21 +3668,19 @@ def report_frontend_verified(args: text) -> Async[ResultReportFrontend]:
                     expected_fe = (job.expected_frontend_wasm_hash or "").lower()
                     if expected_fe and expected_fe != actual_fe.lower():
                         job.frontend_wasm_verified = -1
-                        job.status = "failed_verification"
-                        job.error = f"frontend WASM mismatch: expected {expected_fe}, got {actual_fe}"[:1990]
-                        job.completed_at = now_s()
-                        schedule_registry_settlement(job_id, success=False, reason=job.error)
+                        if _set_job_status(job, "failed_verification"):  # unless it ended during the read
+                            job.error = f"frontend WASM mismatch: expected {expected_fe}, got {actual_fe}"[:1990]
+                            job.completed_at = now_s()
+                            schedule_registry_settlement(job_id, success=False, reason=job.error)
                         failed = True
                     else:
                         job.frontend_wasm_verified = 1
                         fe_wasm_verified = True
                 else:
-                    job.frontend_wasm_verified = 1
-                    fe_wasm_verified = True
+                    job.frontend_wasm_verified = NOT_CHECKED  # no module hash to compare
             except Exception as fe_err:
-                jlog(job_id).error(f"frontend WASM verification error: {fe_err}")
-                job.frontend_wasm_verified = 1
-                fe_wasm_verified = True
+                jlog(job_id).error(f"frontend WASM not checked: {fe_err}")
+                job.frontend_wasm_verified = NOT_CHECKED
 
         # --- Verify assets hash ---
         if not failed:
@@ -3169,10 +3688,10 @@ def report_frontend_verified(args: text) -> Async[ResultReportFrontend]:
             expected = (job.expected_assets_hash or "").strip().lower()
             if expected and assets_hash and expected != assets_hash:
                 job.assets_verified = -1
-                job.status = "failed_verification"
-                job.error = f"assets mismatch: expected {expected}, got {assets_hash}"[:1990]
-                job.completed_at = now_s()
-                schedule_registry_settlement(job_id, success=False, reason=job.error)
+                if _set_job_status(job, "failed_verification"):  # unless it ended while the frontend was read
+                    job.error = f"assets mismatch: expected {expected}, got {assets_hash}"[:1990]
+                    job.completed_at = now_s()
+                    schedule_registry_settlement(job_id, success=False, reason=job.error)
                 failed = True
             else:
                 job.assets_verified = 1
@@ -3183,9 +3702,10 @@ def report_frontend_verified(args: text) -> Async[ResultReportFrontend]:
                     f"frontend verified: has_codex_block={has_codex}, "
                     f"realm_info keys={list(realm_info.keys())}"
                 )
-                job.status = "extensions"
-                jlog(job_id).info("entering bootstrap/extensions phase")
-                yield from _start_extensions_for_job(job, manifest)
+                # The job may have ended while its frontend was read: a terminal status is final.
+                if _set_job_status(job, "extensions"):
+                    jlog(job_id).info("entering bootstrap/extensions phase")
+                    yield from _start_extensions_for_job(job, manifest)
 
         return ResultReportFrontend(Ok=ReportFrontendOk(
             job_id=job_id, status=job.status or "",
@@ -3200,6 +3720,9 @@ def report_frontend_verified(args: text) -> Async[ResultReportFrontend]:
 @query
 def get_canister_logs(from_entry: Opt[nat] = None, max_entries: Opt[nat] = None,
                       min_level: Opt[text] = None, logger_name: Opt[text] = None) -> Vec[PublicLogEntry]:
+    """The installer's application log, for controllers. Anyone else gets an empty list: the type has no error."""
+    if not ic.is_controller(ic.caller()):
+        return []
     return [PublicLogEntry(timestamp=l["timestamp"], level=l["level"],
                            logger_name=l["logger_name"], message=l["message"], id=l["id"])
             for l in _get_canister_logs(from_entry=from_entry, max_entries=max_entries,

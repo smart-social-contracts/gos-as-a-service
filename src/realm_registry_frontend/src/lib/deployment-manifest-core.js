@@ -115,8 +115,8 @@ export function escapedManifestSize(manifest) {
  */
 export function buildRealmDeploymentManifest(formData, network, config = {}, options = {}) {
   const name = (formData.name || '').trim();
-  const deployVersion =
-    options.deployVersion || formData.deploy_version || config.default_deploy_version || 'main';
+  // The catalog's spelling, in both fields: the registry compares them as text and looks the version's list up by it.
+  const deployVersion = String(options.deployVersion || formData.deploy_version || '').trim();
   const useCasals = options.useCasals !== false;
 
   const realm = {
@@ -131,15 +131,14 @@ export function buildRealmDeploymentManifest(formData, network, config = {}, opt
   };
 
   const gosImplId = formData.gos_implementation || 'realms-gos';
-  const normalizedVersion = normalizeDeployVersion(deployVersion);
 
   const manifest = {
     name,
     network: network || '',
     deploy_mode: 'install',
     deploy_scope: 'both',
-    deploy_version: normalizedVersion,
-    gos: buildGosManifestBlock(gosImplId, deployVersion),
+    deploy_version: deployVersion,
+    gos: { ...buildGosManifestBlock(gosImplId, deployVersion), version: deployVersion },
     realm,
   };
 

@@ -4,9 +4,9 @@ and the canisters that deployment jobs of more than one requester claim.
 
     REGISTRY_BACKEND=<id> REALM_INSTALLER=<id> python3 scripts/audit_slugs.py --network ic --identity <controller>
 
-Read-only: both canisters are read through their `__browse__` query. It is
-controller-only (basilisk's guard_against_non_controllers), so --identity is
-required and must be a controller of both canisters. The portal iframes a slug's
+Read-only: both canisters are read through `__shell__`, which answers only a
+controller, so --identity is required and must be a controller of both
+canisters. The code it runs only reads rows and prints them. The portal iframes a slug's
 `frontend_canister_id` and delegates the visitor's login to it, so every slug
 must point at the realm and frontend a deployment job created (audit C1). Slugs
 listed here need a look: a hijack, or an older realm whose job record is gone.
@@ -24,48 +24,48 @@ import os
 import subprocess
 import sys
 
-# The StableBTreeMap each canister's database lives in, named as in its main.py.
-REGISTRY_MAP = "storage"
-INSTALLER_MAP = "_db_storage"
-PAGE_SIZE = 1000
+# Rows per `__shell__` call; each row is printed with only the fields the audit reads.
+PAGE_SIZE = 200
+SLUG_FIELDS = ("slug", "realm_id", "frontend_canister_id", "claimed_by")
+JOB_FIELDS = ("backend_canister_id", "frontend_canister_id", "caller_principal")
+
+# Runs inside the canister: prints up to `count` rows from id `from_id` on, each as [id, {field: value}].
+PAGE_CODE = """import json
+from ic_python_db import Database
+db = Database.get_instance()
+rows = db.load_page({type_name!r}, {from_id}, {count})
+print(json.dumps({{"rows": [[i, {{k: d.get(k) for k in {fields!r}}}] for i, d in rows]}}))
+"""
 
 
-def browse(canister: str, query: dict, network: str, identity: str | None) -> dict:
-    """One `__browse__` query; returns the decoded JSON reply."""
-    candid_text = json.dumps(query).replace("\\", "\\\\").replace('"', '\\"')
-    cmd = ["icp", "canister", "call", canister, "__browse__", f'("{candid_text}")']
-    cmd += ["--query", "--json", "-n", network]
-    if identity:
-        cmd += ["--identity", identity]
+def shell(canister: str, code: str, network: str, identity: str) -> dict:
+    """Run *code* in the canister's `__shell__`; returns what it printed, decoded as JSON."""
+    candid_text = code.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+    cmd = ["icp", "canister", "call", canister, "__shell__", f'("{candid_text}")']
+    cmd += ["--json", "-n", network, "--identity", identity]
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if result.returncode:
-        raise SystemExit(f"__browse__ on {canister} failed: {result.stderr.strip()[-400:]}")
+        raise SystemExit(f"__shell__ on {canister} failed: {result.stderr.strip()[-400:]}")
     reply = json.loads(result.stdout)
     while isinstance(reply, str):
-        reply = json.loads(reply)
-    if "error" in reply:
-        raise SystemExit(f"__browse__ on {canister}: {reply['error']} {reply.get('available', '')}")
+        try:
+            reply = json.loads(reply)
+        except json.JSONDecodeError:
+            raise SystemExit(f"__shell__ on {canister} printed: {reply.strip()[-400:]}")
     return reply
 
 
-def entities(canister: str, map_name: str, type_name: str, network: str, identity: str | None) -> list:
-    """Every stored entity of *type_name*, as the dict the database saved."""
-    prefix = f"{type_name}@"
+def entities(canister: str, type_name: str, fields: tuple, network: str, identity: str) -> list:
+    """Every stored entity of *type_name*, with only *fields*."""
     found = []
-    offset = 0
+    from_id = 1
     while True:
-        page = browse(
-            canister,
-            {"action": "items", "map": map_name, "offset": offset, "limit": PAGE_SIZE},
-            network,
-            identity,
-        )
-        for key, value in page["result"]:
-            if key.startswith(prefix):
-                found.append(json.loads(value))
-        offset += PAGE_SIZE
-        if offset >= page["total"]:
+        code = PAGE_CODE.format(type_name=type_name, from_id=from_id, count=PAGE_SIZE, fields=list(fields))
+        page = shell(canister, code, network, identity)
+        found += [row for _, row in page["rows"]]
+        if len(page["rows"]) < PAGE_SIZE:
             return found
+        from_id = int(page["rows"][-1][0]) + 1
 
 
 def unverified_slugs(slugs: list, jobs: list) -> list:
@@ -104,8 +104,8 @@ def main() -> int:
     if missing:
         sys.exit(f"set {', '.join(missing)} (ids from `casals export`)")
 
-    slugs = entities(os.environ["REGISTRY_BACKEND"], REGISTRY_MAP, "SlugRecord", args.network, args.identity)
-    jobs = entities(os.environ["REALM_INSTALLER"], INSTALLER_MAP, "DeploymentJob", args.network, args.identity)
+    slugs = entities(os.environ["REGISTRY_BACKEND"], "SlugRecord", SLUG_FIELDS, args.network, args.identity)
+    jobs = entities(os.environ["REALM_INSTALLER"], "DeploymentJob", JOB_FIELDS, args.network, args.identity)
     suspicious = unverified_slugs(slugs, jobs)
     shared = shared_canisters(jobs)
 

@@ -104,14 +104,12 @@ Run `apply` before destroying a previous portal frontend; see
 ## Content, after `up`
 
 The installer fetches a new realm's codex and extensions from this orchestra's
-`file-registry` (`installer.config.file_registry_id`), and the portal stores
-user branding there. `casals up` leaves it empty; the sheet grants what its
-writers need (config rows on `file-registry`):
+`file-registry` (`installer.config.file_registry_id`). `casals up` leaves it
+empty; only a principal with an explicit grant can publish there, and the sheet
+grants two (config rows on `file-registry`):
 
 - `grant_publish {namespace: "*"}` → the operator: `realms files publish` may
   write every `ext/…` / `codex/…` namespace.
-- `set_config {auto_grant_publishers: true}`: a portal user's branding upload
-  (signed by the user) creates its namespace and makes them its publisher.
 - `grant_publish {namespace: "_approvers"}` → the Realms marketplace, whose
   `review_listing` stamps approvals on the registry a listing names.
 

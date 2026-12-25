@@ -73,7 +73,6 @@ export const CONFIG = {
 		'',
 	default_deploy_queue_network: network,
 	deploy_release_tag: viteEnv.VITE_DEPLOY_RELEASE_TAG || 'v0.4.0',
-	default_deploy_version: viteEnv.VITE_DEFAULT_DEPLOY_VERSION || 'main',
 	casals_section: viteEnv.VITE_CASALS_SECTION || 'Deployments',
 	deploy_release_checksums: {
 		'realm_backend.wasm.gz':

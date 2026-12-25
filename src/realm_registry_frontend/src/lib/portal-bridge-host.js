@@ -3,7 +3,7 @@ import { createQuarterVerifier } from '$lib/delegation-targets.js';
 import { createSessionHandover } from '$lib/session-handover.js';
 import { getIdentity } from '$lib/auth.js';
 import { CONFIG } from '$lib/config.js';
-import { portalPath } from '$lib/federation.js';
+import { portalPath, realmFrameOrigin } from '$lib/federation.js';
 
 const BRIDGE_VERSION = '1';
 
@@ -23,6 +23,10 @@ function platformCanisterIds() {
 
 /**
  * Host-side portal bridge: MessageChannel handshake + scoped delegation to iframe.
+ *
+ * The channel, and with it the session, goes to the realm's own origin only (`realmFrameOrigin`, from the
+ * frontend canister the registry records), and only a `bridge:hello` from that origin starts one. While the frame
+ * holds a page from anywhere else, the browser delivers nothing to it.
  * @param {HTMLIFrameElement} iframe
  * @param {{ slug: string, backendCanisterId: string, frontendCanisterId: string, env?: string }} realm
  *   as recorded by the registry.
@@ -44,6 +48,7 @@ function platformCanisterIds() {
 export function attachPortalBridge(iframe, realm, opts = {}) {
 	let port = null;
 	let disposed = false;
+	const realmOrigin = realmFrameOrigin(realm.frontendCanisterId);
 	const handover = createSessionHandover({
 		getIdentity,
 		createVerifier: () => createQuarterVerifier(realm.backendCanisterId, platformCanisterIds()),
@@ -149,7 +154,7 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 	}
 
 	function handshake() {
-		if (disposed || !iframe?.contentWindow) return;
+		if (disposed || !realmOrigin || !iframe?.contentWindow) return;
 		// Fresh channel each attempt: a transferred port is consumed with its
 		// postMessage, so a handshake the iframe missed (listener not yet
 		// attached during hydration) also loses the port.
@@ -172,7 +177,7 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 		});
 		iframe.contentWindow.postMessage(
 			{ type: 'bridge:init', port: channel.port2, version: BRIDGE_VERSION },
-			'*',
+			realmOrigin,
 			[channel.port2]
 		);
 	}
@@ -183,6 +188,7 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 	const onWindowMessage = (event) => {
 		if (disposed) return;
 		if (event.source !== iframe?.contentWindow) return;
+		if (event.origin !== realmOrigin) return;
 		if (event.data?.type !== 'bridge:hello') return;
 		handshake();
 	};

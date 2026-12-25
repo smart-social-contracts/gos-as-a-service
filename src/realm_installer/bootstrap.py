@@ -10,6 +10,7 @@ launches the realm (``setup_launch``) themselves.
 import json
 
 from deploy_resume import coerce_realm_json
+from principal_text import is_canonical_principal
 from installer_config import (
     configured_file_registry_id,
     configured_gos_environment,
@@ -36,10 +37,6 @@ CASALS_FIELDS = ("conductor_canister_id", "casals_stand")
 # the setup-time ``founder`` profile and ``setup_launch`` removes it, so without this the creator of
 # a realm would end up a plain member.
 FOUNDER_ADMIN_PROFILE = "admin"
-
-# GOS packages carry no marketplace approval the realm could check, so a
-# founding install that kept the realm's default policy would refuse them all.
-RELAX_TRUST_POLICY_STEP = {"step": "trust_policy", "require_marketplace_approval": False}
 
 # Package step kind -> (realm operation, argument naming the package).
 PACKAGE_INSTALL_OPS = {
@@ -144,6 +141,15 @@ def setup_install_args(manifest: dict, backend_id: str) -> dict:
     }
 
 
+# The step-argument fields that name a person. A step keeps them; its log lines leave them out.
+PERSON_FIELDS = ("founder", "creator_principal")
+
+
+def step_args_for_log(args: dict) -> dict:
+    """A step's arguments without the fields that name a person."""
+    return {k: v for k, v in args.items() if k not in PERSON_FIELDS}
+
+
 def founder_error(founder: str) -> str:
     """Why ``founder`` cannot be the realm's founder, or ""."""
     founder = (founder or "").strip()
@@ -151,6 +157,8 @@ def founder_error(founder: str) -> str:
         return "no founder: the manifest has neither founder nor requesting_principal"
     if founder == ANONYMOUS_PRINCIPAL:
         return "the anonymous principal cannot found a realm"
+    if not is_canonical_principal(founder):
+        return "the founder is not a principal in its text form"
     return ""
 
 
@@ -220,6 +228,87 @@ def realm_test_mode_payload(test_flags) -> dict:
     return {"step": "realm", "test_mode": bool(test_flags.get("test_mode")), "test_flags": switches}
 
 
+# A job keeps its manifest in a field of this many characters, and the realm's name in one of NAME_MAX.
+MANIFEST_MAX = 8190
+NAME_MAX = 128
+
+
+def named_realm(manifest: dict) -> dict:
+    """The manifest's ``realm`` block with the name the realm gets: ``realm.display_name``, ``realm.name``, or else
+    the manifest's top-level ``name``."""
+    realm_info = manifest.get("realm") if isinstance(manifest.get("realm"), dict) else {}
+    named = dict(realm_info)
+    if not (named.get("display_name") or named.get("name")):
+        top = manifest.get("name")
+        if isinstance(top, str) and top.strip():
+            named["name"] = top.strip()
+    return named
+
+
+def registered_name(manifest: dict):
+    """The name the realm gets and the registry lists it under (``named_realm``); not checked."""
+    named = named_realm(manifest)
+    return named.get("display_name") or named.get("name", "")
+
+
+# What the installer reads of a manifest once the stand is built (the deploy task and registration), as text or as an
+# object. Anything else there failed the job after its canisters existed, so it is refused before.
+_TEXTS_READ_AFTER_BUILD = ("network", "realm_registry_canister_id", "marketplace_canister_id",
+                           "file_registry_canister_id", "founder", "requesting_principal")
+_OBJECTS_READ_AFTER_BUILD = {
+    "infra": ("marketplace_canister_id", "file_registry_canister_id"),
+    "federation": ("slug", "portal_url"),
+    "branding": ("namespace", "file_registry_canister_id"),
+}
+
+
+def _shape_problem(manifest: dict) -> str:
+    """Which field the installer reads after the build is neither absent nor of the kind it reads, or ""."""
+    for field in _TEXTS_READ_AFTER_BUILD:
+        if manifest.get(field) is not None and not isinstance(manifest[field], str):
+            return f"{field} is not text"
+    for block, texts in _OBJECTS_READ_AFTER_BUILD.items():
+        value = manifest.get(block)
+        if value is None:
+            continue
+        if not isinstance(value, dict):
+            return f"{block} is not an object"
+        for field in texts:
+            if value.get(field) is not None and not isinstance(value[field], str):
+                return f"{block}.{field} is not text"
+    files = (manifest.get("branding") or {}).get("files")
+    if files is not None and not (isinstance(files, dict) and all(isinstance(v, str) for v in files.values())):
+        return "branding.files is not an object of texts"
+    return ""
+
+
+def problem_before_build(manifest: dict, manifest_json: str) -> str:
+    """Why a deployment would fail once its stand is built, found before any canister exists, or "": a manifest
+    longer than a job keeps, a field the installer reads after the build that is not text or an object as it reads
+    it (``_shape_problem``), a founder that cannot found the realm (``founder_error``), a realm with no name or a name
+    of more than NAME_MAX characters (the registry lists every realm by its name), or on Realms GOS texts that are
+    not text (the realm refuses them when the installer names it)."""
+    if len(manifest_json) > MANIFEST_MAX:
+        return (f"the deployment's manifest is {len(manifest_json)} characters; a deployment keeps at most "
+                f"{MANIFEST_MAX}: nothing was built")
+    shape = _shape_problem(manifest) or founder_error(resolve_founder(manifest))
+    if shape:
+        return f"{shape}: nothing was built"
+    name = registered_name(manifest)
+    if not isinstance(name, str) or not name.strip():
+        return ("the realm has no name (realm.display_name, realm.name, or the manifest's name): "
+                "nothing was built")
+    if len(name) > NAME_MAX:
+        return f"the realm's name is {len(name)} characters; at most {NAME_MAX}: nothing was built"
+    if not uses_realms_bootstrap(manifest):
+        return ""
+    identity = realm_identity_payload(named_realm(manifest))
+    for field in ("manifesto", "welcome_message"):
+        if not isinstance(identity[field], str):
+            return f"realm.{field} is not text: nothing was built"
+    return ""
+
+
 def realm_identity_payload(realm_info: dict) -> dict:
     """``setup_step`` realm with the realm's name, manifesto and welcome message.
 
@@ -249,6 +338,50 @@ def realm_unlisted_payload(realm_info: dict) -> dict:
     that a release whose realm does not know the setting refuses only this step: the registry was told at registration
     (``registration_ids_json``) and keeps the realm out of the directory anyway."""
     return {"step": "realm", "unlisted": True} if is_unlisted(realm_info) else {}
+
+
+# The platforms whose realms take the platform's own name for a network that is neither a production name nor that
+# name; on any other platform (production, staging) they take ic.
+OWN_NETWORK_PLATFORMS = ("demo", "test", "local")
+
+
+def platform_network(network, platform: str):
+    """The network a realm of an order no controller made records on ``platform`` (the installer's gos_environment):
+    the order's, when it is a production name or the platform's own name; else the platform's own name on demo, test
+    and local, and ic on any other platform. Without a platform, or for a network that is not text (refused before the
+    build), the order's as it is."""
+    if not platform or not isinstance(network, str):
+        return network
+    name = network.strip().lower()
+    if name in PRODUCTION_NETWORKS or name == platform:
+        return name
+    return platform if platform in OWN_NETWORK_PLATFORMS else "ic"
+
+
+def configured_over_manifest(manifest: dict, *, marketplace_id: str, registry_id: str, portal_url: str,
+                             platform: str = "") -> None:
+    """What the installer has configured wins over what an order no controller made names: the marketplace and the
+    realm registry (at the top level, where it is written, and under ``infra``, where it is dropped), the portal of
+    ``federation.portal_url``, and the network, which ``platform`` decides (``platform_network``). The manifest's
+    value is kept only where nothing is configured."""
+    if "network" in manifest:
+        manifest["network"] = platform_network(manifest["network"], platform)
+    infra = manifest.get("infra") if isinstance(manifest.get("infra"), dict) else {}
+    for key, configured in (("marketplace_canister_id", marketplace_id), ("realm_registry_canister_id", registry_id)):
+        if configured:
+            manifest[key] = configured
+            infra.pop(key, None)
+    federation = manifest.get("federation")
+    if portal_url and isinstance(federation, dict) and federation.get("portal_url"):
+        slug = federation_slug(manifest)
+        federation["portal_url"] = f"{portal_url}/r/{slug}" if slug else portal_url
+
+
+def federation_slug(manifest: dict) -> str:
+    """The slug the manifest's ``federation`` asks for, or "" when it names none as text."""
+    federation = manifest.get("federation")
+    slug = federation.get("slug") if isinstance(federation, dict) else None
+    return slug.strip() if isinstance(slug, str) else ""
 
 
 def registration_ids_json(frontend_id: str, backend_id: str, realm_info: dict) -> str:
@@ -300,16 +433,12 @@ def branding_payload(branding: dict, default_registry_id: str = "") -> dict:
     return payload if len(payload) > 1 else {}
 
 
-def package_needs_version(version) -> bool:
-    """True when a package step names no version, which the realm needs: resolve the latest first."""
-    v = str(version or "").strip().lower()
-    return v in ("", "latest", "none")
-
-
-def package_install_call(kind: str, package_id: str, version: str) -> tuple[str, dict]:
-    """The realm operation and arguments that install ``package_id`` at ``version`` from the file registry."""
+def package_install_call(kind: str, package_id: str, version: str, checksum: str = "") -> tuple[str, dict]:
+    """The realm operation and arguments that install ``package_id`` at ``version`` from the file registry; with
+    ``checksum`` (``sha256:<hex>``, the package digest a release's list names), the realm installs it only if the
+    package has that digest."""
     op, key = PACKAGE_INSTALL_OPS[kind]
-    return op, {key: package_id, "version": version}
+    return op, {key: package_id, "version": version, **({"checksum": checksum} if checksum else {})}
 
 
 def gos_implementation(manifest: dict) -> str:
@@ -343,7 +472,11 @@ def enter_setup_args(manifest: dict, backend_id: str) -> dict:
 
 
 def build_enter_setup_candid(creator: str, registry_id: str, environment: str) -> str:
-    """Candid for Monad GOS ``enter_setup(principal, text, text)``."""
+    """Candid for Monad GOS ``enter_setup(principal, text, text)``. A ValueError for a creator that is not a principal
+    in its text form, which is written into the Candid text as it is."""
+    if not is_canonical_principal(creator):
+        raise ValueError("the creator is not a principal in its text form")
+
     def _text(value: str) -> str:
         return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
 

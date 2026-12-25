@@ -235,6 +235,33 @@ def test_bad_values_are_rejected():
     assert not _publish({"id": "porto"})["success"]
 
 
+def test_counts_and_times_beyond_their_bounds_are_refused_and_change_nothing():
+    _register_realm()
+    assert _publish({"users_count": 1_250, "last_activity_at": 1_791_000_000}, caller=REALM)["success"]
+
+    for payload, message in [
+        ({"users_count": 10**20}, "users_count is at most 10000000000"),
+        ({"users_count": 10**10 + 1}, "users_count is at most 10000000000"),
+        ({"last_activity_at": int(NOW) + 2 * 86_400}, "last_activity_at is a time to come"),
+        ({"zones": [{**ZONE, "user_count": 10**20}]}, "user_count is at most 10000000000"),
+    ]:
+        result = _publish(payload, caller=REALM)
+        assert not result["success"] and message in result["error"], (payload, result)
+
+    (summary,) = list_listings(1, 50)["listings"]
+    assert (summary["users_count"], summary["last_activity_at"]) == (1_250, 1_791_000_000)
+    assert get_listing_details([REALM])["listings"][REALM]["zones"] == []
+    assert _publish({"users_count": 10**10}, caller=REALM)["success"]  # a demo realm's head count of the world
+
+
+def test_a_count_stored_beyond_the_bound_is_answered_within_it(registry):
+    RealmRecord(id=REALM, name="Harbour Town", created_at=NOW, listing_status="live", users_count=10**20)
+
+    (realm,) = [r for r in registry.list_realms() if r["id"] == REALM]
+    assert realm["users_count"] == 10**10
+    assert registry.get_realm(REALM)["Ok"]["users_count"] == 10**10
+
+
 def test_pages_follow_the_cursor():
     for i in range(7):
         _publish({"id": f"city-{i}", "name": f"City {i}"})
@@ -249,6 +276,36 @@ def test_pages_follow_the_cursor():
 def test_details_batch_is_bounded():
     assert not get_listing_details([f"x-{i}" for i in range(11)])["success"]
     assert get_listing_details(["missing"])["listings"] == {}
+
+
+def _zones(count):
+    """Zones whose texts are all characters past ASCII, so that each takes about 2,400 bytes as stored."""
+    return [{"h3_index": f"8839540ad{n:06x}f", "name": "🏛" * 80, "location_name": "🌊" * 80, "zone_type": "🗺" * 32}
+            for n in range(count)]
+
+
+def test_a_listings_details_take_at_most_their_bytes_and_a_refusal_keeps_the_ones_stored():
+    assert _publish({"id": "harbour", "name": "Harbour", "zones": [ZONE]})["success"]
+
+    result = _publish({"id": "harbour", "zones": _zones(200)})  # about 480,000 bytes
+
+    assert not result["success"] and "a listing keeps at most 400000" in result["error"], result
+    assert get_listing_details(["harbour"])["listings"]["harbour"]["zones"] == [ZONE]
+    assert len(listings._details.get("harbour")) < 1_000
+
+
+def test_a_reply_of_details_carries_at_most_a_million_bytes_and_names_the_rest():
+    ids = ["harbour-1", "harbour-2", "harbour-3"]
+    for listing_id in ids:
+        assert _publish({"id": listing_id, "name": "Harbour", "zones": _zones(145)})["success"]
+        assert 333_334 <= len(listings._details.get(listing_id)) <= 400_000
+
+    first = get_listing_details(ids)
+
+    assert sorted(first["listings"]) == ids[:2] and first["rest"] == ids[2:]
+    assert sum(len(json.dumps(d, separators=(",", ":"))) for d in first["listings"].values()) <= 1_000_000
+    again = get_listing_details(first["rest"])
+    assert sorted(again["listings"]) == ids[2:] and again["rest"] == []
 
 
 def test_remove_requires_the_owner():
@@ -411,3 +468,40 @@ def test_registration_ids_read_both_forms():
     assert registration_ids('{"backend_canister_id": "be", "unlisted": "yes"}') == ("", "be", None)
     assert registration_ids("{}") == ("", "", None)
     assert registration_ids("") == ("", "", None)
+
+
+_DUMPS = json.dumps
+
+
+def _canister_json(monkeypatch):
+    """json.dumps as the canister's Python writes it: a character past ASCII as it is, not as a \\u escape."""
+
+    def dumps(*args, **kwargs):
+        kwargs["ensure_ascii"] = False
+        return _DUMPS(*args, **kwargs)
+
+    monkeypatch.setattr(json, "dumps", dumps)
+
+
+def test_a_listings_details_are_bounded_in_utf8_bytes(monkeypatch):
+    _canister_json(monkeypatch)
+    zone = dict(ZONE, location_name="\U0001F600" * 80)
+    zones = [dict(zone, h3_index=f"8639460{n:08x}"[:15]) for n in range(listings.ZONES_MAX)]
+    details = json.dumps({"manifesto": "\U0001F600" * listings.MANIFESTO_MAX, "zones": zones})
+    assert len(details) < listings.DETAILS_BYTES_MAX < len(details.encode())  # under in characters, over in bytes
+
+    result = _publish({"id": "harbour", "name": "Harbour", "manifesto": "\U0001F600" * listings.MANIFESTO_MAX,
+                       "zones": zones})
+
+    assert not result["success"] and "bytes; a listing keeps at most" in result["error"]
+
+
+def test_a_details_reply_is_bounded_in_utf8_bytes(monkeypatch):
+    _canister_json(monkeypatch)
+    for listing_id in ("harbour", "inlet"):
+        assert _publish({"id": listing_id, "name": listing_id, "manifesto": "\U0001F600" * 2000})["success"]
+    monkeypatch.setattr(listings, "REPLY_BYTES_MAX", 10_000)  # each takes about 8,000 bytes, 2,000 characters
+
+    reply = get_listing_details(["harbour", "inlet"])
+
+    assert list(reply["listings"]) == ["harbour"] and reply["rest"] == ["inlet"]

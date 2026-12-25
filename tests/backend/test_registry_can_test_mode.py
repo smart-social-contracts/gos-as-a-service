@@ -49,13 +49,13 @@ def test_deprecated_open_mode_configure_still_skips_settlement():
     assert out["settlement"] == "skipped_can_test_mode"
 
 
-def test_closed_mode_settlement_requires_hold():
+def test_closed_mode_settlement_without_a_hold_is_kept_as_unpaid():
     _clear_credits()
     apply_env_config({"can_test_mode": False})
 
-    out = settle_deployment_succeeded("job-closed-1", INSTALLER_ID)
-    assert out["success"] is False
-    assert "not found" in out["error"].lower()
+    out = settle_deployment_succeeded("job-closed-1", INSTALLER_ID, "requester-principal", 5)
+    assert out["settlement"] == "unpaid"
+    assert DeploymentCreditHold["job_id", "job-closed-1"].status == "unpaid"
 
 
 def test_credit_hold_still_works_when_closed():

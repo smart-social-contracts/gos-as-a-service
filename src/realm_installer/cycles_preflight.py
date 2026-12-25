@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import reply_json
+
 # Per-canister creation cost (conductor ``create_cycles`` setting).
 PREFLIGHT_PER_CANISTER_CREATE_CYCLES = 2_000_000_000_000
 
@@ -52,7 +54,7 @@ def parse_cycles_report(raw: str | dict | Any) -> dict:
     if not text:
         return {}
     try:
-        data = json.loads(text)
+        data = reply_json.loads(text)
     except Exception:
         return {}
     return data if isinstance(data, dict) else {}

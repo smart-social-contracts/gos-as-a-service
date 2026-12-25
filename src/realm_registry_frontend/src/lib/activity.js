@@ -141,7 +141,7 @@ export function describeEntry(entry, t, markName = (name) => name) {
       return t(`activity.kind.${entry.kind}`, { values: { realm } });
     case 'unlisted_created':
     case 'unlisted_removed':
-      return t(`activity.kind.${entry.kind}`);
+      return t(`activity.kind.${entry.kind}`, { values: { count: v.realms } });
     default:
       return '';
   }

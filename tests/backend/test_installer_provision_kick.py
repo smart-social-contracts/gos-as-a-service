@@ -291,8 +291,8 @@ def test_cycles_preflight_skipped_once_stand_is_declared():
     src = _installer_source()
     body = src.split("def _provision_via_casals_body", 1)[1].split("def _provision_ok_for_job", 1)[0]
     guard = body.index("if not stand_declared(tree, stand):")
-    assert guard < body.index("check_cycles_preflight(")
-    assert body.index("check_cycles_preflight(") < body.index("casals.stand_create(")
+    assert guard < body.index("_cycles_preflight_gen(manifest, cfg)")
+    assert body.index("_cycles_preflight_gen(manifest, cfg)") < body.index("casals.stand_create(")
     assert body.index("casals.stand_create(") < body.rindex("casals.orchestra_get(") < body.index("stand_build_gate(")
 
 
@@ -301,7 +301,9 @@ def test_the_installer_reads_its_stand_not_the_whole_orchestra():
     src = _installer_source()
     assert 'casals.orchestra_get("{}")' not in src and 'casals.cycles_get("{}")' not in src
     assert src.count('casals.orchestra_get(json.dumps({"stand": stand}))') == 2
-    assert src.count('casals.cycles_get(json.dumps({"canister": FILE_REGISTRY_CANISTER_NAME}))') == 2
+    # One cycles check, at enqueue and before the stand alike (_cycles_preflight_gen).
+    assert src.count('casals.cycles_get(json.dumps({"canister": FILE_REGISTRY_CANISTER_NAME}))') == 1
+    assert src.count("yield from _cycles_preflight_gen(manifest, cfg)") == 2
 
 
 def test_deploy_task_id_is_not_minted_from_the_clock():

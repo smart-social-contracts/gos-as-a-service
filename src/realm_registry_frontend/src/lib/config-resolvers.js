@@ -105,24 +105,34 @@ export function resolveGggMcpOrigin(viteEnvOverride, runtime) {
 	return DEFAULT_GGG_MCP_ORIGIN;
 }
 
+/** A configured address, trimmed, or null when it is unset or empty. */
+function configuredAddress(value) {
+	return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
 /**
+ * The card payment service this build names, or null: the portal has no such host of its own, so with none
+ * configured (or an empty one) it offers no card payment.
+ *
  * @param {Record<string, string>} viteEnvOverride
  * @param {GaasEnv | undefined} gaasEnv
  * @returns {string | null}
  */
 export function resolveBillingServiceUrl(viteEnvOverride, gaasEnv) {
-	if (viteEnvOverride.VITE_BILLING_SERVICE_URL) return viteEnvOverride.VITE_BILLING_SERVICE_URL;
-	if (gaasEnv) return gaasEnv.services?.billing_url ?? null;
-	return 'https://billing.realmsgos.dev';
+	return (
+		configuredAddress(viteEnvOverride.VITE_BILLING_SERVICE_URL) ?? configuredAddress(gaasEnv?.services?.billing_url)
+	);
 }
 
 /**
+ * The deploy service this build names, or null: the portal has no such host of its own.
+ *
  * @param {Record<string, string>} viteEnvOverride
  * @param {GaasEnv | undefined} gaasEnv
  * @returns {string | null}
  */
 export function resolveDeployServiceUrl(viteEnvOverride, gaasEnv) {
-	if (viteEnvOverride.VITE_DEPLOY_SERVICE_URL) return viteEnvOverride.VITE_DEPLOY_SERVICE_URL;
-	if (gaasEnv) return gaasEnv.services?.deploy_url ?? null;
-	return 'https://deploy.realmsgos.dev';
+	return (
+		configuredAddress(viteEnvOverride.VITE_DEPLOY_SERVICE_URL) ?? configuredAddress(gaasEnv?.services?.deploy_url)
+	);
 }

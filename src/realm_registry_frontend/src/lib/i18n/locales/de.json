@@ -345,8 +345,8 @@
     "kind": {
       "realm_listed": "{realm} ist jetzt im Verzeichnis",
       "realm_removed": "{realm} hat das Verzeichnis verlassen",
-      "unlisted_created": "Ein neues, nicht gelistetes Realm wurde erstellt",
-      "unlisted_removed": "Ein nicht gelistetes Realm wurde entfernt",
+      "unlisted_created": "{count, plural, one {Ein neues, nicht gelistetes Realm wurde erstellt} other {# neue, nicht gelistete Realms wurden erstellt}}",
+      "unlisted_removed": "{count, plural, one {Ein nicht gelistetes Realm wurde entfernt} other {# nicht gelistete Realms wurden entfernt}}",
       "version_released": "Realms GOS {version} veröffentlicht",
       "realm_upgraded": "{realm} läuft jetzt mit {version}",
       "stage_changed": "{realm} ist jetzt {stage}",

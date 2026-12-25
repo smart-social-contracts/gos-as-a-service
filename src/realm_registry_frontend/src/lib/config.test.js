@@ -83,8 +83,37 @@ test('resolveInternetIdentityUrl prefers the VITE override', () => {
 	);
 });
 
-test('resolveBillingServiceUrl falls back to default without gaas-env', () => {
-	assert.equal(resolveBillingServiceUrl({}, undefined), 'https://billing.realmsgos.dev');
+test('with no address configured there is no billing or deploy service', () => {
+	assert.equal(resolveBillingServiceUrl({}, undefined), null);
+	assert.equal(resolveDeployServiceUrl({}, undefined), null);
+	assert.equal(resolveBillingServiceUrl({}, { domain: 'partner.example', services: {} }), null);
+	assert.equal(resolveDeployServiceUrl({}, { domain: 'partner.example', services: {} }), null);
+});
+
+test('an empty address counts as none', () => {
+	const empty = { VITE_BILLING_SERVICE_URL: '', VITE_DEPLOY_SERVICE_URL: '  ' };
+	const emptyEnv = { domain: 'partner.example', services: { billing_url: '', deploy_url: ' ' } };
+	assert.equal(resolveBillingServiceUrl(empty, undefined), null);
+	assert.equal(resolveDeployServiceUrl(empty, undefined), null);
+	assert.equal(resolveBillingServiceUrl(empty, emptyEnv), null);
+	assert.equal(resolveDeployServiceUrl(empty, emptyEnv), null);
+});
+
+test('a configured address is the service, from the build or gaas-env', () => {
+	assert.equal(
+		resolveBillingServiceUrl({ VITE_BILLING_SERVICE_URL: ' https://pay.partner.example ' }, undefined),
+		'https://pay.partner.example'
+	);
+	assert.equal(
+		resolveDeployServiceUrl({ VITE_DEPLOY_SERVICE_URL: 'https://deploy.partner.example' }, undefined),
+		'https://deploy.partner.example'
+	);
+	const env = {
+		domain: 'partner.example',
+		services: { billing_url: 'https://pay.partner.example', deploy_url: 'https://deploy.partner.example' },
+	};
+	assert.equal(resolveBillingServiceUrl({ VITE_BILLING_SERVICE_URL: '' }, env), 'https://pay.partner.example');
+	assert.equal(resolveDeployServiceUrl({}, env), 'https://deploy.partner.example');
 });
 
 test('resolveBillingServiceUrl returns null when gaas-env omits billing_url', () => {

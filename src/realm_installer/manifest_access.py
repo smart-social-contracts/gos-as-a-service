@@ -1,10 +1,20 @@
 """Caller checks for the installer's job endpoints."""
 
+from stand_create_args import public_job_label
+
 
 def can_view_deployment_manifest(*, caller: str, owner: str, is_controller: bool) -> bool:
     if is_controller:
         return True
     return (owner or "") == (caller or "")
+
+
+def can_follow_job(*, job_id: str, caller: str, owner: str, is_controller: bool) -> bool:
+    """Whoever holds a job id may follow the job (its status and its deploy task), as the id ends in a random part no
+    one can guess. An id made before it had one is no secret: only the job's owner or a controller follow that job."""
+    if public_job_label(job_id) != (job_id or ""):
+        return True
+    return can_view_deployment_manifest(caller=caller, owner=owner, is_controller=is_controller)
 
 
 def is_registry_or_controller(*, caller: str, registry_principal: str, is_controller: bool) -> bool:

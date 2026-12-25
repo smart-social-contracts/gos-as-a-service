@@ -2,6 +2,7 @@ import { browser, building } from '$app/environment';
 import { CONFIG } from '$lib/config.js';
 import { rememberJobAttempt } from '$lib/deployment-attempt-memory.js';
 import { getDeploymentProgress } from '$lib/deployment-progress.js';
+import { isActiveQueueStatus } from '$lib/job-status.js';
 import { getObservedStageStarts, toTimestampMs } from '$lib/deployment-stage-timing.js';
 import { pollRecentDeploymentJob } from './deployment-request-recovery.js';
 
@@ -67,6 +68,15 @@ async function createAuthenticatedInstallerActor() {
     throw new Error('realm_installer canister id is not configured');
   }
   return createActor(id, { agent });
+}
+
+/**
+ * An actor that calls as the signed-in user, or anonymously when nobody is signed in: the installer answers a
+ * job whose id was made before ids had a random part to its owner only.
+ */
+async function createInstallerActorAsCaller() {
+  const { getIdentity } = await import('$lib/auth.js');
+  return (await getIdentity()) ? createAuthenticatedInstallerActor() : createInstallerActor();
 }
 
 export function isDeletableDeployment(deployment) {
@@ -199,7 +209,7 @@ export function prepareDashboardDeploymentRows(jobs, principalText) {
 /** @returns {Promise<object|null>} */
 export async function fetchDeploymentJobStatus(jobId) {
   if (buildingOrTesting || !browser || !jobId) return null;
-  const actor = await createInstallerActor();
+  const actor = await createInstallerActorAsCaller();
   const raw = await actor.get_deployment_job_status(jobId);
   if (raw == null) return null;
   if (typeof raw === 'object' && 'Err' in raw) return null;
@@ -209,7 +219,7 @@ export async function fetchDeploymentJobStatus(jobId) {
 /** @returns {Promise<object|null>} extension/codex install steps for a job */
 export async function fetchDeployTaskStatus(jobId) {
   if (buildingOrTesting || !browser || !jobId) return null;
-  const actor = await createInstallerActor();
+  const actor = await createInstallerActorAsCaller();
   if (typeof actor.get_deploy_task_status !== 'function') return null;
   const raw = await actor.get_deploy_task_status(jobId);
   if (raw == null) return null;
@@ -387,16 +397,8 @@ export async function destroyRealmJob(jobId, options = {}) {
  */
 export function installerJobToDeploymentRow(job, deployTask = null, options = {}) {
   const st = (job.status || '').toLowerCase();
-  let uiStatus = st;
-  if (
-    st === 'deploying' ||
-    st === 'verifying' ||
-    st === 'extensions' ||
-    st === 'registering' ||
-    st === 'provisioning'
-  ) {
-    uiStatus = 'in_progress';
-  }
+  // A job past its turn in the queue shows as in progress.
+  const uiStatus = st !== 'pending' && isActiveQueueStatus(st) ? 'in_progress' : st;
   const frontend = job.frontend_canister_id || '';
   const realmUrl = frontend ? `https://${frontend}.icp0.io` : null;
   const row = {
@@ -435,14 +437,4 @@ export function installerJobToDeploymentRow(job, deployTask = null, options = {}
   return row;
 }
 
-export function isActiveQueueStatus(status) {
-  const s = (status || '').toLowerCase();
-  return (
-    s === 'pending' ||
-    s === 'provisioning' ||
-    s === 'deploying' ||
-    s === 'verifying' ||
-    s === 'extensions' ||
-    s === 'registering'
-  );
-}
+export { isActiveQueueStatus };

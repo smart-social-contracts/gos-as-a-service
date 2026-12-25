@@ -103,6 +103,45 @@ test('details are fetched only for changed revisions, ten ids at a time', async 
   assert.deepEqual(Object.keys(JSON.parse(storage.data['registryListingDetails:v1'])), ['c-3']);
 });
 
+test('a batch that fails leaves the other batches their details', async () => {
+  const realms = Array.from({ length: 12 }, (_, i) => ({ id: `c-${i}`, revision: 1 }));
+  const backend = {
+    get_listings: async (idsJson) => {
+      const ids = JSON.parse(idsJson);
+      if (ids.includes('c-0')) throw new Error('the reply is too large');
+      const listings = Object.fromEntries(ids.map((id) => [id, { revision: 1, manifesto: id, zones: [] }]));
+      return JSON.stringify({ success: true, listings });
+    },
+  };
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const details = await fetchListingDetails(backend, realms, memoryStorage());
+    assert.deepEqual(Object.keys(details).sort(), ['c-10', 'c-11']);
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('the ids a reply leaves out for its size are asked for again', async () => {
+  const realms = Array.from({ length: 3 }, (_, i) => ({ id: `big-${i}`, revision: 1 }));
+  const asked = [];
+  const backend = {
+    get_listings: async (idsJson) => {
+      const ids = JSON.parse(idsJson);
+      asked.push(ids);
+      const [first, ...rest] = ids; // a registry whose reply takes one listing at a time
+      const listings = { [first]: { revision: 1, manifesto: first, zones: [] } };
+      return JSON.stringify({ success: true, listings, rest });
+    },
+  };
+
+  const details = await fetchListingDetails(backend, realms, memoryStorage());
+
+  assert.deepEqual(asked, [['big-0', 'big-1', 'big-2'], ['big-1', 'big-2'], ['big-2']]);
+  assert.deepEqual(Object.keys(details).sort(), ['big-0', 'big-1', 'big-2']);
+});
+
 test('the globe gets territory zones only', () => {
   const realms = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
   const details = {

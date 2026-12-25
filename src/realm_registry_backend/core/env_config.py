@@ -16,6 +16,9 @@ from core import build_variant
 from core.models import RegistryConfig
 from core.gos_availability import DEFAULT_ENABLED_GOS, parse_enabled_gos
 from core.release_versions import release_key
+from ic_python_logging import get_logger
+
+_log = get_logger("env_config")
 
 _PORTAL_URL_KEY = "env:portal_url"
 _BILLING_URL_KEY = "env:billing_url"
@@ -27,6 +30,7 @@ _CASALS_FRONTEND_KEY = "env:casals_frontend"
 _LISTING_PUBLISHERS_KEY = "env:listing_publishers"
 _MIN_REALMS_GOS_VERSION_KEY = "env:min_realms_gos_version"
 _ENABLED_GOS_KEY = "env:enabled_gos"
+_ANONYMOUS = "2vxsx-fae"
 
 # The oldest Realms GOS release a new realm may be deployed on until a controller sets another
 # (core/release_versions.py).
@@ -38,17 +42,17 @@ def _truthy(val: str) -> bool:
 
 
 def get_portal_url() -> str:
-    cfg = RegistryConfig[_PORTAL_URL_KEY]
+    cfg = RegistryConfig["key", _PORTAL_URL_KEY]
     return (cfg.value if cfg else "").strip().rstrip("/")
 
 
 def get_billing_url() -> str:
-    cfg = RegistryConfig[_BILLING_URL_KEY]
+    cfg = RegistryConfig["key", _BILLING_URL_KEY]
     return (cfg.value if cfg else "").strip()
 
 
 def get_billing_service_principal() -> str:
-    cfg = RegistryConfig[_BILLING_SERVICE_PRINCIPAL_KEY]
+    cfg = RegistryConfig["key", _BILLING_SERVICE_PRINCIPAL_KEY]
     return (cfg.value if cfg else "").strip()
 
 
@@ -69,19 +73,45 @@ def check_billing_service_caller(caller: str, action: str, *, is_controller: boo
     return None
 
 
+def check_account_reader(caller: str, principal_id: str, *, is_controller: bool) -> str | None:
+    """Return an error message when *caller* may not read *principal_id*'s credits or transactions; else None.
+
+    A user reads their own account; the configured billing service and controllers read any. The anonymous
+    principal reads none, its own included.
+    """
+    if is_controller:
+        return None
+    if caller and caller != _ANONYMOUS and caller == (principal_id or "").strip():
+        return None
+    billing = get_billing_service_principal()
+    if billing and caller == billing:
+        return None
+    return "Only the principal itself, the billing service or a controller may read an account"
+
+
+def check_billing_reader(caller: str, *, is_controller: bool) -> str | None:
+    """Return an error message when *caller* may not read the totals over every account; else None."""
+    if is_controller:
+        return None
+    billing = get_billing_service_principal()
+    if billing and caller == billing:
+        return None
+    return "Only the billing service or a controller may read the billing status"
+
+
 def is_can_test_mode() -> bool:
     """Return True only when ``can_test_mode`` was explicitly enabled via configure/init, in the test build."""
     if not build_variant.honours_test_settings():
         return False
-    cfg = RegistryConfig[_CAN_TEST_MODE_KEY]
+    cfg = RegistryConfig["key", _CAN_TEST_MODE_KEY]
     if cfg is not None and _truthy(cfg.value):
         return True
-    cfg = RegistryConfig[_OPEN_MODE_KEY]
+    cfg = RegistryConfig["key", _OPEN_MODE_KEY]
     return cfg is not None and _truthy(cfg.value)
 
 
 def get_installer_id() -> str:
-    cfg = RegistryConfig[_INSTALLER_ID_KEY]
+    cfg = RegistryConfig["key", _INSTALLER_ID_KEY]
     return (cfg.value if cfg else "").strip()
 
 
@@ -98,26 +128,26 @@ def get_casals_frontend_canister_id() -> str:
     $canister:casals-frontend``), so a re-minted Casals frontend needs no
     portal rebuild.
     """
-    cfg = RegistryConfig[_CASALS_FRONTEND_KEY]
+    cfg = RegistryConfig["key", _CASALS_FRONTEND_KEY]
     return (cfg.value if cfg else "").strip()
 
 
 def get_listing_publishers() -> list:
     """Principals that may publish listings with no canister behind them."""
-    cfg = RegistryConfig[_LISTING_PUBLISHERS_KEY]
+    cfg = RegistryConfig["key", _LISTING_PUBLISHERS_KEY]
     return [p for p in (cfg.value if cfg else "").split(",") if p]
 
 
 def get_min_realms_gos_version() -> str:
     """The oldest Realms GOS release a new realm may be deployed on."""
-    cfg = RegistryConfig[_MIN_REALMS_GOS_VERSION_KEY]
+    cfg = RegistryConfig["key", _MIN_REALMS_GOS_VERSION_KEY]
     return (cfg.value if cfg else "").strip() or DEFAULT_MIN_REALMS_GOS_VERSION
 
 
 def get_enabled_gos() -> list:
     """The GOS a new realm may be deployed on (core/gos_availability.py): Realms GOS only until a controller sets
     ``enabled_gos``. A stored empty list means none."""
-    cfg = RegistryConfig[_ENABLED_GOS_KEY]
+    cfg = RegistryConfig["key", _ENABLED_GOS_KEY]
     if cfg is None:
         return list(DEFAULT_ENABLED_GOS)
     return [g for g in (cfg.value or "").split(",") if g]
@@ -164,7 +194,7 @@ def apply_env_config(params: dict) -> None:
             _set_key(_CAN_TEST_MODE_KEY, val)
         can_test_mode_written = True
     if can_test_mode_written:
-        old_cfg = RegistryConfig[_OPEN_MODE_KEY]
+        old_cfg = RegistryConfig["key", _OPEN_MODE_KEY]
         if old_cfg:
             old_cfg.delete()
     if "installer_id" in params:
@@ -226,8 +256,12 @@ def _require_installer(caller: str, action: str) -> dict | None:
     return {"success": False, "error": f"Only the configured installer may {action}"}
 
 
-def settle_deployment_succeeded(job_id: str, caller: str) -> dict:
-    from api.credits import capture_deployment_hold
+def settle_deployment_succeeded(job_id: str, caller: str, requester: str = "", amount: int = 0) -> dict:
+    """Capture the credits held for a deployment that succeeded. A hold given back on an earlier failure is taken
+    again from the balance and captured. One with none held (outside can_test_mode; the installer settles no job a
+    controller enqueued), or given back with a balance that no longer covers it, is kept as unpaid for an operator to
+    see (``list_unpaid_deployments``) and answered as settled, so the installer does not try again and give up."""
+    from api.credits import capture_deployment_hold, record_unpaid_deployment, retake_deployment_hold
 
     denied = _require_installer(caller, "report a deployment as succeeded")
     if denied:
@@ -236,8 +270,21 @@ def settle_deployment_succeeded(job_id: str, caller: str) -> dict:
     hold_result = capture_deployment_hold(job_id, "Deployment completed")
     if hold_result.get("success"):
         return {"success": True, "job_id": job_id, "settlement": "captured"}
-    if is_can_test_mode() and "not found" in (hold_result.get("error") or "").lower():
+    error = (hold_result.get("error") or "").lower()
+    if "already released" in error and retake_deployment_hold(job_id, "Deployment completed").get("success"):
+        hold_result = capture_deployment_hold(job_id, "Deployment completed")
+        if hold_result.get("success"):
+            _log.warning(f"deployment {job_id} succeeded after its credits were given back: charged again")
+            return {"success": True, "job_id": job_id, "settlement": "captured"}
+        error = (hold_result.get("error") or "").lower()
+    if is_can_test_mode() and "not found" in error:
         return {"success": True, "job_id": job_id, "settlement": "skipped_can_test_mode"}
+    if "not found" in error or "already released" in error:
+        kept = record_unpaid_deployment(job_id, (requester or "").strip(), amount,
+                                        "Deployment succeeded with no credits held")
+        if kept.get("success"):
+            _log.error(f"deployment {job_id} of {requester or '?'} succeeded with no credits held: kept as unpaid")
+            return {"success": True, "job_id": job_id, "settlement": "unpaid"}
     return {"success": False, "error": hold_result.get("error", "capture failed")}
 
 
@@ -256,9 +303,11 @@ def settle_deployment_failed(job_id: str, reason: str, caller: str) -> dict:
     return {"success": False, "error": hold_result.get("error", "release failed")}
 
 
-def settle_deployment_retried(job_id: str, caller: str) -> dict:
-    """The installer is retrying a failed job: take its credit hold again."""
-    from api.credits import retake_deployment_hold
+def settle_deployment_retried(job_id: str, caller: str, requester: str = "", amount: int = 0) -> dict:
+    """The installer is retrying a failed job: take its credit hold again. A job with no hold takes a new one from
+    ``requester``'s credits, or the retry is refused; only can_test_mode retries with none (the installer asks
+    nothing for a job a controller enqueued)."""
+    from api.credits import create_deployment_hold, retake_deployment_hold
 
     denied = _require_installer(caller, "report a deployment as retried")
     if denied:
@@ -267,14 +316,21 @@ def settle_deployment_retried(job_id: str, caller: str) -> dict:
     hold_result = retake_deployment_hold(job_id, "Deployment retried")
     if hold_result.get("success"):
         return {"success": True, "job_id": job_id, "settlement": "held"}
-    if "not found" in (hold_result.get("error") or "").lower():
-        # Never held: a controller enqueued it, or the registry runs in can_test_mode. Nothing to take.
+    if "not found" not in (hold_result.get("error") or "").lower():
+        return {"success": False, "error": hold_result.get("error", "hold failed")}
+    if is_can_test_mode():
         return {"success": True, "job_id": job_id, "settlement": "no_hold"}
-    return {"success": False, "error": hold_result.get("error", "hold failed")}
+    requester = (requester or "").strip()
+    if not requester or requester == _ANONYMOUS or amount <= 0:
+        return {"success": False, "error": f"no credits are held for {job_id}, and no account to hold them from"}
+    fresh = create_deployment_hold(requester, job_id, amount, "Deployment retried")
+    if fresh.get("success"):
+        return {"success": True, "job_id": job_id, "settlement": "held"}
+    return {"success": False, "error": fresh.get("error", "hold failed")}
 
 
 def _set_key(key: str, value: str) -> None:
-    cfg = RegistryConfig[key]
+    cfg = RegistryConfig["key", key]
     if cfg:
         cfg.value = value
     else:

@@ -20,7 +20,6 @@ test('realmsReleaseAssetName keeps old names and stamps v0.6.1+', () => {
 
 // CONFIG as resolved from the conductor-written /canister_ids.js of one deployment.
 const TEST_CONFIG = {
-  default_deploy_version: 'main',
   default_deploy_queue_network: 'local',
   casals_section: 'Deployments',
   portal_base_url: 'http://portal.localhost:8000',
@@ -315,4 +314,30 @@ test('the manifest says realm.unlisted only when the box is ticked', () => {
   assert.equal('unlisted' in unticked.realm, false);
   const unlisted = buildRealmDeploymentManifest({ name: 'River', unlisted: true }, 'staging', TEST_CONFIG);
   assert.equal(unlisted.realm.unlisted, true);
+});
+
+
+test('the manifest names the version as the catalog writes it, in both fields', () => {
+  for (const version of ['0.8.3', '0.8.3-rc7', 'main']) {
+    const manifest = buildRealmDeploymentManifest(
+      { name: 'Quiet Cove', gos_implementation: 'realms-gos', deploy_version: version }, 'local', TEST_CONFIG);
+    assert.equal(manifest.deploy_version, version);
+    assert.equal(manifest.gos.version, version);
+  }
+});
+
+test('a manifest without a chosen version names none, rather than main', () => {
+  const manifest = buildRealmDeploymentManifest({ name: 'Quiet Cove', gos_implementation: 'realms-gos' }, 'local', {
+    ...TEST_CONFIG,
+    default_deploy_version: 'main',
+  });
+  assert.equal(manifest.deploy_version, '');
+  assert.equal(manifest.gos.version, '');
+});
+
+test('the manifest orders no codex and no extension: the setup wizard installs them from the list', () => {
+  const manifest = buildRealmDeploymentManifest(
+    { name: 'Quiet Cove', gos_implementation: 'realms-gos', deploy_version: '0.8.3' }, 'local', TEST_CONFIG);
+  assert.equal(manifest.realm.codex, undefined);
+  assert.deepEqual(manifest.realm.extensions, []);
 });

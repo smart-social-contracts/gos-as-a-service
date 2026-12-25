@@ -23,6 +23,7 @@ from realm_registry_backend.core.models import (
     CreditTransaction,
     DeploymentCreditHold,
     RegistryConfig,
+    VersionInfo,
     UserCredits,
 )
 
@@ -46,6 +47,7 @@ def platform(registry):
         registry.ic.caller.return_value,
     )
     _clear_rows()
+    VersionInfo(id="main", version="main", packages_lock_sha256="22" * 32)  # the version the manifests name
     apply_env_config({"installer_id": INSTALLER})
     add_user_credits(FOUNDER, 5)
     _call_as(registry, FOUNDER)
@@ -56,7 +58,7 @@ def platform(registry):
 
 
 def _clear_rows():
-    for entity in (CreditTransaction, DeploymentCreditHold, UserCredits):
+    for entity in (CreditTransaction, DeploymentCreditHold, UserCredits, VersionInfo):
         for row in list(entity.instances()):
             row.delete()
     for key in (SETTING, "invitation_code_mode"):

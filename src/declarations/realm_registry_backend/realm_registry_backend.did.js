@@ -84,7 +84,6 @@ export const idlFactory = ({ IDL }) => {
     'Err' : IDL.Text,
   });
   return IDL.Service({
-    '__browse__' : IDL.Func([IDL.Text], [IDL.Text], ['query']),
     '__get_candid_interface_tmp_hack' : IDL.Func([], [IDL.Text], ['query']),
     '__shell__' : IDL.Func([IDL.Text], [IDL.Text], []),
     'add_credits' : IDL.Func(
@@ -146,6 +145,7 @@ export const idlFactory = ({ IDL }) => {
     'list_listings' : IDL.Func([IDL.Nat, IDL.Nat], [IDL.Text], ['query']),
     'list_pending_pretty_hostnames' : IDL.Func([], [IDL.Text], ['query']),
     'list_realms' : IDL.Func([], [IDL.Vec(RealmRecord)], ['query']),
+    'list_unpaid_deployments' : IDL.Func([], [IDL.Text], ['query']),
     'list_versions' : IDL.Func([], [IDL.Text], ['query']),
     'listing_publish' : IDL.Func([IDL.Text], [IDL.Text], []),
     'my_voucher_redemptions' : IDL.Func([], [IDL.Text], ['query']),

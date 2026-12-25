@@ -241,9 +241,10 @@ test('assistant:prompt is accepted only on the bridge port, like every other mes
 		bridgeHost.indexOf("case 'assistant:prompt':") < bridgeHost.indexOf('function handshake()'),
 		'assistant:prompt must be handled on the MessagePort, not in a window listener',
 	);
-	// One window listener, the bridge:hello handshake, which checks event.source.
+	// One window listener, the bridge:hello handshake, which checks event.source and event.origin.
 	assert.equal(bridgeHost.match(/addEventListener\('message'/g).length, 1);
 	assert.match(bridgeHost, /if \(event\.source !== iframe\?\.contentWindow\) return;/);
+	assert.match(bridgeHost, /if \(event\.origin !== realmOrigin\) return;/);
 });
 
 test('an older realm still only opens the panel', () => {

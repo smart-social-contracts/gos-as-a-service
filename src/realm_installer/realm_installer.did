@@ -115,7 +115,7 @@ type REnqueueOk = record { job_id : text; status : text; realm_name : text; netw
 type RProvisionOk = record { job_id : text; status : text; stand : text; backend_canister_id : text; frontend_canister_id : text };
 type UserCreditsRecord = record { principal_id : text; balance : nat64; total_purchased : nat64; total_spent : nat64 };
 type CreditTransactionRecord = record { id : text; principal_id : text; amount : nat64; transaction_type : text; description : text; stripe_session_id : text; timestamp : float64 };
-type RealmRecord = record { id : text; name : text; url : text; backend_url : text; logo : text; users_count : nat64; created_at : float64; frontend_canister_id : text; listing_status : text };
+type RealmRecord = record { id : text; name : text; url : text; backend_url : text; logo : text; users_count : nat64; created_at : float64; frontend_canister_id : text; listing_status : text; unlisted : opt bool };
 type BillingStatusRecord = record { users_count : nat64; total_balance : nat64; total_purchased : nat64; total_spent : nat64 };
 type VersionInfoRecord = record { version : text; backend_wasm_url : text; frontend_tar_url : text; backend_wasm_hash : text; frontend_tar_hash : text; published_at : float64 };
 type ResultDeployTaskStatus = variant { Ok : DeployTaskView; Err : InstallerError };
@@ -145,9 +145,10 @@ type UpgradeResult = variant { Ok : text; Err : text };
 type GenericResult = variant { Ok : text; Err : text };
 type RealmTargetService = service { run : (text, text) -> (text); read : (text, text) -> (text) query };
 type RealmRegistryService = service { register_realm : (text, text, text, text, text) -> (text); remove_realm : (text) -> (text); deployment_failed : (text, text, text) -> (text); deployment_succeeded : (text, text) -> (text); deployment_retried : (text, text) -> (text) };
-type FileRegistryService = service { get_extension_manifest : (text) -> (text) query; latest_version : (text) -> (text) query };
-type CasalsService = service { orchestra_get : (text) -> (text) query; cycles_get : (text) -> (text) query; stand_create : (text) -> (text); stand_destroy : (text) -> (text) };
+type FileRegistryService = service { get_extension_manifest : (text) -> (text) query; get_file_chunk_icc : (text, text, text, text) -> (text) query };
+type CasalsService = service { orchestra_get : (text) -> (text) query; cycles_get : (text) -> (text) query; subnet_list : (text) -> (text) query; stand_create : (text) -> (text); stand_destroy : (text) -> (text) };
 type RealmInstallerService = service { enqueue_deployment : (text) -> (RResultEnqueue); cancel_deployment : (text) -> (text); provision_via_casals : (text) -> (RResultProvision) };
+type RealmReadService = service { read : (text, text) -> (text) query };
 
 service : (text) -> {
   "backfill_job_refs_batch" : () -> (text);
@@ -163,6 +164,7 @@ service : (text) -> {
   "get_deployment_manifest" : (text) -> (ResultJobManifest) query;
   "list_deployment_jobs" : (opt nat32, opt nat32) -> (ResultJobsList) query;
   "cancel_deployment" : (text) -> (ResultJobCancel);
+  "list_abandoned_stands" : () -> (text) query;
   "finalize_deployment" : (text) -> (ResultJobCancel);
   "delete_deployment_job" : (text) -> (ResultJobCancel);
   "destroy_realm_job" : (text) -> (ResultJobCancel);
@@ -177,6 +179,5 @@ service : (text) -> {
   "report_frontend_verified" : (text) -> (ResultReportFrontend);
   "get_canister_logs" : (opt nat, opt nat, opt text, opt text) -> (vec PublicLogEntry) query;
   "__shell__" : (text) -> (text);
-  "__browse__" : (text) -> (text) query;
   "__get_candid_interface_tmp_hack" : () -> (text) query;
 }

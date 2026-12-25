@@ -2,6 +2,8 @@
 
 import hashlib
 
+from ic_python_logging import clear_logs, get_logs
+
 from realm_registry_backend.api.vouchers import (
     checksum_for_code,
     issue_voucher,
@@ -63,3 +65,18 @@ def test_credits_bounds():
     assert issue_voucher(checksum, 10001, is_controller=True)["success"] is False
     assert issue_voucher("not-a-hash", 10, is_controller=True)["success"] is False
     assert issue_voucher(checksum, 10000, is_controller=True)["success"] is True
+
+
+def test_issuing_and_redeeming_log_the_voucher_row_not_its_checksum_or_redeemer():
+    _clear()
+    checksum = checksum_for_code("LOGGED7")
+    clear_logs()
+
+    issue_voucher(checksum, 25, is_controller=True)
+    redeem_voucher("LOGGED7", CALLER)
+
+    row = Voucher[checksum]._id
+    messages = [entry["message"] for entry in get_logs(logger_name="vouchers")]
+    assert messages == [f"issued voucher #{row} credits=25", f"redeemed voucher #{row} credits=25"]
+    hex_digest = checksum.split(":", 1)[1]
+    assert not [m for m in messages if CALLER[:8] in m or hex_digest[:8] in m]

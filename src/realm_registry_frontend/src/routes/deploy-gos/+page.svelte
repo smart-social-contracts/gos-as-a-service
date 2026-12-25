@@ -38,7 +38,7 @@
     specHash,
   } from '$lib/assistant-deploy-request.js';
   import { rememberFinalSpecHash, resumeClaimedRequest } from '$lib/assistant-deploy-resume.js';
-  import { resumedDeployVersion } from '$lib/deploy-versions.js';
+  import { NO_DEPLOY_VERSIONS, deployVersionLabel, resumedDeployVersion } from '$lib/deploy-versions.js';
   import { getAuthenticatedRegistryActor } from '$lib/canisters.js';
   import { deploymentJobUrl } from '$lib/deployment-url.js';
   import { friendlyNetworkError, retryOnTransientNetworkError } from '$lib/network-retry.js';
@@ -60,12 +60,15 @@
   let isLoggedIn = false;
   let userPrincipal = null;
   let authLoading = true;
+  // null: the balance could not be read. The launch stays open then; the registry checks the credits itself.
   let userCredits = 0;
   const REQUIRED_CREDITS = 5;
+  $: creditsShort = userCredits !== null && userCredits < REQUIRED_CREDITS;
 
   // Invitation code gate
   let invitationMode = false;
   let principalActivated = false;
+  let activationUnreadable = false;
   let invitationCode = '';
   let invitationError = null;
   let invitationLoading = false;
@@ -109,8 +112,10 @@
   let draftLockedForDeploy = false;
   let saveDraftTimer = null;
 
-  // Deploy version options (semver catalog + main)
-  let deployVersionOptions = [{ value: 'main', label: 'main (latest from file registry)' }];
+  // The versions the registry's catalog offers: those with a list of packages (none until it has one), and what the
+  // wizard says when it offers none.
+  let deployVersionOptions = [];
+  let noDeployVersions = NO_DEPLOY_VERSIONS;
   let loadingDeployVersions = true;
 
   let subnetOptions = [];
@@ -156,8 +161,7 @@
 
   function softwareVersionLabel(version) {
     const v = (version || '').trim();
-    if (!v || v === 'main' || v === 'latest') return 'Latest';
-    return v;
+    return v ? deployVersionLabel(v) : '—';
   }
 
   function ensureSubnetOptionsForChoice() {
@@ -169,12 +173,13 @@
   async function initWizardDraft() {
     if (!isLoggedIn || !userPrincipal) return;
     try {
-      const { loadWizardDraft, saveWizardDraft, fetchDeployVersionOptions } = await import(
+      const { loadWizardDraft, saveWizardDraft, fetchDeployVersions } = await import(
         '$lib/wizard-drafts.js'
       );
       loadingDeployVersions = true;
-      deployVersionOptions = await fetchDeployVersionOptions();
+      ({ options: deployVersionOptions, emptyMessage: noDeployVersions } = await fetchDeployVersions());
       loadingDeployVersions = false;
+      formData.deploy_version = resumedDeployVersion(deployVersionOptions, formData.deploy_version);
 
       const urlDraft = $page.url.searchParams.get('draft');
       const urlStep = $page.url.searchParams.get('step');
@@ -288,10 +293,11 @@
 
       // Check invitation code mode (staging/test bypasses the platform gate)
       try {
-        const { backend } = await import('$lib/canisters.js');
+        const { backend, getAuthenticatedRegistryActor } = await import('$lib/canisters.js');
         const { getTestModeIIBypass } = await import('$lib/config.js');
-        ({ invitationMode, activated: principalActivated } = await loadInvitationState(
+        ({ invitationMode, activated: principalActivated, unreadable: activationUnreadable } = await loadInvitationState(
           backend,
+          getAuthenticatedRegistryActor,
           isLoggedIn && userPrincipal ? userPrincipal.toText() : null,
           getTestModeIIBypass(),
         ));
@@ -433,8 +439,8 @@
 
   /** Fill the form from the request and open the wizard at Review, or at the first step to fix. */
   async function applyAssistantRequest(request) {
-    const { fetchDeployVersionOptions } = await import('$lib/wizard-drafts.js');
-    deployVersionOptions = await fetchDeployVersionOptions();
+    const { fetchDeployVersions } = await import('$lib/wizard-drafts.js');
+    ({ options: deployVersionOptions, emptyMessage: noDeployVersions } = await fetchDeployVersions());
     loadingDeployVersions = false;
 
     formData = { ...formData, ...formDataFromSpec(request.spec) };
@@ -562,7 +568,7 @@
   }
 
   async function handleAutomaticDeploy() {
-    if (!userPrincipal || userCredits < REQUIRED_CREDITS) return;
+    if (!userPrincipal || creditsShort) return;
     deployError = null;
     if (assistantRequest && !assistantMayDeploy()) return;
 
@@ -691,7 +697,7 @@
     gos_implementation: 'realms-gos',
     name: '',
     slug: '',
-    deploy_version: CONFIG.default_deploy_version || 'main',
+    deploy_version: '',  // the newest release the catalog offers, once it is read
     subnet_choice: 'automatic',
     subnet_id: '',
     // Empty: the manifest uses "Welcome to <name>." (an assistant's request fills them in).
@@ -759,6 +765,8 @@
       }
       if (loadingDeployVersions) {
         errors.deploy_version = 'Loading available versions…';
+      } else if (deployVersionOptions.length === 0) {
+        errors.deploy_version = noDeployVersions;
       } else if (!formData.deploy_version?.trim()) {
         errors.deploy_version = 'Please select a software version';
       } else if (
@@ -1197,8 +1205,10 @@
             </select>
           {:else if soleDeployVersion}
             <p class="deploy-version-value" id="deploy-version">{soleDeployVersion.label}</p>
+          {:else}
+            <p class="deploy-version-none" id="deploy-version" role="status">{noDeployVersions}</p>
           {/if}
-          {#if errors.deploy_version}
+          {#if errors.deploy_version && errors.deploy_version !== noDeployVersions}
             <span class="error-message">{errors.deploy_version}</span>
           {/if}
         </div>
@@ -1300,7 +1310,7 @@
             expiresAt={assistantRequest.expiresAt}
             expired={assistantExpired}
             cost={REQUIRED_CREDITS}
-            balance={userCredits}
+            balance={userCredits ?? '—'}
           />
         {/if}
 
@@ -1373,7 +1383,7 @@
                 <h3>Launch realm</h3>
                 {#if !isLoggedIn}
                   <span class="badge-warning">Login required</span>
-                {:else if userCredits < REQUIRED_CREDITS}
+                {:else if creditsShort}
                   <span class="badge-warning">Credits required</span>
                 {/if}
               </div>
@@ -1391,7 +1401,7 @@
                   Log in
                 </button>
               </div>
-            {:else if userCredits < REQUIRED_CREDITS}
+            {:else if creditsShort}
               <div class="deploy-requirement">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <circle cx="12" cy="12" r="10"></circle>
@@ -1411,7 +1421,17 @@
               </div>
             {:else}
               <div class="deploy-action">
-                  <p class="deploy-cost">Cost: <strong>{REQUIRED_CREDITS} credits</strong> (you have {userCredits})</p>
+                  {#if userCredits === null}
+                    <p class="deploy-cost" data-testid="credits-unreadable">Cost: <strong>{REQUIRED_CREDITS} credits</strong>. Your balance could not be read;
+                      the registry checks it when you launch.
+                      <button type="button" class="btn btn-small btn-outline" on:click={loadUserCredits}>Refresh</button></p>
+                  {:else}
+                    <p class="deploy-cost">Cost: <strong>{REQUIRED_CREDITS} credits</strong> (you have {userCredits})</p>
+                  {/if}
+                  {#if activationUnreadable}
+                    <p class="deploy-cost" data-testid="activation-unreadable">Your invitation status could not be read;
+                      the registry checks it when you launch.</p>
+                  {/if}
                   <button 
                     type="button" 
                     class="btn btn-primary btn-deploy" 
@@ -3042,6 +3062,17 @@
     margin: 0;
     font-size: 0.95rem;
     color: #404040;
+  }
+
+  .deploy-version-none {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    color: #9a3412;
+    font-size: 0.95rem;
+    line-height: 1.45;
   }
 
   .field-hint {

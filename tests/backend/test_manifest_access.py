@@ -15,7 +15,7 @@ from manifest_access import (  # noqa: E402
     canisters_of_requester,
     names_only_own_canisters,
 )
-from stand_create_args import new_job_id, stand_for_new_job  # noqa: E402
+from stand_create_args import new_job_id, public_job_label, stand_for_new_job  # noqa: E402
 
 
 def test_controller_may_view_any_manifest():
@@ -222,13 +222,13 @@ def test_enqueue_stores_the_chosen_stand_so_every_later_pass_finds_it():
 
 def test_enqueue_refuses_a_job_id_that_already_exists_right_before_creating_the_job():
     source = _endpoint_source("enqueue_deployment")
-    refused = source.index("if DeploymentJob[job_id] is not None:")
+    refused = source.index("if any(public_job_label(job.name or \"\") == label for job in DeploymentJob.instances()):")
     # No await may sit between the check and the creation, or another enqueue could take the id.
     assert source.index("_cycles_preflight_gen(") < refused < source.index("_create_job(")
 
 
-def test_two_requesters_with_the_same_realm_name_and_second_get_different_job_ids():
-    first = new_job_id(timestamp="20261031120000", realm_name="Casals", requester="aaaaa-aa")
-    second = new_job_id(timestamp="20261031120000", realm_name="Casals", requester="bbbbb-bb")
-    assert first != second
-    assert first == new_job_id(timestamp="20261031120000", realm_name="Casals", requester="aaaaa-aa")
+def test_two_requesters_with_the_same_realm_name_and_second_get_different_public_labels():
+    secret = bytes(16)
+    first = new_job_id(timestamp="20261031120000", realm_name="Casals", requester="aaaaa-aa", secret=secret)
+    second = new_job_id(timestamp="20261031120000", realm_name="Casals", requester="bbbbb-bb", secret=secret)
+    assert public_job_label(first) != public_job_label(second)

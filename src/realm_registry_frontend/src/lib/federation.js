@@ -44,10 +44,25 @@ export function normalizeRealmIframePath(subPath = '') {
 	return p || '/';
 }
 
-export function realmIframeUrl(frontendCanisterId, slug, subPath = '', arrivedSearch = '') {
+/**
+ * The origin the portal puts a realm's frame at, from the frontend canister the registry records for it. The
+ * portal hands its session over to this origin only (portal-bridge-host.js).
+ * @param {string} frontendCanisterId
+ * @returns {string} '' when there is no such origin
+ */
+export function realmFrameOrigin(frontendCanisterId) {
 	const base = realmFrontendOrigin(frontendCanisterId, CONFIG.deploy_queue_network, {
 		portalIframe: true,
 	});
+	try {
+		return base ? new URL(base).origin : '';
+	} catch {
+		return '';
+	}
+}
+
+export function realmIframeUrl(frontendCanisterId, slug, subPath = '', arrivedSearch = '') {
+	const base = realmFrameOrigin(frontendCanisterId);
 	if (!base) return '';
 	const path = normalizeRealmIframePath(subPath);
 	// `shell` changes the iframe URL when the realm shell is replaced, so the

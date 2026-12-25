@@ -15,7 +15,6 @@ _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")
 sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
 
 from bootstrap import (  # noqa: E402
-    RELAX_TRUST_POLICY_STEP,
     branding_payload,
     build_enter_setup_candid,
     deploy_step_kinds,
@@ -27,7 +26,6 @@ from bootstrap import (  # noqa: E402
     manifest_has_codex_block,
     needs_enter_setup_step,
     package_install_call,
-    package_needs_version,
     realm_identity_payload,
     realm_reply,
     resolve_founder,
@@ -276,7 +274,7 @@ def test_the_administrator_is_the_same_principal_as_the_founder_install():
 
 
 def test_founder_must_be_a_signed_in_principal():
-    assert founder_error("creator-principal-abc") == ""
+    assert founder_error("2eqns-rmzes-7npxw-dxpw2-qdy2s-mw6ix-svdo2-oya7o-a6ldc-sqgwh-bqe") == ""
     assert "no founder" in founder_error("")
     assert "no founder" in founder_error("   ")
     assert "anonymous" in founder_error("2vxsx-fae")
@@ -310,7 +308,7 @@ def test_infrastructure_tells_the_realm_its_casals_conductor_and_stand():
 
 
 def test_infrastructure_goes_again_without_the_casals_fields_for_an_older_realm():
-    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _relax_trust_policy")
+    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _execute_package_install")
     retry = body.index('"cannot configure" in str(error)')
     assert retry < body.index("if error:\n        _finish_realm_step") and "CASALS_FIELDS" in body
 
@@ -380,8 +378,9 @@ def test_no_test_flags_no_test_step():
     assert realm_test_mode_payload(args["test_flags"]) == {}
 
 
-def test_trust_policy_step_turns_off_marketplace_approval():
-    assert RELAX_TRUST_POLICY_STEP == {"step": "trust_policy", "require_marketplace_approval": False}
+def test_infrastructure_leaves_the_trust_policy_as_the_realm_has_it():
+    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _execute_package_install")
+    assert "trust_policy" not in body.split('"""', 2)[2]
 
 
 # ── Packages ───────────────────────────────────────────────────────────
@@ -398,10 +397,10 @@ def test_codex_install_names_the_codex_and_version():
     )
 
 
-def test_a_package_without_a_version_resolves_the_latest_first():
-    for missing in (None, "", " ", "latest", "LATEST", "None"):
-        assert package_needs_version(missing) is True
-    assert package_needs_version("1.0.0") is False
+def test_install_by_checksum_names_the_digest():
+    assert package_install_call("extension", "vault", "1.2.0", "sha256:" + "a" * 64) == (
+        "extension_install", {"extension": "vault", "version": "1.2.0", "checksum": "sha256:" + "a" * 64},
+    )
 
 
 # ── Registration-time setup steps ──────────────────────────────────────
@@ -675,19 +674,19 @@ def test_founder_admin_step_follows_setup_install_and_is_counted():
 
 
 def test_infrastructure_step_order():
-    """Canisters first (a failure fails the step), then test flags, then the trust policy."""
-    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _relax_trust_policy")
+    """Canisters first (a failure fails the step), then test flags."""
+    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _execute_package_install")
     infra = body.index("setup_infrastructure_payload(args)")
     flags = body.index("realm_test_mode_payload(")
-    trust = body.index("_relax_trust_policy(task, backend_id)")
-    assert infra < flags < trust
+    assert infra < flags
 
 
-def test_package_step_resolves_a_missing_version_from_the_file_registry():
-    body = _section(_installer_source(), "def _execute_package_install", "def _execute_enter_setup")
-    assert "package_needs_version(version)" in body
-    assert "_latest_package_version(task.registry_canister_id" in body
-    assert "package_install_call(step.kind" in body
+def test_package_step_never_asks_the_file_registry_for_a_latest_version():
+    source = _installer_source()
+    body = _section(source, "def _execute_package_install", "def _execute_trust_pins")
+    assert "latest" not in body
+    assert "package_install_call(step.kind, package_id, version, checksum)" in body
+    assert "def latest_version" not in source
 
 
 def test_registration_sets_identity_tokens_and_branding_on_realms_gos_only():

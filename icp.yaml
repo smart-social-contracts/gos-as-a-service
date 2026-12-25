@@ -11,7 +11,8 @@ canisters:
       steps:
         - type: script
           commands:
-            # The packer picks the build variant (production unless --variant test) and checks it.
+            # The packer picks the build variant (production unless --variant test) and checks it, and builds
+            # with PYTHONHASHSEED=0.
             - python scripts/pack_registry_backend.py
             - cp .basilisk/realm_registry_backend/realm_registry_backend.wasm "$ICP_WASM_OUTPUT_PATH"
     init_args: '("")'
@@ -21,7 +22,8 @@ canisters:
       steps:
         - type: script
           commands:
-            - CANISTER_CANDID_PATH=src/realm_installer/realm_installer.did python -m basilisk realm_installer src/realm_installer/main.py
+            # PYTHONHASHSEED=0: basilisk orders the method metadata it embeds by Python's hash seed.
+            - PYTHONHASHSEED=0 CANISTER_CANDID_PATH=src/realm_installer/realm_installer.did python -m basilisk realm_installer src/realm_installer/main.py
             - cp .basilisk/realm_installer/realm_installer.wasm "$ICP_WASM_OUTPUT_PATH"
     init_args: '("")'
 

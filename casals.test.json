@@ -17,8 +17,6 @@
       "casals_url": "https://casals.test.gos.earth",
       "principals": {
         "operator": "$deployer",
-        "$comment": "access-code slot: admin=CASALS (everything)",
-        "admin": "sha256:0ee72a3fff6256024f93326689d0ac6e371020c41cfa925c30e4dfa63b4d9980",
         "$comment_deployer": "The identity that ran casals up. It is a controller of the governance multisig only.",
         "deployer": "$deployer"
       },
@@ -65,10 +63,6 @@
     "commanders": [
       {
         "principal": "$principal:operator",
-        "permissions": "*"
-      },
-      {
-        "principal": "$principal:admin",
         "permissions": "*"
       }
     ],
@@ -213,17 +207,6 @@
                   }
                 },
                 {
-                  "$comment": "Portal branding uploads are signed by the end user, who becomes publisher of the fresh namespace (see realm_registry_frontend branding-upload.js).",
-                  "method": "set_config",
-                  "args": {
-                    "auto_grant_publishers": true
-                  },
-                  "converged_when": {
-                    "query": "get_config",
-                    "equals_args": true
-                  }
-                },
-                {
                   "$comment": "First-party listings on the Realms marketplace point at this registry; its review_listing stamps approvals here, so it must be an _approvers publisher.",
                   "method": "grant_publish",
                   "args": {
@@ -265,6 +248,7 @@
                     "casals_canister_id": "$self",
                     "casals_section": "Deployments",
                     "portal_url": "$env.portal_url",
+                    "marketplace_id": "$env.realms_product.marketplace_id",
                     "provision_via_casals": true
                   },
                   "converged_when": {

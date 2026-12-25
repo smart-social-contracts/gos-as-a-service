@@ -2,7 +2,7 @@
 
 Agent guidance for the GOS-as-a-Service platform (registry + installer + wizard UI).
 
-> **WARNING:** `gos.earth` is **LIVE**. Never reinstall production canisters without explicit human instruction. Prefer read-only queries (`__browse__`, `--query`) when investigating production state.
+> **WARNING:** `gos.earth` is **LIVE**. Never reinstall production canisters without explicit human instruction. Prefer read-only queries (`--query`) when investigating production state.
 
 ## Repository layout
 
@@ -111,19 +111,26 @@ Deployment billing uses a hold → capture/release pattern in `src/realm_registr
 
 | Function | Who calls | Effect |
 |---|---|---|
-| `add_user_credits(principal, amount, …)` | Admin / Stripe webhook | Increases balance (max 1000 per top-up) |
-| `deduct_user_credits(principal, amount, …)` | Admin | Direct spend (non-deploy) |
+| `add_user_credits(principal, amount, …)` | The billing service (`add_credits`, its Stripe webhook) | Increases balance (max 1000 per top-up) |
+| `deduct_user_credits(principal, amount, …)` | The billing service (`deduct_credits`) | Direct spend (non-deploy) |
 | `create_deployment_hold(principal, job_id, amount)` | Registry (`request_deployment`) | Deducts from balance, creates `DeploymentCreditHold` with status `held` |
 | `capture_deployment_hold(job_id)` | Registry (`deployment_succeeded`) | Marks hold `captured`, adds to `total_spent` |
 | `release_deployment_hold(job_id)` | Registry (`deployment_failed`) | Refunds balance, marks hold `released`, writes a `release` transaction |
 | `retake_deployment_hold(job_id)` | Registry (`deployment_retried`) | A retry takes a `released` hold again (refused when the balance is short); a held one is left as is |
+
+Once `billing_service_principal` is configured, only that principal changes balances through `add_credits` and
+`deduct_credits`; a controller is refused there, and only while none is configured may a controller call them. Admins
+give credits with vouchers (`issue_voucher`, `docs/INVITATIONS.md`) or invitation codes. `get_credits` and
+`get_transactions` answer the account's own principal, the billing service and controllers; `billing_status`, the
+billing service and controllers.
 
 **Deploy cost:** `DEPLOYMENT_COST_CREDITS = 5` in `main.py`. `request_deployment` checks balance ≥ 5, enqueues via installer, then creates the hold. If hold creation fails, it cancels the installer job.
 
 Settlement is **installer-driven**: when provisioning completes, the installer calls registry `deployment_succeeded` or `deployment_failed`, which triggers capture or release.
 
 - The installer reads the registry's answer: a refusal reports `"success": false` in a call that itself returned, so only `success: true` marks a job settled (`settlement_notified`). A refused or unanswered settlement is retried 5 times (60 s, doubling) and re-armed after an upgrade; then it is logged and left.
-- **A retry is charged once.** `retry_deployment` first calls `deployment_retried`, which takes the released hold again (so a retry that succeeds is captured, one that fails is released again), then clears `settlement_notified`. It is refused while the previous failure's settlement is still being retried, and when the owner cannot cover the hold.
+- **A retry is charged once.** `retry_deployment` first calls `deployment_retried`, which takes the released hold again (so a retry that succeeds is captured, one that fails is released again), then clears `settlement_notified`. It is refused from the moment the job fails until the registry has accepted the failure's settlement (`settlement_due`; `delete_deployment_job` waits for it too), and when the owner cannot cover the hold. Once the installer gives a settlement up, the job is no longer pending: its owner or a controller may retry or delete it.
+- **A settlement belongs to one run.** Each retry starts a new run (`retries`); a settlement armed for an earlier run, or for a job that has left the status it settles, is dropped and changes nothing. A success reported for a hold the registry gave back is taken again from the balance and captured, or kept as unpaid (`list_unpaid_deployments`) when the balance no longer covers it.
 - `tests/backend/test_installer_settlement.py` follows a realm's credits through request, failure, retry and capture on the simulated IC against the real registry credit logic.
 
 ## Slug claiming
@@ -215,9 +222,10 @@ change it. `get_realm` reports it as `unlisted : opt bool`, which My Dashboard s
 so a newer portal still decodes an older registry's record (`[]`, shown as nothing rather than as "listed"). Unlisted
 is not private: `get_realm`, `resolve_slug` and the realm itself answer anyone with its address. A
 `list_listings` page counts the rows it left out (`unlisted`); the globe's counts line shows their sum in gray.
-The Activity feed (`list_activity`, `api/activity.py`) counts unlisted realms without telling which: one was created or
-removed, and one line a day for what all of them did (`unlisted_day`). Those entries store no id, name, department name
-or time of day; keep it so, since anyone can read the feed, and keep an unlisted realm's id out of the feed's log lines.
+The Activity feed (`list_activity`, `api/activity.py`) counts unlisted realms without telling which, in three lines a
+day: how many were created, how many were removed, and what all of them did (`unlisted_day`). Those lines store no id,
+name, department name or time of day; keep it so, since anyone can read the feed, and keep an unlisted realm's id out of
+the feed's log lines. Keep them one line a day too: an entry for each realm would let one caller fill the feed.
 Because `list_realms` and `list_listings` leave unlisted realms out, ops tools that need every realm do not see them
 either: realms-gos `scripts/cycleops/generate_csv.py` (the CycleOps CSV) and the platform dashboard's
 `realms/[realmId]` page both read `list_realms`.
@@ -231,12 +239,12 @@ either: realms-gos `scripts/cycleops/generate_csv.py` (the CycleOps CSV) and the
 
 | Method | Type | Role |
 |---|---|---|
-| `enqueue_deployment(manifest_json)` | update | Parse manifest, allocate job, return `job_id` (configured registry or controller only) |
+| `enqueue_deployment(manifest_json)` | update | Parse manifest, allocate job, return `job_id` (configured registry or controller only). For an order no controller made, the installer's own file registry, marketplace, realm registry and portal replace what the manifest names (the manifest's are kept only where nothing is configured), and the network is a production name (`ic`, `production` or none) or the platform's own (`gos_environment`): any other becomes the platform's name on demo, test and local, and `ic` on production and staging |
 | `provision_via_casals(job_id)` | update (async) | Opt-in Casals stand provisioning (`InstallerConfig.provision_via_casals`) |
 | `report_canister_ready(…)` | update | Worker reports backend WASM installed (Casals or controller only; same for `report_frontend_verified`, `report_deployment_failure`, `take_pre_upgrade_snapshot`) |
 | `report_frontend_verified(…)` | update | Worker confirms frontend hash |
 | `get_pending_deployments()` | query | Pending jobs with manifests (controller only) |
-| `get_deployment_job_status(job_id)` | query | Poll job state |
+| `get_deployment_job_status(job_id)` | query | Poll job state (whoever holds the id; an id made before ids had a random part, its owner or a controller; same for `get_deploy_task_status`) |
 | `list_deployment_jobs()` | query | List all jobs |
 | `health()` | query | `{ ok: true }` sanity check |
 | `cancel_deployment(job_id)` | update | Cancel queued job (configured registry or controller only) |
@@ -330,16 +338,10 @@ Local development can run with `provision_via_casals = 0` (off-Casals path) so c
 
 Full queue E2E: `.github/workflows/gaas-e2e.yml` (`casals up -e local`, then a wizard deploy against the local installer).
 
-## Debugging Python canisters (`__browse__` / `__shell__`)
+## Debugging Python canisters (`__shell__`)
 
-Registry backend and installer are Basilisk canisters. Use agent endpoints for live inspection:
-
-### `__browse__` — read-only (query)
-
-```bash
-icp canister call <realm-registry-backend> __browse__ \
-  '("{\"action\": \"schema\"}")' --query -n ic
-```
+Registry backend and installer are Basilisk canisters. They offer Basilisk's `__shell__` and not its `__browse__`:
+read their rows through their own methods, or through `__shell__` as a controller.
 
 ### `__shell__` — Python REPL (update)
 

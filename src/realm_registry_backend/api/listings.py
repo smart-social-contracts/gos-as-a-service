@@ -23,9 +23,20 @@ from core.models import RealmRecord
 STAGES = ("alpha", "beta", "production", "deprecation", "terminated")
 PAGE_MAX = 50
 DETAILS_BATCH_MAX = 10
+# The most a listing's manifesto and zones take as stored, in UTF-8 bytes: the listing_details map's max_value_size
+# (main.py). The canister's json writes a character past ASCII as it is, in up to four bytes, so its length in
+# characters is not its size.
+DETAILS_BYTES_MAX = 400_000
+# The most details one get_listing_details reply carries, well within the IC's limit on a reply (2 MiB as an update).
+REPLY_BYTES_MAX = 1_000_000
 PREVIEW_CHARS = 280
 MANIFESTO_MAX = 8000
 ZONES_MAX = 1000
+# The most people a listing or one of its zones counts: more than the world has (a demo realm's head count goes up to
+# realms-gos's POPULATION_MAX, ten billion), and far within the nat64 that list_realms answers users_count in.
+COUNT_MAX = 10**10
+# How far ahead of the registry's clock a listing's last_activity_at may be: a realm takes it from the IC's clock.
+AHEAD_MAX_S = 86_400
 _TEXT_MAX = {
     "name": 128,
     "logo": 512,
@@ -82,6 +93,10 @@ def init_details(storage) -> None:
     _details = storage
 
 
+def _utf8_bytes(text: str) -> int:
+    return len(text.encode("utf-8", "surrogatepass"))
+
+
 def looks_like_principal(value: str) -> bool:
     """True for principal text: base32 groups of five whose first four bytes are
     the CRC32 of the rest. "amber-sky" has the shape of one but not the checksum."""
@@ -100,6 +115,17 @@ for _n in range(256):
     for _ in range(8):
         _c = (_c >> 1) ^ 0xEDB88320 if _c & 1 else _c >> 1
     _CRC_TABLE.append(_c)
+
+
+def is_key_principal(value: str) -> bool:
+    """True for the anonymous principal or a self-authenticating one (a person's or a service's key), as opposed to
+    a canister's."""
+    if value == "2vxsx-fae":
+        return True
+    if not looks_like_principal(value):
+        return False
+    raw = _b32decode("".join(value.split("-")))
+    return raw[-1] == 0x02  # the self-authenticating tag; a canister's id ends in 0x01
 
 
 def _b32decode(text: str):
@@ -139,6 +165,8 @@ def _clean_zone(zone) -> dict:
     user_count = int(zone.get("user_count") or 0)
     if user_count < 0:
         raise ValueError("user_count must not be negative")
+    if user_count > COUNT_MAX:
+        raise ValueError(f"user_count is at most {COUNT_MAX}")
     clean = {"h3_index": h3_index, "user_count": user_count}
     for key, limit in _ZONE_TEXT_MAX.items():
         value = str(zone.get(key) or "").strip()
@@ -157,14 +185,14 @@ def _caller_may_manage(record, caller: str, is_controller: bool) -> bool:
 
 
 def caller_may_manage(listing_id: str, caller: str, is_controller: bool) -> bool:
-    record = RealmRecord[listing_id]
+    record = RealmRecord["id", listing_id]
     return record is not None and _caller_may_manage(record, caller, is_controller)
 
 
 def publish_listing(payload: dict, caller: str, is_controller: bool, now: float) -> dict:
     """Create or update a listing; see the module docstring for who may publish what."""
     listing_id = str(payload.get("id") or caller).strip()
-    record = RealmRecord[listing_id]
+    record = RealmRecord["id", listing_id]
 
     if listing_id == caller:
         if record is None:
@@ -218,8 +246,17 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
                 details = None
             else:
                 details["revision"] = int(stored.get("revision") or 0) + 1
+                details_json = json.dumps(details, separators=(",", ":"))
+                details_bytes = _utf8_bytes(details_json)
+                if details_bytes > DETAILS_BYTES_MAX:
+                    raise ValueError(f"the manifesto and zones take {details_bytes} bytes; a listing keeps at most "
+                                     f"{DETAILS_BYTES_MAX}")
         users_count = max(0, int(payload.get("users_count") or 0))
+        if users_count > COUNT_MAX:
+            raise ValueError(f"users_count is at most {COUNT_MAX}")
         last_activity_at = max(0, int(payload.get("last_activity_at") or 0))
+        if last_activity_at > now + AHEAD_MAX_S:
+            raise ValueError("last_activity_at is a time to come")
         if "unlisted" in payload and not isinstance(payload["unlisted"], bool):
             raise ValueError("unlisted must be true or false")
     except (TypeError, ValueError) as e:
@@ -246,12 +283,17 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
         record.unlisted = payload["unlisted"]
         activity_poll.listing_changed(record, was, int(now))
     if details is not None:
-        _details.insert(listing_id, json.dumps(details, separators=(",", ":")))
+        _details.insert(listing_id, details_json)
         record.revision = details["revision"]
         if manifesto is not None:
             record.manifesto_preview = manifesto[:PREVIEW_CHARS]
 
     return {"success": True, "id": listing_id, "revision": record.revision or 0}
+
+
+def bounded_count(value) -> int:
+    """A count stored by an earlier release, as a reader takes it: from 0 to COUNT_MAX."""
+    return min(max(int(value or 0), 0), COUNT_MAX)
 
 
 def remove_listing_details(listing_id: str) -> None:
@@ -302,13 +344,21 @@ def list_listings(from_id: int, count: int) -> dict:
 
 
 def get_listing_details(ids: list) -> dict:
-    """Manifesto and zones for up to DETAILS_BATCH_MAX listings. An unlisted one is left out, as if unknown."""
+    """Manifesto and zones for up to DETAILS_BATCH_MAX listings, at most REPLY_BYTES_MAX bytes of them but always the
+    first one found: ``rest`` names those left out for that, to ask for again. An unlisted one is left out, as if
+    unknown."""
     if not isinstance(ids, list) or len(ids) > DETAILS_BATCH_MAX:
         return {"success": False, "error": f"Pass a list of at most {DETAILS_BATCH_MAX} ids"}
-    found = {}
+    found, rest, size = {}, [], 0
     for listing_id in ids:
         listing_id = str(listing_id)
-        record = RealmRecord[listing_id]
-        if record is not None and not record.unlisted:
-            found[listing_id] = _load_details(listing_id)
-    return {"success": True, "listings": found}
+        record = RealmRecord["id", listing_id]
+        if record is None or record.unlisted:
+            continue
+        stored = _utf8_bytes(_details.get(listing_id) or "")
+        if found and size + stored > REPLY_BYTES_MAX:
+            rest.append(listing_id)
+            continue
+        size += stored
+        found[listing_id] = _load_details(listing_id)
+    return {"success": True, "listings": found, "rest": rest}

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from stand_create_args import public_job_label
+
 # Fallback retry interval when an enqueue-time kick fails or is missed (~10m observed in prod).
 PROVISION_HEARTBEAT_INTERVAL_S = 600
 
@@ -119,7 +121,7 @@ def provision_kick_runner(job_id: str, *, run_gen, mark_failed, log_info, log_er
     try:
         yield from run_gen(job_id)
     except ProvisionSkipped as e:
-        log_info(f"provision pass skipped for {job_id}: {e}")
+        log_info(f"provision pass skipped for {public_job_label(job_id)}: {e}")
     except Exception as e:
         mark_failed(job_id, str(e))
         log_error(f"provision kick failed: {e}")

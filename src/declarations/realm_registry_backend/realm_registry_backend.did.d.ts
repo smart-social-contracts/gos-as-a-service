@@ -57,6 +57,7 @@ export interface CasalsService {
   'orchestra_get' : ActorMethod<[string], string>,
   'stand_create' : ActorMethod<[string], string>,
   'stand_destroy' : ActorMethod<[string], string>,
+  'subnet_list' : ActorMethod<[string], string>,
 }
 export interface CreateCanisterArgs { 'settings' : [] | [CanisterSettings] }
 export interface CreateCanisterResult { 'canister_id' : Principal }
@@ -132,6 +133,7 @@ export interface EnqueueOk {
 }
 export interface FileRegistryService {
   'get_extension_manifest' : ActorMethod<[string], string>,
+  'get_file_chunk_icc' : ActorMethod<[string, string, string, string], string>,
 }
 export type GenericResult = { 'Ok' : string } |
   { 'Err' : string };
@@ -344,6 +346,9 @@ export interface RealmInstallerService {
   'enqueue_deployment' : ActorMethod<[string], RResultEnqueue>,
   'provision_via_casals' : ActorMethod<[string], RResultProvision>,
 }
+export interface RealmReadService {
+  'read' : ActorMethod<[string, string], string>,
+}
 export interface RealmRecord {
   'id' : string,
   'url' : string,
@@ -367,10 +372,8 @@ export interface RealmRegistryService {
   'remove_realm' : ActorMethod<[string], string>,
 }
 export interface RealmTargetService {
-  'install_codex_from_registry' : ActorMethod<[string], string>,
-  'install_extension_from_registry' : ActorMethod<[string], string>,
-  'resync_extension_frontends' : ActorMethod<[string], string>,
-  'run_codex_init' : ActorMethod<[string], string>,
+  'read' : ActorMethod<[string, string], string>,
+  'run' : ActorMethod<[string, string], string>,
 }
 export type RejectionCode = { 'NoError' : null } |
   { 'CanisterError' : null } |
@@ -521,7 +524,6 @@ export interface VersionInfoRecord {
   'frontend_tar_hash' : string,
 }
 export interface _SERVICE {
-  '__browse__' : ActorMethod<[string], string>,
   '__get_candid_interface_tmp_hack' : ActorMethod<[], string>,
   '__shell__' : ActorMethod<[string], string>,
   'add_credits' : ActorMethod<
@@ -569,6 +571,7 @@ export interface _SERVICE {
   'list_listings' : ActorMethod<[bigint, bigint], string>,
   'list_pending_pretty_hostnames' : ActorMethod<[], string>,
   'list_realms' : ActorMethod<[], Array<RealmRecord>>,
+  'list_unpaid_deployments' : ActorMethod<[], string>,
   'list_versions' : ActorMethod<[], string>,
   'listing_publish' : ActorMethod<[string], string>,
   'my_voucher_redemptions' : ActorMethod<[], string>,

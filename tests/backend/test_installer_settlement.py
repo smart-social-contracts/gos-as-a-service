@@ -19,7 +19,8 @@ from realm_registry_backend.api import credits
 from realm_registry_backend.core import env_config, models
 
 OWNER = f"{FOUNDER}-0"
-PATH_AFTER_RETRY = ["provisioning", "failed", "provisioning", "extensions", "registering", "completed"]
+# "retrying" while the registry takes the credits again (retry_deployment).
+PATH_AFTER_RETRY = ["provisioning", "failed", "retrying", "provisioning", "extensions", "registering", "completed"]
 
 
 def the_job(installer):
@@ -221,3 +222,102 @@ def test_only_the_owner_or_a_controller_retries(installer):
 
     assert "unauthorized" in results[0]["Err"]["message"]
     assert the_job(installer).status == "failed"
+
+
+def test_a_retry_that_comes_before_the_failure_is_settled_waits_and_the_realm_is_charged_once(installer):
+    """The order: the job fails, the owner's retry arrives before the failure's settlement has run, then the refund."""
+    early, later = [], []
+
+    def retry_before_the_refund(sim):
+        sim.at(5, fail(installer))
+        sim.at(5, retry_as_owner(installer, sim, early))  # after the failure, before its settlement's timer
+        sim.at(200, retry_as_owner(installer, sim, later))
+
+    sim = simulate(installer, realms=1, setup=retry_before_the_refund)
+
+    job = the_job(installer)
+    assert "still being settled" in early[0]["Err"]["message"]
+    assert "Ok" in later[0]
+    assert job.status == "completed"
+    assert sim.settlements[job.name] == ["failed", "retried", "succeeded"]
+    assert models.DeploymentCreditHold[job.name].status == "captured"
+    assert balance() == STARTING_CREDITS - DEPLOYMENT_COST
+
+
+def test_a_settlement_armed_for_an_earlier_run_changes_nothing_of_a_later_one(installer):
+    results = []
+
+    def late_refund_of_the_first_run(sim):
+        sim.at(5, fail(installer))
+        sim.at(200, retry_as_owner(installer, sim, results))
+        sim.at(201, lambda: installer.schedule_registry_settlement(the_job(installer).name, False, "late", run=0))
+
+    sim = simulate(installer, realms=1, setup=late_refund_of_the_first_run)
+
+    job = the_job(installer)
+    assert "Ok" in results[0] and job.status == "completed"
+    assert sim.settlements[job.name] == ["failed", "retried", "succeeded"]
+    assert models.DeploymentCreditHold[job.name].status == "captured"
+    assert balance() == STARTING_CREDITS - DEPLOYMENT_COST
+
+
+def test_a_failure_armed_before_an_upgrade_is_settled_after_it(installer):
+    def upgrade_before_the_settlement_ran(sim):
+        def upgrade():
+            sim._events.clear()  # an upgrade drops the canister's timers, this settlement's too
+            installer._resume_pending_settlements()
+
+        sim.at(5, fail(installer))
+        sim.at(5, upgrade)
+
+    sim = simulate(installer, realms=1, setup=upgrade_before_the_settlement_ran)
+
+    job = the_job(installer)
+    assert sim.settlements[job.name] == ["failed"]
+    assert models.DeploymentCreditHold[job.name].status == "released"
+    assert balance() == STARTING_CREDITS
+
+
+def test_a_failed_job_is_not_deleted_before_its_credits_are_given_back(installer):
+    results = {}
+
+    def delete_while_the_registry_is_down(sim):
+        def delete(key):
+            def act():
+                sim.caller_id = OWNER
+                results[key] = installer.delete_deployment_job(the_job(installer).name)
+                sim.caller_id = installer_sim.REGISTRY_ID
+
+            return act
+
+        sim.at(4, lambda: setattr(sim, "registry_down", True))
+        sim.at(5, fail(installer))
+        sim.at(20, delete("early"))
+        sim.at(30, lambda: setattr(sim, "registry_down", False))
+        sim.at(200, delete("later"))
+
+    sim = simulate(installer, realms=1, setup=delete_while_the_registry_is_down)
+
+    assert "still being settled" in results["early"]["Err"]["message"]
+    assert "Ok" in results["later"]
+    assert balance() == STARTING_CREDITS
+
+
+def test_a_job_whose_settlement_was_given_up_is_still_retried_and_charged_once(installer):
+    """Not stuck for good: once the installer has given the settlement up the job is no longer pending, so its owner may
+    retry it. The registry still holds the credits, and the retry is charged with them."""
+    results = []
+
+    def registry_down_until_it_gives_up(sim):
+        sim.at(4, lambda: setattr(sim, "registry_down", True))
+        sim.at(5, fail(installer))
+        sim.at(2500, lambda: setattr(sim, "registry_down", False))
+        sim.at(2600, retry_as_owner(installer, sim, results))
+
+    sim = simulate(installer, realms=1, setup=registry_down_until_it_gives_up, run_s=3500)
+
+    job = the_job(installer)
+    assert "Ok" in results[0] and job.status == "completed"
+    assert sim.settlements[job.name] == ["retried", "succeeded"]  # the refund never reached the registry
+    assert models.DeploymentCreditHold[job.name].status == "captured"
+    assert balance() == STARTING_CREDITS - DEPLOYMENT_COST
