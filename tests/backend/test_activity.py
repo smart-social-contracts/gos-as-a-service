@@ -412,28 +412,24 @@ def test_a_count_out_of_range_is_not_compared(berlin):
     assert [values for kind, _, values in _feed() if kind == "realm_day"] == [{"members": 6, "proposals": 1}]
 
 
-def test_a_lone_surrogate_is_dropped_before_it_is_stored(berlin):
+def test_a_lone_surrogate_is_read_as_the_replacement_character_before_it_is_stored(berlin):
     berlin.name = "Ber\ud800lin"
     berlin.departments = ["Finance", "Arts\udfff"]
     _tick(NOW + 6 * HOUR, {BERLIN: berlin})
 
     activity_poll._snapshots.get(BERLIN).encode()  # a stable map stores UTF-8, which has no lone surrogate
     assert all(entry.values.encode() for entry in ActivityEntry.instances())
-    assert _kinds() == ["department_created", "realm_listed"]  # "Berlin" again: no rename
-    assert ("department_created", "Berlin", {"department": "Arts"}) in _feed()
+    assert ("department_created", "Berlin", {"department": "Arts\ufffd"}) in _feed()
+    assert ("realm_renamed", "Berlin", {"name": "Ber\ufffdlin", "previous": "Berlin"}) in _feed()
 
 
-def test_an_answer_with_a_surrogate_escape_is_not_kept_and_the_realm_is_read_again(berlin):
+def test_an_answer_written_with_escapes_is_kept_as_the_characters_they_stand_for(berlin):
     berlin.escapes = True
-    berlin.departments = ["Finance", "Arts \U0001F3A8"]  # written as \ud83c\udfa8, which the canister cannot read
+    berlin.departments = ["Finance", "Arts \U0001F3A8"]  # written as \\ud83c\\udfa8: two surrogates if decoded as is
     _tick(NOW + 6 * HOUR, {BERLIN: berlin})
 
-    assert _kinds() == ["realm_listed"]  # nothing kept from it
-    assert BERLIN not in activity_poll._in_flight
-
-    berlin.escapes = False
-    _tick(NOW + 12 * HOUR, {BERLIN: berlin})
     assert ("department_created", "Berlin", {"department": "Arts \U0001F3A8"}) in _feed()
+    assert BERLIN not in activity_poll._in_flight
 
 
 def test_departments_created_and_removed_are_one_entry_each(berlin):

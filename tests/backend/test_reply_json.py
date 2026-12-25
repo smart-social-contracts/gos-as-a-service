@@ -1,6 +1,7 @@
-"""What another canister answers is read without the canister's json trap: a \\uD800-\\uDFFF escape, which that json
-cannot read (the message traps when it ends, whatever catches the error), is refused as not JSON before it is read.
-The readers of other canisters' answers then treat such an answer as unreadable."""
+"""What another canister answers is read so that nothing decoded from it holds a surrogate code point: an escaped
+surrogate pair, which the canister's json decodes into two surrogate code points instead of the one character it
+stands for, is read as that character, and a lone escaped half as U+FFFD, before json reads the text. The readers of
+other canisters' answers then keep the character."""
 
 import hashlib
 import json
@@ -14,24 +15,8 @@ sys.path.insert(0, os.path.join(_SRC, "realm_installer"))
 
 import reply_json  # noqa: E402  (the installer's copy)
 
-PAIR = '{"ok": true, "name": "\\ud83d\\ude00"}'
-REFUSED = [
-    PAIR,
-    '"\\ud800"',
-    '"\\udfff"',
-    '"\\uD83D\\uDE00"',
-    '["x\\udc00"]',
-    '{"\\ud83d\\ude00": 1}',
-    '"\\\\\\ud83d"',
-]
-READ = [
-    '"\\\\ud83d"',
-    '"\\u00e9"',
-    '"\\ucfff"',
-    '"\U0001F600"',
-    '{"a": "\\\\"}',
-    '"\\ue000"',
-]
+EMOJI = "\U0001F600"
+PAIR = '{"ok": true, "name": "x\\ud83d\\ude00y"}'  # as Python's json.dumps writes {"name": "x😀y"}
 
 
 def test_the_two_canisters_carry_the_same_module():
@@ -41,75 +26,66 @@ def test_the_two_canisters_carry_the_same_module():
         assert a.read() == b.read()
 
 
-@pytest.mark.parametrize("text", REFUSED)
-def test_a_surrogate_escape_is_refused_as_not_json(text):
-    assert reply_json.surrogate_escape_at(text) >= 0
-    with pytest.raises(json.JSONDecodeError):
-        reply_json.loads(text)
-    with pytest.raises(json.JSONDecodeError):
-        reply_json.loads(text.encode())
+@pytest.mark.parametrize(
+    "text, read",
+    [
+        (PAIR, {"ok": True, "name": "x" + EMOJI + "y"}),
+        ('"\\uD83D\\uDE00"', EMOJI),
+        ('"\\ud800"', "\ufffd"),
+        ('"\\udc00x"', "\ufffdx"),
+        ('"\\ude00\\ud83d"', "\ufffd\ufffd"),  # a low half before a high one is no pair
+        ('{"\\ud83d\\ude00": 1}', {EMOJI: 1}),
+        ('"\\\\ud83d"', "\\ud83d"),  # an escaped backslash, then text
+        ('"\\\\\\ud83d\\ude00"', "\\" + EMOJI),
+        ('"\\u00e9 \\n \\""', 'é \n "'),
+        ('"' + EMOJI + '"', EMOJI),
+    ],
+)
+def test_text_reads_as_the_characters_it_stands_for(text, read):
+    assert reply_json.loads(text) == read
+    assert reply_json.loads(text.encode()) == read
+    reply_json.loads(text).__repr__().encode("utf-8")  # nothing a stable map or a reply cannot carry
 
 
-@pytest.mark.parametrize("text", READ)
-def test_other_json_reads_as_json_does(text):
-    assert reply_json.surrogate_escape_at(text) == -1
-    assert reply_json.loads(text) == json.loads(text)
+def test_a_lone_surrogate_as_it_is_reads_as_the_replacement_character():
+    assert reply_json.loads('"a\ud800b"') == "a\ufffdb"
 
 
-def test_a_realm_answer_with_one_is_unreadable():
+def test_a_realm_answer_keeps_the_character():
     from bootstrap import realm_reply
 
     reply, error = realm_reply(PAIR)
-    assert reply == {} and error.startswith("unreadable realm reply")
+    assert error == "" and reply["name"] == "x" + EMOJI + "y"
 
 
-def test_the_installers_readers_of_casals_and_the_registry_refuse_one():
+def test_the_installers_readers_of_casals_and_the_registry_keep_the_character():
     import installer_sim
 
     installer = installer_sim.load_installer()
-    with pytest.raises(json.JSONDecodeError):
-        installer._casals_ok({"Ok": PAIR})
-    with pytest.raises(json.JSONDecodeError):
-        installer._registry_accepted({"Ok": '{"success": true, "error": "\\ud83d"}'})
-    with pytest.raises(json.JSONDecodeError):
-        installer._parse_ic_text_json(PAIR)
+    assert installer._casals_ok({"Ok": PAIR})["name"] == "x" + EMOJI + "y"
+    installer._registry_accepted({"Ok": '{"success": true, "note": "\\ud83d\\ude00"}'})
+    assert installer._parse_ic_text_json(PAIR)["name"] == "x" + EMOJI + "y"
 
 
-def test_a_cycles_report_with_one_is_empty():
-    from cycles_preflight import (
-        parse_cycles_report,
-    )  # the simulation replaces the installer's own name for it
+def test_a_cycles_report_keeps_the_character():
+    from cycles_preflight import parse_cycles_report  # the simulation replaces the installer's own name for it
 
-    assert parse_cycles_report(PAIR) == {}
+    assert parse_cycles_report(PAIR)["name"] == "x" + EMOJI + "y"
 
 
-def test_a_packages_list_with_one_is_not_json():
+def test_a_packages_list_with_one_is_read():
     import packages_lock
 
-    data = PAIR.encode()
+    data = b'{"format": "another", "note": "\\ud83d\\ude00"}'
     ref = {"gos_version": "0.8.3", "sha256": hashlib.sha256(data).hexdigest()}
-    with pytest.raises(packages_lock.ListError, match="is not JSON"):
+    with pytest.raises(packages_lock.ListError, match="is in format 'another'"):  # read, then its format refused
         packages_lock.read(data, ref)
 
 
-def test_the_activity_poll_keeps_no_answer_with_one():
+def test_the_activity_poll_reads_the_character():
     from api import activity_poll
 
-    with pytest.raises(ValueError):
-        activity_poll.parse_answer(
-            "status",
-            {"Ok": '{"ok": true, "version": "1", "status": "\\ud83d", "name": "x"}'},
-        )
-
-    def read(realm_id, name):
-        return "call"
-
-    asking = activity_poll._ask(read, "realm-1", "status")
-    assert next(asking) == "call"
-    with pytest.raises(StopIteration) as done:
-        asking.send(
-            {
-                "Ok": '{"ok": true, "version": "1", "status": "\\ud83d\\ude00", "name": "x"}'
-            }
-        )
-    assert done.value.value == (None, False)
+    answer = activity_poll.parse_answer(
+        "status", {"Ok": '{"ok": true, "version": "1", "status": "alpha", "name": "Arts \\ud83c\\udfa8"}'}
+    )
+    assert answer["name"] == "Arts \U0001F3A8"
