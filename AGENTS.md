@@ -206,6 +206,9 @@ change it. `get_realm` reports it as `unlisted : opt bool`, which My Dashboard s
 so a newer portal still decodes an older registry's record (`[]`, shown as nothing rather than as "listed"). Unlisted
 is not private: `get_realm`, `resolve_slug` and the realm itself answer anyone with its address. A
 `list_listings` page counts the rows it left out (`unlisted`); the globe's counts line shows their sum in gray.
+The Activity feed (`list_activity`, `api/activity.py`) counts unlisted realms without telling which: one was created or
+removed, and one line a day for what all of them did (`unlisted_day`). Those entries store no id, name, department name
+or time of day; keep it so, since anyone can read the feed, and keep an unlisted realm's id out of the feed's log lines.
 Because `list_realms` and `list_listings` leave unlisted realms out, ops tools that need every realm do not see them
 either: realms-gos `scripts/cycleops/generate_csv.py` (the CycleOps CSV) and the platform dashboard's
 `realms/[realmId]` page both read `list_realms`.

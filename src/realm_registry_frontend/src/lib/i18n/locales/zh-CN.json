@@ -183,7 +183,7 @@
     "topup_button": "银行卡支付",
     "processing": "处理中...",
     "unlisted": "未列出",
-    "unlisted_hint": "不在目录和地球上显示。并非私密：任何知道其地址的人都可以打开。",
+    "unlisted_hint": "不在目录和地球上显示。并非私密：任何知道其地址的人都可以打开。其活动会计入公开动态，但不显示名称。",
     "listed": "已列出",
     "listing_label": "目录"
   },
@@ -316,7 +316,8 @@
     "today": "今天",
     "yesterday": "昨天",
     "network": "全网：{counts}",
-    "empty": "暂无动态。已列出领域的变化会显示在这里。",
+    "unlisted": "未列出的领域：{counts}",
+    "empty": "暂无动态。领域的变化会显示在这里；未列出的领域不会显示名称。",
     "error": "无法加载动态。",
     "retry": "重试",
     "older": "查看更早",
@@ -325,6 +326,8 @@
     "kind": {
       "realm_listed": "{realm} 加入了目录",
       "realm_removed": "{realm} 离开了目录",
+      "unlisted_created": "新建了一个未列出的领域",
+      "unlisted_removed": "一个未列出的领域已被移除",
       "version_released": "Realms GOS {version} 已发布",
       "realm_upgraded": "{realm} 已升级到 {version}",
       "stage_changed": "{realm} 进入{stage}阶段",
@@ -338,7 +341,8 @@
       "members": "{count, plural, one {# 名新成员} other {# 名新成员}}",
       "proposals": "{count, plural, one {# 项新提案} other {# 项新提案}}",
       "votes": "{count, plural, one {# 张投票} other {# 张投票}}",
-      "tenders": "{count, plural, one {# 项新招标} other {# 项新招标}}"
+      "tenders": "{count, plural, one {# 项新招标} other {# 项新招标}}",
+      "departments": "{count, plural, one {# 个新部门} other {# 个新部门}}"
     }
   },
   "realm_subnet": {

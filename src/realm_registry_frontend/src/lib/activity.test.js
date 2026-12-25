@@ -104,6 +104,80 @@ test('a network line two pages carry is counted once', () => {
   assert.deepEqual(groupByDay(entries, NOON)[0].network, { proposals: 3 });
 });
 
+/** Run `check` as a visitor in `zone`. */
+function inZone(zone, check) {
+  const before = process.env.TZ;
+  process.env.TZ = zone;
+  try {
+    check();
+  } finally {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  }
+}
+
+const utc = (...args) => Date.UTC(...args) / 1000;
+
+test("the unlisted realms' line is a summary of its own, and their entries name no realm", async () => {
+  const today = utc(2026, 11, 9);
+  const [day] = groupByDay(
+    [
+      entry(1, 'unlisted_created', {}, today, null),
+      entry(2, 'unlisted_day', { proposals: 3, votes: 12, departments: 1 }, today, null),
+      entry(3, 'network_day', { votes: 5 }, at(0, 10), null),
+      entry(4, 'unlisted_removed', {}, today, null),
+    ],
+    NOON,
+  );
+
+  assert.deepEqual(day.network, { votes: 5 });
+  assert.deepEqual(day.unlisted, { proposals: 3, votes: 12, departments: 1 });
+  const t = await wordsIn('en');
+  assert.equal(
+    t('activity.unlisted', { values: { counts: describeCounts(day.unlisted, t) } }),
+    'Unlisted realms: 3 new proposals · 12 votes · 1 new department',
+  );
+  assert.deepEqual(
+    day.entries.map((e) => [describeEntry(e, t), entryIcon(e), entryTime(e, day, t, 'en', NOON), opensRealm(e, new Map())]),
+    [
+      ['An unlisted realm was removed', 'unlisted', '', false],
+      ['A new unlisted realm was created', 'unlisted', '', false],
+    ],
+  );
+});
+
+test("an unlisted realm's entry goes under its own date wherever the visitor is, never past today", () => {
+  const created = entry(1, 'unlisted_created', {}, utc(2026, 11, 8), null);
+  for (const zone of ['America/Los_Angeles', 'UTC', 'Asia/Tokyo']) {
+    inZone(zone, () => {
+      const [group] = groupByDay([created], new Date(2026, 11, 9, 12).getTime());
+      assert.deepEqual([group.day.getDate(), group.daysAgo], [8, 1], zone);
+    });
+  }
+  inZone('America/Los_Angeles', () => {
+    // 8 Dec, 17:00 there: the registry is in 9 Dec already, and its lines of both days are the visitor's today.
+    const lines = [
+      entry(2, 'unlisted_day', { votes: 1 }, utc(2026, 11, 9), null),
+      entry(1, 'unlisted_day', { votes: 2 }, utc(2026, 11, 8), null),
+    ];
+    const groups = groupByDay(lines, utc(2026, 11, 9, 1) * 1000);
+    assert.deepEqual(groups.map((g) => [g.daysAgo, g.unlisted]), [[0, { votes: 3 }]]);
+  });
+});
+
+test('the days stay newest first when an unlisted entry is dated after a later entry', () => {
+  inZone('America/Los_Angeles', () => {
+    const groups = groupByDay(
+      [
+        entry(2, 'realm_listed', {}, utc(2026, 11, 8, 2)), // 7 Dec, 18:00 there
+        entry(1, 'unlisted_created', {}, utc(2026, 11, 8), null), // 8 Dec
+      ],
+      utc(2026, 11, 9, 20) * 1000,
+    );
+    assert.deepEqual(groups.map((g) => [g.daysAgo, g.entries.map((e) => e.id)]), [[1, [1]], [2, [2]]]);
+  });
+});
+
 test('a day is today, yesterday or its date', async () => {
   const t = await wordsIn('en');
   const [today, yesterday, older] = groupByDay(
@@ -157,6 +231,7 @@ test('every language words every kind and count', async () => {
     assert.deepEqual(Object.keys(messages[l].activity.kind), kinds, l);
     assert.deepEqual(Object.keys(messages[l].activity.counts), Object.keys(messages.en.activity.counts), l);
     const t = await wordsIn(l);
+    assert.ok(t('activity.unlisted', { values: { counts: 'X' } }).endsWith('X'), l);
     for (const kind of kinds) {
       const sentence = describeEntry(entry(1, kind, values), t);
       assert.ok(sentence && !sentence.includes('{') && !sentence.includes('activity.'), `${l} ${kind}: ${sentence}`);
@@ -238,7 +313,9 @@ test("a realm's name is set apart in its sentence, wherever the language puts it
       const split = entryParts(one, words);
       assert.equal(split.map((p) => p.text).join(''), describeEntry(one, words), `${l} ${kind}`);
       const names = split.filter((p) => p.name).map((p) => p.text);
-      const expected = { version_released: [], realm_renamed: ['València', 'València Nord'] }[kind] ?? ['València'];
+      const expected =
+        { version_released: [], unlisted_created: [], unlisted_removed: [], realm_renamed: ['València', 'València Nord'] }[kind] ??
+        ['València'];
       assert.deepEqual(names, expected, `${l} ${kind}`);
     }
   }
@@ -266,14 +343,17 @@ test('a department, version or stage holding the mark moves the bold onto no oth
     .filter((p) => p.name).map((p) => p.text), ['Lakeside', 'Lakeside Commons']);
 });
 
-test('a release starts with the GOS mark, every other entry with its realm, and the network line with a globe', () => {
+test('a release starts with the GOS mark, unlisted realms with their icon, every other entry with its realm, and the network line with a globe', () => {
+  const others = { version_released: 'gos', unlisted_created: 'unlisted', unlisted_removed: 'unlisted' };
   for (const kind of Object.keys(messages.en.activity.kind)) {
-    assert.equal(entryIcon(entry(1, kind)), kind === 'version_released' ? 'gos' : 'realm', kind);
+    assert.equal(entryIcon(entry(1, kind)), others[kind] ?? 'realm', kind);
   }
   const panel = readFileSync(new URL('./components/ActivityPanel.svelte', import.meta.url), 'utf8');
   const network = panel.match(/<p class="activity-network">[\s\S]*?<\/p>/)?.[0] ?? '';
   assert.match(network, /<svg class="activity-icon"[^>]*>\s*<circle/);
-  const gos = panel.match(/\{#if entryIcon\(entry\) === 'gos'\}([\s\S]*?)\{:else\}/)?.[1] ?? '';
+  assert.match(panel.match(/<p class="activity-network" data-activity-unlisted>[\s\S]*?<\/p>/)?.[0] ?? '', /<UnlistedIcon \/>/);
+  assert.match(panel, /entryIcon\(entry\) === 'unlisted'\}\s*<UnlistedIcon \/>/);
+  const gos = panel.match(/\{#if entryIcon\(entry\) === 'gos'\}([\s\S]*?)\{:else/)?.[1] ?? '';
   assert.match(gos, /<img class="activity-icon activity-mark" src=\{HOST_SPLASH_MARK_PATH\}/);
   assert.equal(HOST_SPLASH_MARK_PATH, '/images/logo.png');
   assert.ok(readFileSync(new URL(`../../static${HOST_SPLASH_MARK_PATH}`, import.meta.url)).length);

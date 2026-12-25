@@ -195,7 +195,7 @@
     "topup_button": "Mit Karte bezahlen",
     "processing": "Wird verarbeitet...",
     "unlisted": "Nicht gelistet",
-    "unlisted_hint": "Nicht im Verzeichnis und nicht auf dem Globus. Nicht privat: Wer die Adresse kennt, kann es öffnen.",
+    "unlisted_hint": "Nicht im Verzeichnis und nicht auf dem Globus. Nicht privat: Wer die Adresse kennt, kann es öffnen. Seine Aktivität zählt im öffentlichen Feed mit, ohne seinen Namen.",
     "listed": "Gelistet",
     "listing_label": "Verzeichnis"
   },
@@ -328,7 +328,8 @@
     "today": "Heute",
     "yesterday": "Gestern",
     "network": "Im ganzen Netzwerk: {counts}",
-    "empty": "Noch nichts. Hier erscheint, was sich in den gelisteten Realms ändert.",
+    "unlisted": "Nicht gelistete Realms: {counts}",
+    "empty": "Noch nichts. Hier erscheint, was sich in den Realms ändert; nicht gelistete Realms werden nie genannt.",
     "error": "Die Aktivität konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
     "older": "Ältere anzeigen",
@@ -337,6 +338,8 @@
     "kind": {
       "realm_listed": "{realm} ist jetzt im Verzeichnis",
       "realm_removed": "{realm} hat das Verzeichnis verlassen",
+      "unlisted_created": "Ein neues, nicht gelistetes Realm wurde erstellt",
+      "unlisted_removed": "Ein nicht gelistetes Realm wurde entfernt",
       "version_released": "Realms GOS {version} veröffentlicht",
       "realm_upgraded": "{realm} läuft jetzt mit {version}",
       "stage_changed": "{realm} ist jetzt {stage}",
@@ -350,7 +353,8 @@
       "members": "{count, plural, one {# neues Mitglied} other {# neue Mitglieder}}",
       "proposals": "{count, plural, one {# neuer Vorschlag} other {# neue Vorschläge}}",
       "votes": "{count, plural, one {# Stimme} other {# Stimmen}}",
-      "tenders": "{count, plural, one {# neue Ausschreibung} other {# neue Ausschreibungen}}"
+      "tenders": "{count, plural, one {# neue Ausschreibung} other {# neue Ausschreibungen}}",
+      "departments": "{count, plural, one {# neue Abteilung} other {# neue Abteilungen}}"
     }
   },
   "realm_subnet": {

@@ -1,22 +1,29 @@
-"""The activity feed: what changed in the listed realms, for the portal's Activity panel.
+"""The activity feed: what changed in the realms, for the portal's Activity panel. An unlisted realm is never named.
 
 An entry is data, never text: its ``kind``, the realm it is about, its ``values`` and ``at`` (unix seconds). The
-panel words it in the visitor's language. Two kinds are one line a day, updated in place: a realm's counts
-(``realm_day``: new proposals, votes, tenders and members) and the network's sums (``network_day``).
+panel words it in the visitor's language. Three kinds are one line a day, updated in place: a realm's counts
+(``realm_day``: new proposals, votes, tenders and members), the listed realms' sums (``network_day``) and the unlisted
+realms' sums (``unlisted_day``).
 
 Entries come from the registry's own records (a realm listed or removed, a GOS version published) and from the
 poller (api.activity_poll), which hands over each realm answer with the one it kept before.
 
-The feed never shows an unlisted realm or a listing with no canister: nothing is written for them, and an entry about
-a realm shows only while the registry lists that realm. The one exception is ``realm_removed``, which is written only
-for a listed realm.
+An entry about a realm shows only while the registry lists that realm. The one exception is ``realm_removed``, which is
+written only for a listed realm. A listing with no canister is never in the feed.
+
+Unlisted realms are in the feed without anything that tells which realm it is about: one was created
+(``unlisted_created``), one was removed (``unlisted_removed``), and what all of them together did in a day
+(``unlisted_day``: one line, so that nobody can follow one realm through it). Anyone can read the feed, so what these
+entries leave out is never stored in them: no realm id or name, no department's name, and as ``at`` only the start of
+the (UTC) day, since a time to the second could be matched with the creation of a canister. A listed realm that
+becomes unlisted writes no entry: its name leaves the directory at that moment.
 
 It keeps KEEP_DAYS days and at most KEEP_MAX entries, pruned when an entry is added and at every tick of the poller.
 Entries are deleted oldest first and only there (``prune``), so the live ones are the ids from ``_oldest_id()`` to
 ``ActivityEntry.max_id()``.
 
 A day line keeps the id of its first count while its ``at`` moves on, so on a busy day it sits below newer entries. A
-realm's line shows on the page that holds it; the network's is added to every page that shows its day.
+realm's line shows on the page that holds it; the two sums are added to every page that shows their day.
 """
 
 import json
@@ -31,7 +38,8 @@ DAY = 86_400
 KEEP_DAYS = 30
 KEEP_MAX = 1_000
 PAGE_MAX = 50
-# A realm's own line names its new members from this many a day; fewer count towards the network line only.
+# A realm's own line, and the unlisted realms' (which can be a single realm's), say how many members are new from this
+# many a day; fewer count towards the network line only (a listed realm's), or are not said (an unlisted one's).
 MEMBERS_MIN = 5
 NAME_MAX = 128
 
@@ -40,10 +48,24 @@ _COUNTS = (("proposals", "proposals"), ("votes", "votes"), ("tenders_open", "ten
 # status field -> the kind of entry its change writes
 _STATUS_CHANGES = (("version", "realm_upgraded"), ("stage", "stage_changed"), ("name", "realm_renamed"))
 
+# What the feed takes a realm for (``standing``)
+LISTED = "listed"
+UNLISTED = "unlisted"
+# The sums shown on every page that shows their day
+_DAY_SUMS = ("network_day", "unlisted_day")
+
+
+def standing(record):
+    """LISTED (the feed may name the realm), UNLISTED (it counts without its name), or None: no realm, or a listing with
+    no canister behind it, which is not in the feed at all."""
+    if record is None or record.publisher:
+        return None
+    return UNLISTED if record.unlisted else LISTED
+
 
 def shows(record) -> bool:
-    """Whether the feed may show this realm: one the registry lists, with a canister behind it."""
-    return record is not None and not record.publisher and not record.unlisted
+    """Whether the feed may name this realm: one the registry lists, with a canister behind it."""
+    return standing(record) == LISTED
 
 
 # ── What the registry knows itself ─────────────────────────────────────
@@ -56,10 +78,17 @@ def realm_listed(record, at: int) -> None:
         _add_counts(f"network_day/{at // DAY}", "network_day", "", "", at, {"realms": 1})
 
 
+def unlisted_created(at: int) -> None:
+    """A new realm registered unlisted. Takes no record: nothing about the realm goes into the entry."""
+    _add("unlisted_created", "", "", _day_start(at), {})
+
+
 def realm_removed(record, at: int) -> None:
     """A realm left the registry."""
     if shows(record):
         _add("realm_removed", record.id, record.name, at, {})
+    elif standing(record) == UNLISTED:
+        _add("unlisted_removed", "", "", _day_start(at), {})
 
 
 def version_released(version: str, notes_url: str, at: int) -> None:
@@ -107,6 +136,27 @@ def numbers_changed(record, before: dict, after: dict, at: int) -> None:
             _add("department_created", record.id, record.name, at, {"department": department[:NAME_MAX]})
         for department in sorted(set(before["departments"]) - set(after["departments"])):
             _add("department_removed", record.id, record.name, at, {"department": department[:NAME_MAX]})
+    counts = _grown(before, after)
+    if counts:
+        day = at // DAY
+        _add_counts(f"realm_day/{record.id}/{day}", "realm_day", record.id, record.name, at, counts)
+        _add_counts(f"network_day/{day}", "network_day", "", "", at, counts)
+
+
+def unlisted_numbers_changed(before: dict, after: dict, at: int) -> None:
+    """What an unlisted realm's counts grew by between two answers, and how many departments are new, added to the
+    unlisted realms' line for the day. Takes no record: nothing about the realm goes into the line."""
+    counts = _grown(before, after)
+    if before.get("departments") is not None and after.get("departments") is not None:
+        created = len(set(after["departments"]) - set(before["departments"]))
+        if created:
+            counts["departments"] = created
+    if counts:
+        _add_counts(f"unlisted_day/{at // DAY}", "unlisted_day", "", "", _day_start(at), counts)
+
+
+def _grown(before: dict, after: dict) -> dict:
+    """The counts that grew between two answers, by how much. One either answer lacks is not compared."""
     counts = {}
     for field, count in _COUNTS:
         if before.get(field) is None or after.get(field) is None:
@@ -114,10 +164,7 @@ def numbers_changed(record, before: dict, after: dict, at: int) -> None:
         grown = after[field] - before[field]
         if grown > 0:
             counts[count] = grown
-    if counts:
-        day = at // DAY
-        _add_counts(f"realm_day/{record.id}/{day}", "realm_day", record.id, record.name, at, counts)
-        _add_counts(f"network_day/{day}", "network_day", "", "", at, counts)
+    return counts
 
 
 # ── Reading the feed ───────────────────────────────────────────────────
@@ -139,11 +186,15 @@ def list_activity(from_id: int, count: int) -> dict:
         view = _view(entry, shown_realms) if entry is not None else None
         if view is not None:
             entries.append(view)
-    # The network line of each day the page shows, wherever its id put it (the portal drops one it has already).
+    # The sums of each day the page shows, wherever their ids put them (the portal drops one it has already).
     for day in sorted({view["at"] // DAY for view in entries}, reverse=True):
-        line = ActivityEntry["key", f"network_day/{day}"]
-        if line is not None and all(view["id"] != int(line._id) for view in entries):
-            entries.append(_view(line, shown_realms))
+        for kind in _DAY_SUMS:
+            line = ActivityEntry["key", f"{kind}/{day}"]
+            if line is None or any(view["id"] == int(line._id) for view in entries):
+                continue
+            view = _view(line, shown_realms)
+            if view is not None:
+                entries.append(view)
     return {"success": True, "entries": entries, "next": stop - 1 if stop - 1 >= oldest else None}
 
 
@@ -156,7 +207,7 @@ def _view(entry, shown_realms: dict):
         if not shown_realms[realm_id]:
             return None
     values = json.loads(entry.values or "{}")
-    if entry.kind == "realm_day":
+    if entry.kind in ("realm_day", "unlisted_day"):
         if values.get("members", 0) < MEMBERS_MIN:
             values.pop("members", None)
         if not any(values.values()):
@@ -172,6 +223,10 @@ def _view(entry, shown_realms: dict):
 
 
 # ── Storage ────────────────────────────────────────────────────────────
+
+
+def _day_start(at: int) -> int:
+    return int(at) // DAY * DAY
 
 
 def _add(kind: str, realm_id: str, realm_name: str, at: int, values: dict, key=None) -> None:
