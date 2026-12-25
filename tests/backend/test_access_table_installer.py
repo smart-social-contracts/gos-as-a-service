@@ -141,6 +141,7 @@ def baseline():
     installer_sim.empty_databases(installer)
     _restore(saved[0])
     installer.ic = saved[1]
+    installer_sim.real_principals()
 
 
 @pytest.fixture

@@ -40,6 +40,9 @@ _installer = None
 sys.path.insert(0, _SRC)
 import principal_text  # noqa: E402  (the installer's own module, as its main.py imports it)
 
+# The installer's modules that check a principal's text before writing it into Candid text.
+_PRINCIPAL_CHECKERS = ("asset_permissions", "bootstrap")
+
 
 def load_installer():
     """The installer's main.py as a plain module (Basilisk is only a stub here), imported once."""
@@ -49,11 +52,20 @@ def load_installer():
     return _installer
 
 
+def _named_principal(text):
+    """The simulated world names its principals ("founder-principal-0"): any name passes the text check."""
+    return isinstance(text, str) and bool(text)
+
+
+def _check_principals_with(check):
+    for name in _PRINCIPAL_CHECKERS:
+        if name in sys.modules:
+            sys.modules[name].is_canonical_principal = check
+
+
 def real_principals():
     """Undo ``simulate``'s principals for the checks the installer's helpers make (principal_text)."""
-    import basilisk
-
-    principal_text.Principal = basilisk.Principal
+    _check_principals_with(principal_text.is_canonical_principal)
 
 
 def empty_databases(installer):
@@ -369,7 +381,8 @@ def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_
     installer.ic = sim
     installer.Duration = lambda seconds: seconds
     installer.Principal = _FakePrincipal
-    principal_text.Principal = _FakePrincipal  # the simulated world names its principals; the fixture puts it back
+    # The simulated world names its principals; the fixture puts the real check back.
+    _check_principals_with(_named_principal)
     installer.CasalsService = installer.RealmRegistryService = installer.RealmTargetService = _FakeService
     installer.FileRegistryService = _FakeService
     installer.management_canister = _FakeService(MANAGEMENT_ID)
