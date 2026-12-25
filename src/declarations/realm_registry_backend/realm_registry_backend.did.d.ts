@@ -115,6 +115,7 @@ export interface DeploymentJobView {
   'frontend_canister_id' : string,
 }
 export interface DepositCyclesArgs { 'canister_id' : Principal }
+export type Duration = bigint;
 export type EcdsaCurve = { 'secp256k1' : null };
 export interface EcdsaPublicKeyArgs {
   'key_id' : KeyId,
@@ -463,6 +464,7 @@ export interface TakeSnapshotOk {
   'snapshot_id' : string,
 }
 export interface TimeStamp { 'timestamp_nanos' : bigint }
+export type TimerId = bigint;
 export interface Tokens { 'e8s' : bigint }
 export interface Transaction {
   'memo' : bigint,
