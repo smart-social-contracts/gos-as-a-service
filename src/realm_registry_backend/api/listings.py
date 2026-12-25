@@ -23,6 +23,11 @@ from core.models import RealmRecord
 STAGES = ("alpha", "beta", "production", "deprecation", "terminated")
 PAGE_MAX = 50
 DETAILS_BATCH_MAX = 10
+# The most a listing's manifesto and zones take as stored (JSON with every character past ASCII escaped, so a character
+# is a byte): the listing_details map's max_value_size (main.py).
+DETAILS_BYTES_MAX = 400_000
+# The most details one get_listing_details reply carries, well within the IC's limit on a reply (2 MiB as an update).
+REPLY_BYTES_MAX = 1_000_000
 PREVIEW_CHARS = 280
 MANIFESTO_MAX = 8000
 ZONES_MAX = 1000
@@ -236,6 +241,10 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
                 details = None
             else:
                 details["revision"] = int(stored.get("revision") or 0) + 1
+                details_json = json.dumps(details, separators=(",", ":"))
+                if len(details_json) > DETAILS_BYTES_MAX:
+                    raise ValueError(f"the manifesto and zones take {len(details_json)} bytes; a listing keeps at most "
+                                     f"{DETAILS_BYTES_MAX}")
         users_count = max(0, int(payload.get("users_count") or 0))
         if users_count > COUNT_MAX:
             raise ValueError(f"users_count is at most {COUNT_MAX}")
@@ -268,7 +277,7 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
         record.unlisted = payload["unlisted"]
         activity_poll.listing_changed(record, was_shown, int(now))
     if details is not None:
-        _details.insert(listing_id, json.dumps(details, separators=(",", ":")))
+        _details.insert(listing_id, details_json)
         record.revision = details["revision"]
         if manifesto is not None:
             record.manifesto_preview = manifesto[:PREVIEW_CHARS]
@@ -329,13 +338,21 @@ def list_listings(from_id: int, count: int) -> dict:
 
 
 def get_listing_details(ids: list) -> dict:
-    """Manifesto and zones for up to DETAILS_BATCH_MAX listings. An unlisted one is left out, as if unknown."""
+    """Manifesto and zones for up to DETAILS_BATCH_MAX listings, at most REPLY_BYTES_MAX bytes of them but always the
+    first one found: ``rest`` names those left out for that, to ask for again. An unlisted one is left out, as if
+    unknown."""
     if not isinstance(ids, list) or len(ids) > DETAILS_BATCH_MAX:
         return {"success": False, "error": f"Pass a list of at most {DETAILS_BATCH_MAX} ids"}
-    found = {}
+    found, rest, size = {}, [], 0
     for listing_id in ids:
         listing_id = str(listing_id)
         record = RealmRecord["id", listing_id]
-        if record is not None and not record.unlisted:
-            found[listing_id] = _load_details(listing_id)
-    return {"success": True, "listings": found}
+        if record is None or record.unlisted:
+            continue
+        stored = len(_details.get(listing_id) or "")
+        if found and size + stored > REPLY_BYTES_MAX:
+            rest.append(listing_id)
+            continue
+        size += stored
+        found[listing_id] = _load_details(listing_id)
+    return {"success": True, "listings": found, "rest": rest}

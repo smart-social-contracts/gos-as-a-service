@@ -625,7 +625,8 @@ def list_listings(from_id: nat, count: nat) -> text:
 
 @query
 def get_listings(ids_json: text) -> text:
-    """Manifesto, zones and revision for up to 10 listing ids (JSON list)."""
+    """Manifesto, zones and revision for up to 10 listing ids (JSON list), at most a
+    million bytes of them: ``rest`` names the ids left out for that, to ask for again."""
     try:
         return json.dumps(get_listing_details(json.loads(ids_json or "[]")))
     except Exception as e:

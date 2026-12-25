@@ -278,6 +278,36 @@ def test_details_batch_is_bounded():
     assert get_listing_details(["missing"])["listings"] == {}
 
 
+def _zones(count):
+    """Zones whose texts are all characters past ASCII, so that each takes about 2,400 bytes as stored."""
+    return [{"h3_index": f"8839540ad{n:06x}f", "name": "🏛" * 80, "location_name": "🌊" * 80, "zone_type": "🗺" * 32}
+            for n in range(count)]
+
+
+def test_a_listings_details_take_at_most_their_bytes_and_a_refusal_keeps_the_ones_stored():
+    assert _publish({"id": "harbour", "name": "Harbour", "zones": [ZONE]})["success"]
+
+    result = _publish({"id": "harbour", "zones": _zones(200)})  # about 480,000 bytes
+
+    assert not result["success"] and "a listing keeps at most 400000" in result["error"], result
+    assert get_listing_details(["harbour"])["listings"]["harbour"]["zones"] == [ZONE]
+    assert len(listings._details.get("harbour")) < 1_000
+
+
+def test_a_reply_of_details_carries_at_most_a_million_bytes_and_names_the_rest():
+    ids = ["harbour-1", "harbour-2", "harbour-3"]
+    for listing_id in ids:
+        assert _publish({"id": listing_id, "name": "Harbour", "zones": _zones(145)})["success"]
+        assert 333_334 <= len(listings._details.get(listing_id)) <= 400_000
+
+    first = get_listing_details(ids)
+
+    assert sorted(first["listings"]) == ids[:2] and first["rest"] == ids[2:]
+    assert sum(len(json.dumps(d, separators=(",", ":"))) for d in first["listings"].values()) <= 1_000_000
+    again = get_listing_details(first["rest"])
+    assert sorted(again["listings"]) == ids[2:] and again["rest"] == []
+
+
 def test_remove_requires_the_owner():
     _publish({"id": "harbour", "name": "Harbour", "zones": [ZONE]})
     mock_ic.caller.return_value = STRANGER
