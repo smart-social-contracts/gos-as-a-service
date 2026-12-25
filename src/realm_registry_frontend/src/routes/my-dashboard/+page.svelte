@@ -8,6 +8,7 @@
   import DeploymentProgress from '$lib/components/DeploymentProgress.svelte';
   import RealmSubnet from '$lib/components/RealmSubnet.svelte';
   import { deploymentJobUrl } from '$lib/deployment-tracker.js';
+  import { ACTIVE_JOB_STATUSES } from '$lib/job-status.js';
   import {
     filterVisibleDrafts,
     findDraftForDeployment,
@@ -181,14 +182,16 @@
       });
       await loadCredits();
       
-      // Start polling for deployment status updates
-      startDeploymentPolling();
+      // Start polling for deployment status updates, unless the page was left while it loaded.
+      if (!destroyed) startDeploymentPolling();
     }
   });
   
   import { onDestroy } from 'svelte';
   
+  let destroyed = false;
   onDestroy(() => {
+    destroyed = true;
     // Clean up polling interval
     if (deploymentPollInterval) {
       clearInterval(deploymentPollInterval);
@@ -275,16 +278,7 @@
     if (st === 'completed') return 'Complete';
     if (st === 'failed' || st === 'failed_verification') return 'Failed';
     if (st === 'cancelled') return 'Cancelled';
-    if (
-      st === 'pending' ||
-      st === 'provisioning' ||
-      st === 'deploying' ||
-      st === 'verifying' ||
-      st === 'extensions' ||
-      st === 'registering'
-    ) {
-      return 'In progress';
-    }
+    if (ACTIVE_JOB_STATUSES.has(st)) return 'In progress';
     return rawStatus || 'Unknown';
   }
 

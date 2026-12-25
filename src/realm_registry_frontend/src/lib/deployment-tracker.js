@@ -3,8 +3,8 @@ import {
   fetchDeployTaskStatus,
   fetchDeploymentJobStatus,
   installerJobToDeploymentRow,
-  isActiveQueueStatus,
 } from '$lib/installer-queue.js';
+import { isActiveQueueStatus } from '$lib/job-status.js';
 import { recordDeploymentStageObservation } from '$lib/deployment-stage-timing.js';
 import { deploymentJobUrl } from '$lib/deployment-url.js';
 

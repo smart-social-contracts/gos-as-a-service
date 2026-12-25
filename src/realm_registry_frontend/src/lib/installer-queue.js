@@ -2,6 +2,7 @@ import { browser, building } from '$app/environment';
 import { CONFIG } from '$lib/config.js';
 import { rememberJobAttempt } from '$lib/deployment-attempt-memory.js';
 import { getDeploymentProgress } from '$lib/deployment-progress.js';
+import { isActiveQueueStatus } from '$lib/job-status.js';
 import { getObservedStageStarts, toTimestampMs } from '$lib/deployment-stage-timing.js';
 import { pollRecentDeploymentJob } from './deployment-request-recovery.js';
 
@@ -387,16 +388,8 @@ export async function destroyRealmJob(jobId, options = {}) {
  */
 export function installerJobToDeploymentRow(job, deployTask = null, options = {}) {
   const st = (job.status || '').toLowerCase();
-  let uiStatus = st;
-  if (
-    st === 'deploying' ||
-    st === 'verifying' ||
-    st === 'extensions' ||
-    st === 'registering' ||
-    st === 'provisioning'
-  ) {
-    uiStatus = 'in_progress';
-  }
+  // A job past its turn in the queue shows as in progress.
+  const uiStatus = st !== 'pending' && isActiveQueueStatus(st) ? 'in_progress' : st;
   const frontend = job.frontend_canister_id || '';
   const realmUrl = frontend ? `https://${frontend}.icp0.io` : null;
   const row = {
@@ -435,14 +428,4 @@ export function installerJobToDeploymentRow(job, deployTask = null, options = {}
   return row;
 }
 
-export function isActiveQueueStatus(status) {
-  const s = (status || '').toLowerCase();
-  return (
-    s === 'pending' ||
-    s === 'provisioning' ||
-    s === 'deploying' ||
-    s === 'verifying' ||
-    s === 'extensions' ||
-    s === 'registering'
-  );
-}
+export { isActiveQueueStatus };

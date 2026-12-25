@@ -38,6 +38,7 @@ const STATUS_STAGE_INDEX = {
   pending: 0,
   provisioning: 1,
   deploying: 1,
+  retrying: 1,
   verifying: 2,
   extensions: 3,
   registering: 4,
@@ -110,7 +111,8 @@ export function isAutoRetryingJob(job, memory = null) {
 export function isStalledJob(job) {
   const status = (job?.raw_status || job?.status || '').toLowerCase();
   if (!status || FAILED_STATUSES.has(status) || status === 'completed') return false;
-  if (REDRIVABLE_STATUSES.has(status)) return false;
+  // A retry is running: it moves on to provisioning once the registry has taken the credits again.
+  if (REDRIVABLE_STATUSES.has(status) || status === 'retrying') return false;
   return Boolean(toTimestampMs(job?.completed_at));
 }
 
@@ -232,6 +234,7 @@ export function buildProvisionSubSteps(job) {
   const inProvision =
     status === 'provisioning' ||
     status === 'deploying' ||
+    status === 'retrying' ||
     (status === 'pending' && (backend || frontend)) ||
     (!assets && !['extensions', 'registering', 'completed'].includes(status));
 
@@ -295,6 +298,7 @@ export function computeDeploymentPercent(job, deployTask) {
   } else if (
     status === 'provisioning' ||
     status === 'deploying' ||
+    status === 'retrying' ||
     (status === 'pending' && backend) ||
     (!assets && !['extensions', 'registering', 'completed', 'failed', 'failed_verification', 'cancelled'].includes(status))
   ) {
@@ -485,6 +489,10 @@ function stageDescription(status, job, stage, deployTask) {
   const backend = (job.backend_canister_id || '').trim();
   const frontend = (job.frontend_canister_id || '').trim();
   const { extensionTotal, extensionCompleted } = computeDeploymentUnits(job, deployTask);
+
+  if (status === 'retrying') {
+    return 'Retrying: the registry is taking the credits for this deployment again.';
+  }
 
   if (status === 'provisioning') {
     const parts = [];
