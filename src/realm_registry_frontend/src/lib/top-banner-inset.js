@@ -1,6 +1,7 @@
 /**
- * A Svelte action for the fixed bar at the top of the portal (the environment's, or the test-mode banner). The page lays itself out below it through `--test-mode-banner-height` on the root element, which
- * follows the banner's height as it wraps or folds, and drops to 0 when the banner goes.
+ * A Svelte action for what is fixed at the top of the portal (the environment's bars, or the test-mode banner). The page
+ * lays itself out below it through `--test-mode-banner-height` on the root element, which follows its height as it wraps
+ * or loses a bar, and drops to 0 when it goes.
  * @param {HTMLElement} node
  */
 export function topBannerInset(node) {

@@ -1,12 +1,12 @@
-"""The message in the portal's top bar, which a controller may change without a new portal build.
+"""The message in the portal's Alpha bar, the same on production, staging and the demo, which a controller may change without a new portal build.
 
-A controller sets it with ``set_bar_message``; the portal reads it in ``get_runtime_flags``:
+A controller sets it with ``set_alpha_message``; the portal reads it in ``get_runtime_flags``:
 
 - ``{"en": "…", "es": "…"}``: this message, by language, instead of the portal's own. It replaces the whole setting.
 - ``{}``: the portal's own message again.
 
-The portal shows it as plain text. The word before it (Alpha, Staging, Demo) and the links after it are not part of the
-setting: the word comes from the portal's environment, so no message can make staging or the demo pass for production.
+The portal shows it as plain text. The word "Alpha" and the links after it are not part of the setting, nor is the second
+bar of staging and the demo: no message can make either pass for production.
 """
 
 from core.models import RegistryConfig
@@ -18,10 +18,10 @@ MAX_LENGTH = 256
 
 
 def _key(language: str) -> str:
-    return f"env:bar_message:{language}"
+    return f"env:alpha_message:{language}"
 
 
-def parse_bar_message(value) -> dict:
+def parse_alpha_message(value) -> dict:
     """The setting a controller sends, checked and stripped. Raises ValueError before anything is stored."""
     if not isinstance(value, dict):
         raise ValueError('the message must be a text by language, like {"en": "…", "es": "…"}')
@@ -38,8 +38,8 @@ def parse_bar_message(value) -> dict:
     return messages
 
 
-def store_bar_message(messages: dict) -> None:
-    """Replace the stored setting with *messages*, as ``parse_bar_message`` returns it."""
+def store_alpha_message(messages: dict) -> None:
+    """Replace the stored setting with *messages*, as ``parse_alpha_message`` returns it."""
     for language in LANGUAGES:
         row, text = RegistryConfig[_key(language)], messages.get(language)
         if text and row:
@@ -50,7 +50,7 @@ def store_bar_message(messages: dict) -> None:
             row.delete()
 
 
-def get_bar_message() -> dict:
+def get_alpha_message() -> dict:
     """The message by language, ``{}`` for the portal's own."""
     rows = {language: RegistryConfig[_key(language)] for language in LANGUAGES}
     return {language: row.value for language, row in rows.items() if row and row.value}

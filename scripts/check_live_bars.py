@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Open the live portals in a browser and check that each shows the bar of its own environment and no other.
+"""Open the live portals in a browser and check that each shows the bars of its own environment and no other.
 
     pip install playwright        # uses the installed Google Chrome, no browser download
     python3 scripts/check_live_bars.py [--alpha]
 
-Staging must show the staging bar, the demo the demo bar, production the Alpha bar. The portals and their environments
+Every portal must show the Alpha bar, staging the staging bar below it, the demo the demo bar. The portals and their environments
 come from the sheets (casals*.json), so a live portal whose /canister_ids.js no longer agrees with its sheet fails too.
-Until production runs a portal with the Alpha bar, no bar there is right as well; ``--alpha`` insists on it.
+A portal older than the Alpha bar is right without it; ``--alpha`` insists on it.
 
 Exit 0 when all is right, 1 for a wrong or missing bar, 2 when a portal could not be opened.
 """
@@ -21,9 +21,9 @@ from playwright.async_api import Error, async_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
 SHEETS = ("casals.json", "casals.staging.json", "casals.demo.json")
-# environment -> the bar its portal shows
-EXPECTED = {"production": "alpha", "staging": "staging", "demo": "demo"}
-# `.staging-notice` and `.demo-data-banner` are the bars of portals older than the single one.
+# environment -> the bars its portal shows, from the top
+EXPECTED = {"production": ["alpha"], "staging": ["alpha", "staging"], "demo": ["alpha", "demo"]}
+# `.staging-notice` and `.demo-data-banner` are the bars of portals older than the Alpha bar.
 READ = """() => [...document.querySelectorAll('.environment-bar, .staging-notice, .demo-data-banner')].map(
   (el) => el.dataset.bar || (el.matches('.demo-data-banner') ? 'demo' : 'staging'))"""
 
@@ -63,8 +63,9 @@ async def check(browser, url: str, environment: str, alpha: bool) -> int:
             if attempt == 2:
                 print(f"UNREACHED  {url} ({environment}): {str(e).splitlines()[0]}")
                 return 2
-    right = bars == [EXPECTED[environment]] or (environment == "production" and not bars and not alpha)
-    print(f"{'ok        ' if right else 'WRONG     '} {url} ({environment}): bar: {', '.join(bars) or 'none'}")
+    expected = EXPECTED[environment]
+    right = bars == expected or (not alpha and bars == expected[1:])
+    print(f"{'ok        ' if right else 'WRONG     '} {url} ({environment}): bars: {', '.join(bars) or 'none'}")
     return 0 if right else 1
 
 
@@ -80,5 +81,5 @@ async def run(alpha: bool) -> int:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--alpha", action="store_true", help="insist on the Alpha bar on production")
+    parser.add_argument("--alpha", action="store_true", help="insist on the Alpha bar")
     sys.exit(asyncio.run(run(parser.parse_args().alpha)))

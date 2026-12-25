@@ -184,12 +184,12 @@ platform's sheet needs a stand template that installs it: today every `casals*.j
 test) that fails and releases the credits; the `@0.7.0` pin of production and staging still has `enter_setup`, so there
 the job may finish as a half-set-up realm (no founder admin, infrastructure or frontend access) and keep them.
 
-**The bar at the top.** One component (`EnvironmentBar.svelte`) shows it on every page: a word, a message and links. The
-word follows `gos_environment` of `/canister_ids.js`, which comes from the sheet: Alpha on `production`, Staging on
-`staging`, Demo on `demo`, none on `local` and `test`, and "Unknown environment" for any other or missing value, so a
-portal that lost its environment never passes for production (`lib/environment-bar.js`). Never decide it by host name.
-A registry controller changes the message, and only the message, without a new portal build:
-`set_bar_message('{"en": "…", "es": "…"}')`, `{}` for the portal's own (`core/bar_message.py`; how to do it from Casals:
+**The bars at the top.** One component (`EnvironmentBars.svelte`) shows them on every page: a word, a message and links
+each. They follow `gos_environment` of `/canister_ids.js`, which comes from the sheet: Alpha on `production`, Alpha and
+Staging on `staging`, Alpha and Demo on `demo`, none on `local` and `test`, and Alpha and "Unknown environment" for any
+other or missing value, so a portal that lost its environment never passes for production (`lib/environment-bars.js`).
+Never decide them by host name. A registry controller changes the Alpha message, and only that, without a new portal build:
+`set_alpha_message('{"en": "…", "es": "…"}')`, `{}` for the portal's own (`core/alpha_message.py`; how to do it from Casals:
 `docs/OPERATIONS.md`). A unit test runs every `casals*.json` through the rule; the daily `live-bars.yml` opens the live
 portals (`scripts/check_live_bars.py`). Run that script after every portal deploy.
 

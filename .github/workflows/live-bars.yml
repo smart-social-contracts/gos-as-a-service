@@ -1,6 +1,6 @@
 name: Live bars
 
-# Every day: each live portal shows the bar of its own environment (scripts/check_live_bars.py).
+# Every day: each live portal shows the bars of its own environment (scripts/check_live_bars.py).
 # The unit tests cover the code and the sheets; this covers what is deployed, which a hand-made change can alter.
 on:
   schedule:

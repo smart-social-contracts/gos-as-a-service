@@ -128,31 +128,32 @@ gets them from here. CI (`gaas-e2e.yml`) publishes `dominion` and
 `hello_world`, then mints `ci-realm`; the run fails if the realm does not
 list them.
 
-## The message in the top bar, without a new portal build
+## The Alpha message, without a new portal build
 
-The registry's controllers (the conductor and the platform committee) change it with `set_bar_message`, live at the
+The Alpha bar is on production, staging and the demo; each site's registry has its own message. The registry's controllers
+(the conductor and the platform committee) change it with `set_alpha_message`, live at the
 visitor's next page load. The argument is JSON, by language (`en`, `de`, `es`, `fr`, `it`, `zh-CN`), each text at most
 256 characters:
 
 - `{"en": "…", "es": "…"}`: this message. A language left out shows the English one. It replaces the whole setting.
 - `{}`: the portal's own message again.
 
-The word before it (Alpha, Staging, Demo) and the links after it stay: they come with the environment.
+The word "Alpha", the links after it and the second bar of staging and the demo stay as they are.
 
-From Casals, on `/commanders`: *Canister calls* gives a commander `realm-registry-backend` · `set_bar_message`; that
+From Casals, on `/commanders`: *Canister calls* gives a commander `realm-registry-backend` · `set_alpha_message`; that
 commander then runs it there with the JSON above. The grant covers this one method and nothing else of the registry.
 Through the committee:
 
 ```sh
 icp canister call "$GAAS_MULTISIG" propose \
-  '(variant { CallCanister = record { canister = principal "<realm-registry-backend>"; method = "set_bar_message"; arg_json = "{\"en\":\"…\"}" } }, null)' \
+  '(variant { CallCanister = record { canister = principal "<realm-registry-backend>"; method = "set_alpha_message"; arg_json = "{\"en\":\"…\"}" } }, null)' \
   -n ic --identity <operator identity>
-icp canister call "$REGISTRY_BACKEND" get_runtime_flags '()' -n ic --query     # bar_message
+icp canister call "$REGISTRY_BACKEND" get_runtime_flags '()' -n ic --query     # alpha_message
 ```
 
 ## Checks
 
-After every portal deploy, check that each live portal shows its own bar. A daily workflow (`live-bars.yml`) does it too.
+After every portal deploy, check that each live portal shows its own bars. A daily workflow (`live-bars.yml`) does it too.
 
 ```sh
 pip install playwright      # uses the installed Google Chrome

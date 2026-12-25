@@ -7,9 +7,9 @@
   import { ensureRegistryRuntimeFlags } from '$lib/stores/registryRuntimeFlags.js';
   import { syncAuthSession } from '$lib/stores/authSession.js';
   import TestModeBanner from '$lib/components/TestModeBanner.svelte';
-  import EnvironmentBar from '$lib/components/EnvironmentBar.svelte';
+  import EnvironmentBars from '$lib/components/EnvironmentBars.svelte';
   import { CONFIG } from '$lib/config.js';
-  import { environmentBar } from '$lib/environment-bar.js';
+  import { environmentBars } from '$lib/environment-bars.js';
   import RegistryAssistant from '$lib/components/RegistryAssistant.svelte';
   import DeployProgressModal from '$lib/components/DeployProgressModal.svelte';
   import { assistantChrome } from '$lib/assistant-chrome.js';
@@ -17,8 +17,8 @@
   import '../index.scss';
   import '$lib/theme/tokens.css';
 
-  // The environment's bar, never the test-mode one with it.
-  const bar = environmentBar(CONFIG.gos_environment, CONFIG.deploy_queue_network);
+  // The environment's bars, never the test-mode one with it.
+  const bars = environmentBars(CONFIG.gos_environment, CONFIG.deploy_queue_network);
 
   // Flag to track if i18n is ready
   let i18nReady = false;
@@ -55,8 +55,8 @@
 </script>
 
 {#if browser && i18nReady}
-  {#if bar}
-    <EnvironmentBar {bar} />
+  {#if bars.length}
+    <EnvironmentBars {bars} />
   {:else if __GAAS_TEST_BUILD__}
     <TestModeBanner />
   {/if}

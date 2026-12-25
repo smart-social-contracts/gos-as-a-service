@@ -1,4 +1,4 @@
-"""The message in the portal's top bar: a controller changes it with ``set_bar_message``, and the portal reads it from
+"""The message in the portal's Alpha bar: a controller changes it with ``set_alpha_message``, and the portal reads it from
 ``get_runtime_flags``, so no new portal build is needed.
 """
 
@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-from realm_registry_backend.core.bar_message import LANGUAGES, get_bar_message, store_bar_message
+from realm_registry_backend.core.alpha_message import LANGUAGES, get_alpha_message, store_alpha_message
 
 _REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 _LOCALES = os.path.join(_REPO_ROOT, "src/realm_registry_frontend/src/lib/i18n/locales")
@@ -16,20 +16,20 @@ _LOCALES = os.path.join(_REPO_ROOT, "src/realm_registry_frontend/src/lib/i18n/lo
 @pytest.fixture
 def platform(registry):
     previous = registry.ic.is_controller.return_value
-    store_bar_message({})
+    store_alpha_message({})
     registry.ic.is_controller.return_value = True
     yield registry
-    store_bar_message({})
+    store_alpha_message({})
     registry.ic.is_controller.return_value = previous
 
 
 def _set(registry, messages):
-    return json.loads(registry.set_bar_message(json.dumps(messages)))
+    return json.loads(registry.set_alpha_message(json.dumps(messages)))
 
 
 def _shown(registry):
     """What the portal reads."""
-    return json.loads(registry.get_runtime_flags())["bar_message"]
+    return json.loads(registry.get_runtime_flags())["alpha_message"]
 
 
 def test_the_portal_uses_its_own_message_until_a_controller_sets_another(platform):
@@ -38,7 +38,7 @@ def test_the_portal_uses_its_own_message_until_a_controller_sets_another(platfor
 
 def test_a_controller_changes_it_and_a_new_setting_replaces_the_old_one_whole(platform):
     messages = {"en": "Maintenance tonight.", "zh-CN": "今晚维护"}
-    assert _set(platform, messages) == {"success": True, "bar_message": messages}
+    assert _set(platform, messages) == {"success": True, "alpha_message": messages}
     assert _shown(platform) == messages
 
     _set(platform, {"en": "Back to normal."})
@@ -67,14 +67,14 @@ def test_anything_else_is_refused_and_the_message_stays(platform, messages):
 
 def test_a_call_that_is_not_json_is_refused(platform):
     for args in ("", "Maintenance tonight."):
-        assert json.loads(platform.set_bar_message(args))["success"] is False
+        assert json.loads(platform.set_alpha_message(args))["success"] is False
     assert _shown(platform) == {}
 
 
 def test_the_longest_message_is_stored_whole_in_every_language(platform):
     messages = {language: "é" * 256 for language in LANGUAGES}
     assert _set(platform, messages)["success"] is True
-    assert get_bar_message() == messages
+    assert get_alpha_message() == messages
 
 
 def test_the_languages_are_the_portals():
