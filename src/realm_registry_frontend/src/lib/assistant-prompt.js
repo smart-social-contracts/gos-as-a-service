@@ -304,3 +304,30 @@ export function assistantPromptContextSection(context, nonce = '') {
 	);
 	return lines.join('\n');
 }
+
+/** The longest focus label and address the portal passes on (a file name, a path). */
+export const ASSISTANT_FOCUS_LABEL_MAX_CHARS = 200;
+export const ASSISTANT_FOCUS_URI_MAX_CHARS = 2_000;
+
+/**
+ * The document a realm says the visitor is looking at, checked as a prompt is: each field text, on one line, cut to
+ * its length; null when there is no address. The caller passes it on only while the visitor shares the page.
+ * @param {unknown} focus
+ * @returns {{ uri: string, label?: string, source?: string } | null}
+ */
+export function parseDocumentFocus(focus) {
+	if (!focus || typeof focus !== 'object') return null;
+	const f = /** @type {Record<string, unknown>} */ (focus);
+	const clean = (v, max) => (typeof v === 'string' ? cut(oneLine(v), max) : '');
+	const uri = clean(f.uri, ASSISTANT_FOCUS_URI_MAX_CHARS);
+	if (!uri) return null;
+	const label = clean(f.label, ASSISTANT_FOCUS_LABEL_MAX_CHARS);
+	const source = typeof f.source === 'string' && LANGUAGE.test(f.source) ? f.source : '';
+	return { uri, ...(label ? { label } : {}), ...(source ? { source } : {}) };
+}
+
+/** The focus as it is printed in the page context: one JSON string, so nothing in it reads as a line of its own. */
+export function focusForContext(focus) {
+	const f = parseDocumentFocus(focus);
+	return f ? JSON.stringify(f.label || f.uri) : '';
+}

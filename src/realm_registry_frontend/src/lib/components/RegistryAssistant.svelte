@@ -32,7 +32,9 @@
     assistantPromptRequest,
     assistantPromptContextSection,
     clearPendingPrompt,
+    focusForContext,
     newFenceNonce,
+    parseDocumentFocus,
     readPendingPrompt,
     savePendingPrompt,
     shouldTakePrompt,
@@ -499,8 +501,9 @@
     const title = extensionId ? `${portalSlug} · ${extensionId}` : `Realm ${portalSlug}`;
     const parts = [`slug=${portalSlug}`];
     if (frontendCanisterId) parts.push(`frontend=${frontendCanisterId}`);
-    if (documentFocus?.label) parts.push(`focus=${documentFocus.label}`);
-    else if (documentFocus?.uri) parts.push(`focus=${documentFocus.uri}`);
+    // The realm's focus, checked as a prompt is, as one quoted string.
+    const focusText = focusForContext(documentFocus);
+    if (focusText) parts.push(`focus=${focusText}`);
     /** @type {Record<string, string>} */
     const ctx = {
       pathname: inRealmPath,
@@ -961,7 +964,8 @@
         payload.page_context = pageContext;
       }
 
-      if (focus?.uri) payload.focus = focus;
+      // The focus goes with the question only while the visitor shares the page.
+      if (focus?.uri && sharePageContext) payload.focus = focus;
 
       const timeoutController = new AbortController();
       timeoutId = setTimeout(() => timeoutController.abort(), CHAT_REQUEST_TIMEOUT_MS);
@@ -1072,9 +1076,7 @@
     promptContext = null;
     promptMessage = '';
     clearPendingPrompt(pendingStore());
-    const focus = documentFocus?.uri
-      ? { uri: documentFocus.uri, label: documentFocus.label, source: documentFocus.source }
-      : null;
+    const focus = sharePageContext ? parseDocumentFocus(documentFocus) : null;
 
     if (sendConversationId && principal) {
       await touchConversation({
