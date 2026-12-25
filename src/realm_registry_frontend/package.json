@@ -7,7 +7,7 @@
     "start": "vite --port 3000",
     "prebuild": "node scripts/check-declarations.mjs",
     "build": "vite build",
-    "postbuild": "node scripts/write-version-file.js && node scripts/write-script-hashes.js && node scripts/write-service-origins.js",
+    "postbuild": "node scripts/write-version-file.js && node scripts/write-script-hashes.js && node scripts/write-csp-sources.js",
     "test": "npm run test:unit",
     "test:unit": "node --test",
     "format": "prettier --write \"src/**/*.{json,js,jsx,ts,tsx,css,scss}\""

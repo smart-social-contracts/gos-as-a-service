@@ -520,12 +520,19 @@ def test_pack_defaults_to_production():
 import check_portal_variant as portal_check  # noqa: E402
 
 
-def _dist(tmp_path, *sentinels):
+def _dist(tmp_path, *sentinels, local=None):
+    """A built portal holding *sentinels*; its CSP names localhost when *local* (by default, with every sentinel)."""
     dist = tmp_path / "dist"
     (dist / "_app" / "immutable").mkdir(parents=True)
     (dist / "index.html").write_text("<!doctype html>")
     for i, s in enumerate(sentinels):
         (dist / "_app" / "immutable" / f"chunk{i}.js").write_bytes(b"x=" + s + b";")
+    if local is None:
+        local = set(sentinels) == set(portal_check.SENTINELS)
+    connect = "'self' http://localhost:*" if local else "'self'"
+    (dist / ".ic-assets.json5").write_text(
+        f'[{{"headers": {{\n  "Content-Security-Policy": "default-src \'self\';connect-src {connect};"\n}}}}]'
+    )
     return dist
 
 
@@ -549,6 +556,21 @@ def test_portal_check_fails_the_wrong_variant(tmp_path):
     assert portal_check.check(
         _dist(tmp_path / "t", *portal_check.SENTINELS), "production"
     )
+
+
+def test_portal_check_fails_a_csp_that_names_localhost_in_the_wrong_variant(tmp_path):
+    assert "must not name localhost" in portal_check.check(
+        _dist(tmp_path / "p", local=True), "production"
+    )
+    assert "must name localhost" in portal_check.check(
+        _dist(tmp_path / "t", *portal_check.SENTINELS, local=False), "test"
+    )
+
+
+def test_portal_check_fails_a_dist_without_its_csp(tmp_path):
+    dist = _dist(tmp_path)
+    (dist / ".ic-assets.json5").unlink()
+    assert "no .ic-assets.json5" in portal_check.check(dist, "production")
 
 
 def test_portal_check_fails_without_a_built_portal(tmp_path):
