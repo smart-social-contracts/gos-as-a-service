@@ -165,6 +165,31 @@ def materialize_blank_wasm() -> tuple[Path, str]:
     return Path(handle.name), KNOWN_BLANK_MODULE_HASH
 
 
+PRODUCTION_IDS_FILE = Path(__file__).resolve().parents[1] / "canister_ids.json"
+
+
+def refuse_production(payload: dict, canisters: dict[str, str], ids_file: Path = PRODUCTION_IDS_FILE) -> None:
+    """Stop before anything is wiped when the descriptor names production or lists a canister that
+    canister_ids.json gives for production."""
+    named = str(payload.get("environment") or payload.get("gos_environment") or "").strip().lower()
+    if named in ("production", "prod"):
+        raise SystemExit("the descriptor names production: this script does not wipe production")
+    try:
+        table = json.loads(ids_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        table = {}
+    production = {
+        str(ids.get("production"))
+        for ids in table.values()
+        if isinstance(ids, dict) and ids.get("production")
+    }
+    hit = sorted(name for name, cid in canisters.items() if cid in production)
+    if hit:
+        raise SystemExit(
+            f"{', '.join(hit)}: production canister(s) (canister_ids.json); this script does not wipe production"
+        )
+
+
 def load_canisters(descriptor_path: Path, only: tuple[str, ...]) -> dict[str, str]:
     payload = json.loads(descriptor_path.read_text(encoding="utf-8"))
     canisters = {
@@ -174,6 +199,7 @@ def load_canisters(descriptor_path: Path, only: tuple[str, ...]) -> dict[str, st
     }
     if not canisters:
         raise SystemExit(f"{descriptor_path}: descriptor has no canisters map entries")
+    refuse_production(payload, canisters)
 
     if only:
         unknown = set(only) - set(canisters)
@@ -327,8 +353,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--network",
-        default="ic",
-        help="icp network (default: ic)",
+        required=True,
+        help="icp network to wipe on (no default: name it)",
     )
     parser.add_argument(
         "--identity",
