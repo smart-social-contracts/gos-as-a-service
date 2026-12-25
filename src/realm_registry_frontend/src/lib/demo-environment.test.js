@@ -36,25 +36,30 @@ const BAR_BY_PORTAL = {
   'https://test.gos.earth': null
 };
 
-/** `/canister_ids.js` of the portal as the conductor writes it: the sheet's text with the environment's values in it. */
-function portalFile(sheet, environment) {
-  const portals = JSON.stringify(sheet).match(/"\/canister_ids\.js":"(?:[^"\\]|\\.)*"/g) || [];
-  const files = portals.map((entry) => JSON.parse(`{${entry}}`)['/canister_ids.js']);
-  const own = files.filter((text) => text.includes('realm_registry_backend'));
-  assert.equal(own.length, 1, 'one portal in the sheet');
+/**
+ * A frontend's `/canister_ids.js` as the conductor writes it: the sheet's text with the environment's values in it.
+ * `names` picks the frontend by the canister its file names: the portal's or a realm's.
+ */
+function canisterIds(sheet, environment, names) {
+  const entries = JSON.stringify(sheet).match(/"\/canister_ids\.js":"(?:[^"\\]|\\.)*"/g) || [];
+  const files = entries.map((entry) => JSON.parse(`{${entry}}`)['/canister_ids.js']);
+  const own = files.filter((text) => text.includes(`${names}:`));
+  assert.equal(own.length, 1, `one ${names} file in the sheet`);
   const text = own[0].replace(/\$env\.(\w+)/g, (token, key) => environment[key] ?? token);
   const context = vm.createContext({});
   vm.runInContext(text, context);
   return context.__CANISTER_IDS;
 }
 
-test('every sheet gives its portal the bar of its own environment', () => {
+test('every sheet gives its portal and its realms the bar of its own environment', () => {
   const seen = {};
   for (const name of readdirSync(ROOT).filter((file) => /^casals.*\.json$/.test(file))) {
     const sheet = JSON.parse(readFileSync(`${ROOT}/${name}`, 'utf8'));
     for (const [env, values] of Object.entries(sheet.environments)) {
-      const ids = portalFile(sheet, values);
+      const ids = canisterIds(sheet, values, 'realm_registry_backend');
       const bar = environmentBar(ids.gos_environment, ids.network);
+      // A realm opened at its own address shows the bar of the same environment (realms-gos, environmentBar.ts).
+      assert.equal(canisterIds(sheet, values, 'realm_backend').gos_environment, ids.gos_environment, `${name} ${env}`);
       if (env === 'local') {
         assert.equal(bar, null, `${name} ${env}`);
         continue;
