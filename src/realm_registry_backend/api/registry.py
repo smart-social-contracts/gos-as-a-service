@@ -1,7 +1,7 @@
 import json
 
 from api import activity, activity_poll
-from api.listings import caller_may_manage, is_key_principal, remove_listing_details
+from api.listings import caller_may_manage, is_canister_text, is_key_principal, remove_listing_details
 from core.env_config import is_installer
 from core.models import RealmRecord, SlugRecord
 from _cdk import ic
@@ -54,6 +54,9 @@ def register_realm_by_caller(
     # but no key: a person or a service is no realm.
     if realm_id == caller and is_key_principal(caller):
         return {"success": False, "error": "Only a canister may register itself as a realm"}
+    # The portal frames the frontend and hands it the visitor's session: it is a canister id, nothing else.
+    if frontend_canister_id and not is_canister_text(frontend_canister_id.strip()):
+        return {"success": False, "error": "frontend_canister_id must be a canister id"}
     try:
         existing = RealmRecord["id", realm_id]
         if existing and existing.publisher:

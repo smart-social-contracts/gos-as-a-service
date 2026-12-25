@@ -42,7 +42,7 @@ def _register(backend_id: str, frontend_id: str):
 def test_claim_slug_stores_explicit_gos_metadata():
     _clear_slugs_and_realms()
     backend_id = "backend-gos-1"
-    frontend_id = "frontend-gos-1"
+    frontend_id = "renrk-eyaaa-aaaaa-aaada-cai"
     _register(backend_id, frontend_id)
     mock_ic.caller.return_value = INSTALLER
 
@@ -68,7 +68,7 @@ def test_claim_slug_stores_explicit_gos_metadata():
 def test_claim_slug_defaults_without_gos_args():
     _clear_slugs_and_realms()
     backend_id = "backend-gos-2"
-    frontend_id = "frontend-gos-2"
+    frontend_id = "rno2w-sqaaa-aaaaa-aaacq-cai"
     _register(backend_id, frontend_id)
     mock_ic.caller.return_value = INSTALLER
 
@@ -81,3 +81,28 @@ def test_claim_slug_defaults_without_gos_args():
     assert payload["gos_version"] == ""
     assert payload["ggg_conformance"] == DEFAULT_GGG_CONFORMANCE
     assert payload["loader_profile"] == DEFAULT_LOADER_PROFILE
+
+
+def test_a_frontend_is_a_canister_id_when_a_realm_registers_or_claims():
+    _clear_slugs_and_realms()
+    mock_ic.caller.return_value = "backend-fe-check"
+    for text in ("evil.example/x", "bkyz2-fmaaa-aaaaa-qaaaq-caj", "2vxsx-fae", "aaaaa-aa",
+                 "2eqns-rmzes-7npxw-dxpw2-qdy2s-mw6ix-svdo2-oya7o-a6ldc-sqgwh-bqe"):
+        result = register_realm_by_caller("Realm", url="https://x.example", frontend_canister_id=text)
+        assert result == {"success": False, "error": "frontend_canister_id must be a canister id"}, text
+    _register("backend-fe-check", "bkyz2-fmaaa-aaaaa-qaaaq-cai")
+    mock_ic.caller.return_value = INSTALLER
+    refused = claim_slug_by_caller("fe-check", "realm.evil.example", "backend-fe-check")
+    assert refused == {"success": False, "error": "frontend_canister_id must be a canister id"}
+    assert claim_slug_by_caller("fe-check", "bkyz2-fmaaa-aaaaa-qaaaq-cai", "backend-fe-check")["success"]
+
+
+def test_a_row_stored_before_with_another_frontend_text_still_reads():
+    _clear_slugs_and_realms()
+    _register("backend-old-row", "bkyz2-fmaaa-aaaaa-qaaaq-cai")
+    mock_ic.caller.return_value = INSTALLER
+    assert claim_slug_by_caller("old-row", "bkyz2-fmaaa-aaaaa-qaaaq-cai", "backend-old-row")["success"]
+    row = SlugRecord["slug", "old-row"]
+    row.frontend_canister_id = "not-a-canister"  # as a row from before the check may hold
+    resolved = json.loads(resolve_slug_json("old-row"))
+    assert resolved["frontend_canister_id"] == "not-a-canister"  # read as stored; the portal does not frame it

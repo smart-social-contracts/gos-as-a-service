@@ -128,6 +128,32 @@ def is_key_principal(value: str) -> bool:
     return raw[-1] == 0x02  # the self-authenticating tag; a canister's id ends in 0x01
 
 
+def is_canister_text(value) -> bool:
+    """True for a canister id in its canonical text: a principal whose checksum matches, written as the encoder
+    writes it (the last character's padding bits included), naming a canister (its bytes end in 0x01), not a key."""
+    if not isinstance(value, str) or not looks_like_principal(value):
+        return False
+    raw = _b32decode("".join(value.split("-")))
+    if not raw or len(raw) < 5 or raw[-1] != 0x01:
+        return False
+    return _principal_text(raw) == value
+
+
+def _principal_text(raw: bytes) -> str:
+    alphabet = "abcdefghijklmnopqrstuvwxyz234567"
+    out, bits, nbits = [], 0, 0
+    for b in raw:
+        bits = (bits << 8) | b
+        nbits += 8
+        while nbits >= 5:
+            nbits -= 5
+            out.append(alphabet[(bits >> nbits) & 31])
+    if nbits:
+        out.append(alphabet[(bits << (5 - nbits)) & 31])
+    text = "".join(out)
+    return "-".join(text[i:i + 5] for i in range(0, len(text), 5))
+
+
 def _b32decode(text: str):
     bits = nbits = 0
     out = bytearray()

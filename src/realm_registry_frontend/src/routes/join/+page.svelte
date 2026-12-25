@@ -3,6 +3,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/stores';
   import { login, isAuthenticated, getPrincipal } from '$lib/auth.js';
+  import { sameOriginReturn } from '$lib/realm-paths.js';
 
   let loading = true;
   let signingIn = false;
@@ -34,7 +35,7 @@
       if (await isAuthenticated()) {
         const p = await getPrincipal();
         principalText = p ? p.toText() : '';
-        await goto(returnTo.startsWith('/') ? returnTo : `/${returnTo}`);
+        await goto(sameOriginReturn(returnTo, window.location.origin));
         return;
       }
     } catch (e) {
@@ -54,7 +55,7 @@
         return;
       }
       principalText = principal.toText();
-      await goto(returnTo.startsWith('/') ? returnTo : `/${returnTo}`);
+      await goto(sameOriginReturn(returnTo, window.location.origin));
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {

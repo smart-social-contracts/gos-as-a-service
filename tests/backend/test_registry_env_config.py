@@ -129,11 +129,11 @@ def test_claim_slug_refuses_without_a_configured_portal():
     backend_id = "backend-portal-0"
     mock_ic.caller.return_value = backend_id
     assert register_realm_by_caller(
-        "No Portal", url="https://x.example", frontend_canister_id="frontend-portal-0"
+        "No Portal", url="https://x.example", frontend_canister_id="qoctq-giaaa-aaaaa-aaaea-cai"
     )["success"]
     mock_ic.caller.return_value = "installer-portal"
     apply_env_config({"installer_id": "installer-portal"})
-    result = claim_slug_by_caller("no-portal", "frontend-portal-0", backend_id)
+    result = claim_slug_by_caller("no-portal", "qoctq-giaaa-aaaaa-aaaea-cai", backend_id)
     assert result["success"] is False
     assert "portal_url" in result["error"]
 
@@ -147,7 +147,7 @@ def test_claim_slug_uses_configured_portal_base():
 
     apply_env_config({"portal_url": "https://configured.example", "installer_id": "installer-portal"})
     backend_id = "backend-portal-1"
-    frontend_id = "frontend-portal-1"
+    frontend_id = "qjdve-lqaaa-aaaaa-aaaeq-cai"
     mock_ic.caller.return_value = backend_id
     register_realm_by_caller("Portal Realm", url="", frontend_canister_id=frontend_id)
 

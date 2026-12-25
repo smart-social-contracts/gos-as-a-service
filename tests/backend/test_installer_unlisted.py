@@ -34,10 +34,10 @@ def test_a_listed_realm_needs_no_step():
 
 
 def test_registration_names_the_canisters_and_says_unlisted_only_when_asked():
-    assert json.loads(registration_ids_json("fe", "be", {})) == {
-        "frontend_canister_id": "fe", "backend_canister_id": "be"}
-    assert json.loads(registration_ids_json("fe", "be", {"unlisted": True})) == {
-        "frontend_canister_id": "fe", "backend_canister_id": "be", "unlisted": True}
+    assert json.loads(registration_ids_json("rdmx6-jaaaa-aaaaa-aaadq-cai", "be", {})) == {
+        "frontend_canister_id": "rdmx6-jaaaa-aaaaa-aaadq-cai", "backend_canister_id": "be"}
+    assert json.loads(registration_ids_json("rdmx6-jaaaa-aaaaa-aaadq-cai", "be", {"unlisted": True})) == {
+        "frontend_canister_id": "rdmx6-jaaaa-aaaaa-aaadq-cai", "backend_canister_id": "be", "unlisted": True}
 
 
 QUIET_COVE = "quiet-cove-backend"
@@ -61,7 +61,7 @@ def test_the_registry_keeps_a_realm_the_installer_registers_unlisted_out_of_its_
     """The installer's argument, given to the registry's real ``register_realm``: the simulations below fake the
     registry, so only this shows that the endpoint passes ``unlisted`` on."""
     registry = registry_called_by_installer
-    ids = registration_ids_json("fe", QUIET_COVE, {"unlisted": True})
+    ids = registration_ids_json("rdmx6-jaaaa-aaaaa-aaadq-cai", QUIET_COVE, {"unlisted": True})
 
     reply = registry.register_realm("Quiet Cove", "", "", "", ids)
 
@@ -74,10 +74,10 @@ def test_get_realm_tells_whether_the_realm_is_unlisted(registry_called_by_instal
     """My Dashboard tags a realm "Unlisted" from ``get_realm``: a listed realm says false, an unlisted one true."""
     registry = registry_called_by_installer
 
-    registry.register_realm("Quiet Cove", "", "", "", registration_ids_json("fe", QUIET_COVE, {}))
+    registry.register_realm("Quiet Cove", "", "", "", registration_ids_json("rdmx6-jaaaa-aaaaa-aaadq-cai", QUIET_COVE, {}))
     assert registry.get_realm(QUIET_COVE)["Ok"]["unlisted"] is False
 
-    registry.register_realm("Quiet Cove", "", "", "", registration_ids_json("fe", QUIET_COVE, {"unlisted": True}))
+    registry.register_realm("Quiet Cove", "", "", "", registration_ids_json("rdmx6-jaaaa-aaaaa-aaadq-cai", QUIET_COVE, {"unlisted": True}))
     assert registry.get_realm(QUIET_COVE)["Ok"]["unlisted"] is True
 
 

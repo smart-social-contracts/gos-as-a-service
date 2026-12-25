@@ -1,5 +1,6 @@
 import { CONFIG } from '$lib/config.js';
 import { realmIframeQuery } from '$lib/realm-iframe-query.js';
+import { isCanisterId } from '$lib/realm-paths.js';
 
 /**
  * IC asset canister origin for a realm frontend.
@@ -15,7 +16,8 @@ export function realmFrontendOrigin(
 	{ portalIframe = false } = {},
 ) {
 	const id = (frontendCanisterId || '').trim();
-	if (!id) return '';
+	// A frontend is a canister: a row with any other text is not framed and gets no session.
+	if (!isCanisterId(id)) return '';
 	if (typeof window !== 'undefined') {
 		const host = window.location.hostname;
 		if (host.includes('localhost') || host.includes('127.0.0.1')) {
