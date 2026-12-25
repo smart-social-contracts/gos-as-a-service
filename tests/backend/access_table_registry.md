@@ -80,6 +80,7 @@ holds an open cell to what the code does today, so it stays visible until the qu
 | configure | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only |
 | get_env_config | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public: the portal reads it |
 | get_runtime_flags | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public: the portal reads it |
+| set_alpha_message | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only: the words of the portal's Alpha bar |
 | set_canister_config_json | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only |
 | set_test_flags_json | refused | refused | refused | refused | refused | refused | refused | refused | refused | refused | nobody in the production build: no test flags |
 | __shell__ | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | built in by basilisk, controllers only; not called here |

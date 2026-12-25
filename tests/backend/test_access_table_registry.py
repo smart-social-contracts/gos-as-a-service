@@ -469,6 +469,9 @@ CALLS = {
     ),
     "get_env_config": lambda r: r.get_env_config(),
     "get_runtime_flags": lambda r: r.get_runtime_flags(),
+    "set_alpha_message": lambda r: r.set_alpha_message(
+        json.dumps({"en": "Maintenance tonight."})
+    ),
     "set_canister_config_json": lambda r: r.set_canister_config_json(
         json.dumps({"network": "local"})
     ),
