@@ -122,7 +122,7 @@ def apply_test_flags(flags: dict, network: str | None = None) -> None:
 
 def get_runtime_flags_payload() -> dict:
     """Lightweight runtime flags for the registry frontend auth/join flows."""
-    from core.alpha_notice import get_alpha_notice
+    from core.bar_message import get_bar_message
     from core.env_config import get_casals_frontend_canister_id, get_enabled_gos
 
     return {
@@ -144,8 +144,8 @@ def get_runtime_flags_payload() -> dict:
         "casals_frontend_canister_id": get_casals_frontend_canister_id(),
         # The GOS the wizard offers; the others show as "Not available" (core/gos_availability.py).
         "enabled_gos": get_enabled_gos(),
-        # The words of the Alpha box: {} for the portal's own, false for no box (core/alpha_notice.py).
-        "alpha_notice": get_alpha_notice(),
+        # The message in the portal's top bar, by language: {} for the portal's own (core/bar_message.py).
+        "bar_message": get_bar_message(),
     }
 
 

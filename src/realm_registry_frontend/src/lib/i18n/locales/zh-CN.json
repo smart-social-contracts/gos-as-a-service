@@ -91,18 +91,26 @@
     "description": "此应用正在测试模式下运行。某些功能的行为可能与生产环境不同。",
     "dismiss_label": "关闭测试模式通知"
   },
-  "demo_data_banner": {
-    "title": "Demo with simulated data.",
-    "body": "The cities and realms here are simulated, not services of any real city or public body. Amounts in EUR and all tokens are play money with no value. Please don't enter real personal data.",
+  "environment_bar": {
+    "alpha": {
+      "label": "Alpha",
+      "message": "gos.earth 处于 Alpha 阶段。"
+    },
+    "staging": {
+      "label": "Staging",
+      "message": "测试环境"
+    },
+    "demo": {
+      "label": "Demo",
+      "message": "Simulated data, play money. Not a service of any real city or public body. Please don't enter real personal data."
+    },
+    "unknown": {
+      "label": "未知环境",
+      "message": "此网站未正确配置"
+    },
     "privacy": "Privacy",
     "terms": "Terms",
     "report": "Report content",
-    "hide": "Hide",
-    "hide_hint": "Hide this notice until you close the tab"
-  },
-  "staging_notice": {
-    "text": "预发布：测试环境",
-    "unknown": "未知环境：此网站未正确配置",
     "hide": "隐藏",
     "hide_hint": "在关闭此标签页之前隐藏此提示"
   },
@@ -348,5 +356,8 @@
   },
   "realm_subnet": {
     "label": "子网"
+  },
+  "alpha_access": {
+    "request": "申请邀请"
   }
 }

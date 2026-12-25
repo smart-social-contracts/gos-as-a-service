@@ -1338,21 +1338,21 @@ def get_runtime_flags() -> text:
 
 
 @update
-def set_alpha_notice(args: text) -> text:
-    """Controller-only. The words of the portal's Alpha box, in JSON: ``{"en": {"what"?, "title"?, "body"?}, "es": …}``
-    in place of the portal's own, ``{}`` for the portal's own again, ``false`` for no box (core/alpha_notice.py).
+def set_bar_message(args: text) -> text:
+    """Controller-only. The message in the portal's top bar, in JSON by language: ``{"en": "…", "es": "…"}`` in place
+    of the portal's own, ``{}`` for the portal's own again (core/bar_message.py).
 
     Text out, not GenericResult: Casals and its multisig read only a text reply.
-    Returns: {"success": bool, "alpha_notice"?: the setting, "error"?: str}.
+    Returns: {"success": bool, "bar_message"?: the setting, "error"?: str}.
     """
     try:
         if not ic.is_controller(ic.caller()):
-            return json.dumps({"success": False, "error": "Only controllers can change the Alpha box"})
-        from core.alpha_notice import get_alpha_notice, parse_alpha_notice, store_alpha_notice
+            return json.dumps({"success": False, "error": "Only controllers can change the bar's message"})
+        from core.bar_message import get_bar_message, parse_bar_message, store_bar_message
 
-        store_alpha_notice(parse_alpha_notice(json.loads(args)))
-        logger.info(f"set_alpha_notice: {args}")
-        return json.dumps({"success": True, "alpha_notice": get_alpha_notice()})
+        store_bar_message(parse_bar_message(json.loads(args)))
+        logger.info(f"set_bar_message: {args}")
+        return json.dumps({"success": True, "bar_message": get_bar_message()})
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)})
 

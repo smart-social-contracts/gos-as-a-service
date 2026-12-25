@@ -1,6 +1,6 @@
-name: Live notices
+name: Live bars
 
-# Every day: staging shows the staging bar, the demo the demo bar, production neither (scripts/check_live_notices.py).
+# Every day: each live portal shows the bar of its own environment (scripts/check_live_bars.py).
 # The unit tests cover the code and the sheets; this covers what is deployed, which a hand-made change can alter.
 on:
   schedule:
@@ -8,8 +8,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - scripts/check_live_notices.py
-      - .github/workflows/live-notices.yml
+      - scripts/check_live_bars.py
+      - .github/workflows/live-bars.yml
 
 permissions:
   contents: read
@@ -25,4 +25,4 @@ jobs:
           python-version: "3.12"
       # The runner's own Google Chrome is used; no browser is downloaded.
       - run: pip install playwright
-      - run: python3 scripts/check_live_notices.py
+      - run: python3 scripts/check_live_bars.py

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { HIDDEN_KEY, hideForSession, readHiddenForSession } from './demo-banner-session.js';
+import { HIDDEN_KEY, hideForSession, readHiddenForSession } from './bar-session.js';
 
 function memoryStorage() {
   const items = new Map();
@@ -14,7 +14,7 @@ const blocked = () => {
   throw new DOMException('The operation is insecure.', 'SecurityError');
 };
 
-test('the demo banner shows until it is hidden, and stays hidden for the rest of the session', () => {
+test('the bar shows until it is hidden, and stays hidden for the rest of the session', () => {
   const storage = memoryStorage();
   assert.equal(readHiddenForSession(() => storage), false, 'shown on a fresh visit');
   hideForSession(() => storage);
@@ -26,12 +26,4 @@ test('the demo banner shows until it is hidden, and stays hidden for the rest of
 test('where site data is blocked, the banner stays and hiding it does not throw', () => {
   assert.equal(readHiddenForSession(blocked), false);
   assert.doesNotThrow(() => hideForSession(blocked));
-});
-
-test('the staging notice is hidden under its own key, not the demo banner\'s', () => {
-  const storage = memoryStorage();
-  hideForSession(() => storage, 'staging_notice_hidden');
-  assert.equal(readHiddenForSession(() => storage, 'staging_notice_hidden'), true, 'still hidden after a reload');
-  assert.equal(readHiddenForSession(() => storage), false, 'the demo key is untouched');
-  assert.equal(storage.getItem(HIDDEN_KEY), null);
 });

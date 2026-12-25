@@ -6,9 +6,7 @@
   import MapView from '$lib/components/MapView.svelte';
   import { casalsFrontendUrl } from '$lib/architecture-link.js';
   import { runtimeCanisterIds } from '$lib/network.js';
-  import { alphaNoticeDismissal } from '$lib/alpha-notice.js';
   import { registryRuntimeFlags } from '$lib/stores/registryRuntimeFlags.js';
-  import AlphaAccessNotice from '$lib/components/AlphaAccessNotice.svelte';
   import RegistryHeader from '$lib/components/RegistryHeader.svelte';
   import RegistryEdgeTabs from '$lib/components/RegistryEdgeTabs.svelte';
   import RegistryKpiLine from '$lib/components/RegistryKpiLine.svelte';
@@ -48,11 +46,6 @@
   let isLoggedIn = false;
   let userPrincipal = null;
   let authLoading = true;
-
-  const ALPHA_NOTICE_DISMISSED_KEY = 'gos_alpha_notice_dismissed';
-  let alphaNoticeDismissed = false;
-  // In every environment, whatever its invitation mode; only the registry admin takes the box away.
-  $: alphaNotice = $registryRuntimeFlags.alphaNotice;
 
   let commitHash = '';
   let commitDatetime = '';
@@ -217,27 +210,8 @@
     authLoading = session.loading;
   }
 
-  function dismissAlphaNotice() {
-    alphaNoticeDismissed = true;
-    try {
-      localStorage.setItem(ALPHA_NOTICE_DISMISSED_KEY, alphaNoticeDismissal(alphaNotice));
-    } catch (e) {
-      /* storage blocked: the notice stays dismissed for this visit only */
-    }
-  }
-
-  function readAlphaNoticeDismissed() {
-    try {
-      return localStorage.getItem(ALPHA_NOTICE_DISMISSED_KEY) === alphaNoticeDismissal(alphaNotice);
-    } catch (e) {
-      return false;
-    }
-  }
-
   onMount(async () => {
     if (!browser) return;
-
-    alphaNoticeDismissed = readAlphaNoticeDismissed();
 
     const layoutMq = window.matchMedia('(min-width: 768px)');
     const syncLayout = () => {
@@ -343,12 +317,6 @@
     {#if !loading}
       <RegistryKpiLine realms={filteredRealms} {realmZoneData} unlisted={shownUnlisted} />
     {/if}
-    {#if alphaNotice && !authLoading && !isLoggedIn && !alphaNoticeDismissed}
-      <div class="alpha-notice-slot">
-        <AlphaAccessNotice />
-        <button type="button" class="alpha-notice-dismiss" on:click={dismissAlphaNotice} aria-label={$_('alpha_access.dismiss_label')}>✕</button>
-      </div>
-    {/if}
   </main>
 
   <ActivityPanel
@@ -446,26 +414,6 @@
 
   .map-shell.map-shell-transition {
     transition: left 0.25s ease, right 0.25s ease;
-  }
-
-  .alpha-notice-slot {
-    position: absolute;
-    top: calc(var(--header-height) + 1rem);
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 10;
-    width: calc(100% - 2rem);
-    max-width: 28rem;
-  }
-
-  .alpha-notice-dismiss {
-    position: absolute;
-    top: 0.5rem;
-    right: 0.5rem;
-    border: none;
-    background: none;
-    color: var(--text-secondary);
-    cursor: pointer;
   }
 
   .page-loading {

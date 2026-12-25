@@ -1,5 +1,4 @@
 import { writable, derived, get } from 'svelte/store';
-import { readAlphaNotice } from '$lib/alpha-notice.js';
 import { backend } from '$lib/canisters.js';
 
 const initial = {
@@ -16,8 +15,8 @@ const initial = {
 	casalsFrontendCanisterId: '',
 	/** The GOS the registry admin has turned on (`enabled_gos`); null until read, or from a registry without it. */
 	enabledGos: null,
-	/** The Alpha box's words set by the registry admin (`alpha_notice`), {} for the portal's own; false for no box. */
-	alphaNotice: readAlphaNotice(undefined),
+	/** The top bar's message set by the registry admin (`bar_message`), by language; {} for the portal's own. */
+	barMessages: {},
 	error: null
 };
 
@@ -60,7 +59,7 @@ function createRegistryRuntimeFlagsStore() {
 					enabledGos: Array.isArray(payload.enabled_gos)
 						? payload.enabled_gos.map((id) => String(id).trim()).filter(Boolean)
 						: null,
-					alphaNotice: readAlphaNotice(payload.alpha_notice),
+					barMessages: payload.bar_message || {},
 					error: null
 				});
 				if (typeof sessionStorage !== 'undefined' && !(tb && payload.test_mode_ii_bypass)) {

@@ -87,31 +87,36 @@
     "users": "{count} Benutzer"
   },
   "alpha_access": {
-    "what": "Jeder Punkt ist ein Realm: eine Gemeinschaft, die sich online selbst regiert, mit eigenen Mitgliedern, Regeln, Abstimmungen und eigener Kasse.",
-    "title": "gos.earth ist in der Alpha-Phase",
     "body": "Sagen Sie uns, was Sie aufbauen möchten, wir antworten bald. Freigegebene Anfragen erhalten 50 Gratis-Credits.",
     "request": "Einladung anfragen",
     "privacy": "Das Formular erfasst Ihre E-Mail-Adresse; siehe",
-    "privacy_link": "Datenschutzerklärung",
-    "dismiss_label": "Schließen"
+    "privacy_link": "Datenschutzerklärung"
   },
   "demo_banner": {
     "title": "Testmodus aktiv",
     "description": "Diese Anwendung läuft im Testmodus. Einige Funktionen können sich anders verhalten als in der Produktion.",
     "dismiss_label": "Hinweis zum Testmodus schließen"
   },
-  "demo_data_banner": {
-    "title": "Demo with simulated data.",
-    "body": "The cities and realms here are simulated, not services of any real city or public body. Amounts in EUR and all tokens are play money with no value. Please don't enter real personal data.",
+  "environment_bar": {
+    "alpha": {
+      "label": "Alpha",
+      "message": "gos.earth ist in der Alpha-Phase."
+    },
+    "staging": {
+      "label": "Staging",
+      "message": "Testumgebung"
+    },
+    "demo": {
+      "label": "Demo",
+      "message": "Simulated data, play money. Not a service of any real city or public body. Please don't enter real personal data."
+    },
+    "unknown": {
+      "label": "Unbekannte Umgebung",
+      "message": "Diese Website ist nicht richtig eingerichtet"
+    },
     "privacy": "Privacy",
     "terms": "Terms",
     "report": "Report content",
-    "hide": "Hide",
-    "hide_hint": "Hide this notice until you close the tab"
-  },
-  "staging_notice": {
-    "text": "Staging: Testumgebung",
-    "unknown": "Unbekannte Umgebung: Diese Website ist nicht richtig eingerichtet",
     "hide": "Ausblenden",
     "hide_hint": "Diesen Hinweis ausblenden, bis du den Tab schließt"
   },

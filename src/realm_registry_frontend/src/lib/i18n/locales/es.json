@@ -87,31 +87,36 @@
     "users": "{count} usuarios"
   },
   "alpha_access": {
-    "what": "Cada punto es un reino: una comunidad que se gobierna a sí misma en línea, con sus propios miembros, normas, votaciones y tesorería.",
-    "title": "gos.earth está en Alpha",
     "body": "Cuéntanos qué quieres crear y te responderemos pronto. Las solicitudes aprobadas reciben 50 créditos gratis.",
     "request": "Solicitar una invitación",
     "privacy": "El formulario recoge tu correo electrónico; consulta la",
-    "privacy_link": "Política de privacidad",
-    "dismiss_label": "Cerrar"
+    "privacy_link": "Política de privacidad"
   },
   "demo_banner": {
     "title": "Modo de prueba activo",
     "description": "Esta aplicación se ejecuta en modo de prueba. Algunas funciones pueden comportarse de forma diferente a la producción.",
     "dismiss_label": "Descartar aviso de modo de prueba"
   },
-  "demo_data_banner": {
-    "title": "Demo con datos simulados.",
-    "body": "Las ciudades y los realms de aquí son simulados, no servicios de ninguna ciudad ni organismo público real. Los importes en EUR y todos los tokens son dinero de juego sin valor. Por favor, no introduzcas datos personales reales.",
+  "environment_bar": {
+    "alpha": {
+      "label": "Alpha",
+      "message": "gos.earth está en Alpha."
+    },
+    "staging": {
+      "label": "Staging",
+      "message": "Entorno de pruebas"
+    },
+    "demo": {
+      "label": "Demo",
+      "message": "Datos simulados, dinero de juego. No es un servicio de ninguna ciudad ni organismo público real. Por favor, no introduzcas datos personales reales."
+    },
+    "unknown": {
+      "label": "Entorno desconocido",
+      "message": "Este sitio no está bien configurado"
+    },
     "privacy": "Privacidad",
     "terms": "Condiciones",
     "report": "Denunciar contenido",
-    "hide": "Ocultar",
-    "hide_hint": "Ocultar este aviso hasta cerrar la pestaña"
-  },
-  "staging_notice": {
-    "text": "Staging: entorno de pruebas",
-    "unknown": "Entorno desconocido: este sitio no está bien configurado",
     "hide": "Ocultar",
     "hide_hint": "Ocultar este aviso hasta que cierres la pestaña"
   },
