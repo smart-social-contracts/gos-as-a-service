@@ -586,6 +586,7 @@ export interface _SERVICE {
   'request_upgrade' : ActorMethod<[string], string>,
   'resolve_slug' : ActorMethod<[string], GenericResult>,
   'revoke_invitation_code' : ActorMethod<[string], GenericResult>,
+  'set_alpha_notice' : ActorMethod<[string], string>,
   'set_canister_config_json' : ActorMethod<[string], string>,
   'set_invitation_mode' : ActorMethod<[string], GenericResult>,
   'set_pretty_hostname_status' : ActorMethod<[string, string], GenericResult>,

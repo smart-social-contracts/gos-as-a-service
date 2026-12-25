@@ -128,7 +128,40 @@ gets them from here. CI (`gaas-e2e.yml`) publishes `dominion` and
 `hello_world`, then mints `ci-realm`; the run fails if the realm does not
 list them.
 
+## The Alpha box, without a new portal build
+
+The registry's controllers (the conductor and the platform committee) change its words with `set_alpha_notice`, live at
+the visitor's next page load. The argument is JSON, by language (`en`, `de`, `es`, `fr`, `it`, `zh-CN`), each text at
+most 256 characters:
+
+- `{"en": {"title": "…", "body": "…"}, "es": {"title": "…", "body": "…"}}`: `what` (the first line), `title` and
+  `body`, each optional. A language or text left out shows the English one given, else the portal's own. It replaces
+  the whole setting.
+- `{}`: the portal's own words again.
+- `false`: no box.
+
+From Casals, on `/commanders`: *Canister calls* gives a commander `realm-registry-backend` · `set_alpha_notice`; that
+commander then runs it there with the JSON above. The grant covers this one method and nothing else of the registry.
+Through the committee:
+
+```sh
+icp canister call "$GAAS_MULTISIG" propose \
+  '(variant { CallCanister = record { canister = principal "<realm-registry-backend>"; method = "set_alpha_notice"; arg_json = "{\"en\":{\"title\":\"…\",\"body\":\"…\"}}" } }, null)' \
+  -n ic --identity <operator identity>
+icp canister call "$REGISTRY_BACKEND" get_runtime_flags '()' -n ic --query     # alpha_notice
+```
+
+Who closed the box sees it again once its words change.
+
 ## Checks
+
+After every portal deploy, look at what visitors see: staging with its own bar, the demo with its own, production with
+neither, and the Alpha box on all three. A daily workflow (`live-notices.yml`) looks at the bars.
+
+```sh
+pip install playwright      # uses the installed Google Chrome
+python3 scripts/check_live_notices.py --alpha
+```
 
 ```sh
 # from Casals/: converge + idempotency + a runtime stand, oracle-graded

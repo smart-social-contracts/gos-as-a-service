@@ -1,13 +1,19 @@
 <script>
-  import { _ } from 'svelte-i18n';
+  import { _, locale } from 'svelte-i18n';
+  import { alphaNoticeText } from '$lib/alpha-notice.js';
   import { ALPHA_INVITE_REQUEST_URL } from '$lib/invite-request-url.js';
+  import { registryRuntimeFlags } from '$lib/stores/registryRuntimeFlags.js';
+
+  // A registry controller may change these three texts without a new portal build ($lib/alpha-notice.js).
+  $: words = (field) =>
+    alphaNoticeText($registryRuntimeFlags.alphaNotice, field, $locale, $_(`alpha_access.${field}`));
 </script>
 
-<aside class="alpha-notice" aria-label={$_('alpha_access.title')}>
+<aside class="alpha-notice" aria-label={words('title')}>
   <!-- First, what this place is: a stranger sees a globe with dots and no word about either. -->
-  <p class="what">{$_('alpha_access.what')}</p>
-  <h2>{$_('alpha_access.title')}</h2>
-  <p>{$_('alpha_access.body')}</p>
+  <p class="what">{words('what')}</p>
+  <h2>{words('title')}</h2>
+  <p>{words('body')}</p>
   <div class="actions">
     <a class="request" href={ALPHA_INVITE_REQUEST_URL} target="_blank" rel="noopener noreferrer">
       {$_('alpha_access.request')}

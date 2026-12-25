@@ -102,6 +102,7 @@
   },
   "staging_notice": {
     "text": "Staging: ambiente di test",
+    "unknown": "Ambiente sconosciuto: questo sito non è configurato correttamente",
     "hide": "Nascondi",
     "hide_hint": "Nascondi questo avviso finché non chiudi la scheda"
   },

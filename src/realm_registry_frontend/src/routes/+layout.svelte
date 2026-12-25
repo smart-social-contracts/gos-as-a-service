@@ -10,7 +10,7 @@
   import DemoDataBanner from '$lib/components/DemoDataBanner.svelte';
   import StagingNotice from '$lib/components/StagingNotice.svelte';
   import { CONFIG } from '$lib/config.js';
-  import { isStagingEnvironment, showsDemoDataBanner } from '$lib/demo-environment.js';
+  import { environmentBar } from '$lib/demo-environment.js';
   import RegistryAssistant from '$lib/components/RegistryAssistant.svelte';
   import DeployProgressModal from '$lib/components/DeployProgressModal.svelte';
   import { assistantChrome } from '$lib/assistant-chrome.js';
@@ -18,9 +18,8 @@
   import '../index.scss';
   import '$lib/theme/tokens.css';
 
-  // The demo portal shows the demo notice and staging its one-line notice, never the test-mode one.
-  const demoEnvironment = showsDemoDataBanner(CONFIG.gos_environment);
-  const stagingEnvironment = isStagingEnvironment(CONFIG.gos_environment);
+  // Each environment's own bar, never the test-mode one with it.
+  const bar = environmentBar(CONFIG.gos_environment, CONFIG.deploy_queue_network);
 
   // Flag to track if i18n is ready
   let i18nReady = false;
@@ -57,9 +56,9 @@
 </script>
 
 {#if browser && i18nReady}
-  {#if stagingEnvironment}
-    <StagingNotice />
-  {:else if demoEnvironment}
+  {#if bar === 'staging' || bar === 'unknown'}
+    <StagingNotice unknown={bar === 'unknown'} />
+  {:else if bar === 'demo'}
     <DemoDataBanner />
   {:else if __GAAS_TEST_BUILD__}
     <TestModeBanner />

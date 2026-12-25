@@ -23,12 +23,3 @@ test('the Alpha notice keeps the privacy line the request form needs', () => {
 	const notice = readFileSync(join(here, 'components/AlphaAccessNotice.svelte'), 'utf8');
 	assert.match(notice, /href="\/privacy"/);
 });
-
-test('the landing page shows the Alpha notice only in invitation mode, to visitors who are not signed in, until dismissed', () => {
-	const landing = readFileSync(join(here, '../routes/+page.svelte'), 'utf8');
-	assert.match(
-		landing,
-		/\{#if invitationMode && !authLoading && !isLoggedIn && !alphaNoticeDismissed\}\s*<div class="alpha-notice-slot">\s*<AlphaAccessNotice \/>/
-	);
-	assert.match(landing, /on:click=\{dismissAlphaNotice\}/);
-});

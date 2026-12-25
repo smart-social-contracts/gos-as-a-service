@@ -6,7 +6,7 @@
   import MapView from '$lib/components/MapView.svelte';
   import { casalsFrontendUrl } from '$lib/architecture-link.js';
   import { runtimeCanisterIds } from '$lib/network.js';
-  import { getTestModeIIBypass } from '$lib/config.js';
+  import { alphaNoticeDismissal } from '$lib/alpha-notice.js';
   import { registryRuntimeFlags } from '$lib/stores/registryRuntimeFlags.js';
   import AlphaAccessNotice from '$lib/components/AlphaAccessNotice.svelte';
   import RegistryHeader from '$lib/components/RegistryHeader.svelte';
@@ -50,8 +50,9 @@
   let authLoading = true;
 
   const ALPHA_NOTICE_DISMISSED_KEY = 'gos_alpha_notice_dismissed';
-  let invitationMode = false;
   let alphaNoticeDismissed = false;
+  // In every environment, whatever its invitation mode; only the registry admin takes the box away.
+  $: alphaNotice = $registryRuntimeFlags.alphaNotice;
 
   let commitHash = '';
   let commitDatetime = '';
@@ -216,19 +217,10 @@
     authLoading = session.loading;
   }
 
-  async function loadInvitationMode() {
-    try {
-      const result = await backend.get_invitation_mode();
-      invitationMode = result?.Ok === 'enabled' && !getTestModeIIBypass();
-    } catch (e) {
-      console.warn('[registry] invitation mode check failed:', e);
-    }
-  }
-
   function dismissAlphaNotice() {
     alphaNoticeDismissed = true;
     try {
-      localStorage.setItem(ALPHA_NOTICE_DISMISSED_KEY, 'true');
+      localStorage.setItem(ALPHA_NOTICE_DISMISSED_KEY, alphaNoticeDismissal(alphaNotice));
     } catch (e) {
       /* storage blocked: the notice stays dismissed for this visit only */
     }
@@ -236,7 +228,7 @@
 
   function readAlphaNoticeDismissed() {
     try {
-      return localStorage.getItem(ALPHA_NOTICE_DISMISSED_KEY) === 'true';
+      return localStorage.getItem(ALPHA_NOTICE_DISMISSED_KEY) === alphaNoticeDismissal(alphaNotice);
     } catch (e) {
       return false;
     }
@@ -258,7 +250,6 @@
 
     const { backend: b } = await import('$lib/canisters');
     backend = b;
-    loadInvitationMode();
     await loadRealms();
 
     const commitHashMeta = document.querySelector('meta[name="commit-hash"]');
@@ -352,7 +343,7 @@
     {#if !loading}
       <RegistryKpiLine realms={filteredRealms} {realmZoneData} unlisted={shownUnlisted} />
     {/if}
-    {#if invitationMode && !authLoading && !isLoggedIn && !alphaNoticeDismissed}
+    {#if alphaNotice && !authLoading && !isLoggedIn && !alphaNoticeDismissed}
       <div class="alpha-notice-slot">
         <AlphaAccessNotice />
         <button type="button" class="alpha-notice-dismiss" on:click={dismissAlphaNotice} aria-label={$_('alpha_access.dismiss_label')}>✕</button>

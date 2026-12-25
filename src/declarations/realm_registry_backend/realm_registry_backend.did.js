@@ -164,6 +164,7 @@ export const idlFactory = ({ IDL }) => {
     'request_upgrade' : IDL.Func([IDL.Text], [IDL.Text], []),
     'resolve_slug' : IDL.Func([IDL.Text], [GenericResult], []),
     'revoke_invitation_code' : IDL.Func([IDL.Text], [GenericResult], []),
+    'set_alpha_notice' : IDL.Func([IDL.Text], [IDL.Text], []),
     'set_canister_config_json' : IDL.Func([IDL.Text], [IDL.Text], []),
     'set_invitation_mode' : IDL.Func([IDL.Text], [GenericResult], []),
     'set_pretty_hostname_status' : IDL.Func(

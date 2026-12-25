@@ -111,6 +111,7 @@
   },
   "staging_notice": {
     "text": "Staging: entorno de pruebas",
+    "unknown": "Entorno desconocido: este sitio no está bien configurado",
     "hide": "Ocultar",
     "hide_hint": "Ocultar este aviso hasta que cierres la pestaña"
   },

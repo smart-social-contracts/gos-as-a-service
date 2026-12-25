@@ -196,6 +196,7 @@ service : (text) -> {
   "configure" : (text) -> (GenericResult);
   "get_env_config" : () -> (text) query;
   "get_runtime_flags" : () -> (text) query;
+  "set_alpha_notice" : (text) -> (text);
   "set_canister_config_json" : (text) -> (text);
   "set_test_flags_json" : (text) -> (text);
   "__shell__" : (text) -> (text);

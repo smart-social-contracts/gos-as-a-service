@@ -77,20 +77,19 @@ test('the demo banner has one button, which hides all of it for the visit only, 
   assert.match(banner, /use:topBannerInset/, 'the page lays itself out below it');
 });
 
-test('the layout shows the staging notice on staging and the demo banner on the demo, never the test-mode one there', () => {
+test("the layout shows the environment's own bar, never the test-mode one with it", () => {
   const layout = readFileSync(join(here, '../../routes/+layout.svelte'), 'utf8');
   // The test-mode banner exists in the portal's test build only (AGENTS.md, "Build variants").
   assert.match(
     layout,
-    /\{#if stagingEnvironment\}\s*<StagingNotice \/>\s*\{:else if demoEnvironment\}\s*<DemoDataBanner \/>\s*\{:else if __GAAS_TEST_BUILD__\}\s*<TestModeBanner \/>/
+    /\{#if bar === 'staging' \|\| bar === 'unknown'\}\s*<StagingNotice unknown=\{bar === 'unknown'\} \/>\s*\{:else if bar === 'demo'\}\s*<DemoDataBanner \/>\s*\{:else if __GAAS_TEST_BUILD__\}\s*<TestModeBanner \/>/
   );
-  assert.match(layout, /const demoEnvironment = showsDemoDataBanner\(CONFIG\.gos_environment\)/);
-  assert.match(layout, /const stagingEnvironment = isStagingEnvironment\(CONFIG\.gos_environment\)/);
+  assert.match(layout, /const bar = environmentBar\(CONFIG\.gos_environment, CONFIG\.deploy_queue_network\)/);
 });
 
 test('the staging notice is one line that names staging, with a per-tab Hide', () => {
   const notice = readFileSync(join(here, '../components/StagingNotice.svelte'), 'utf8');
-  assert.match(notice, /\$_\('staging_notice\.text'\)/);
+  assert.match(notice, /\$_\(unknown \? 'staging_notice\.unknown' : 'staging_notice\.text'\)/);
   assert.match(notice, /white-space: nowrap/);
   assert.match(notice, /use:topBannerInset/, 'the page lays itself out below it');
   assert.match(notice, /hideForSession\(session, KEY\)/);

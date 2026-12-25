@@ -6,7 +6,10 @@
 
   // The staging portal's notice: one line, on every page including an embedded realm's (/r/…), which then shows no
   // demo banner of its own. Hide works like the demo banner's: until the tab is closed.
-  const KEY = 'staging_notice_hidden';
+  // `unknown`: the same bar for a portal whose environment is missing or misspelled ($lib/demo-environment.js).
+  export let unknown = false;
+  const KEY = unknown ? 'unknown_environment_hidden' : 'staging_notice_hidden';
+  $: text = $_(unknown ? 'staging_notice.unknown' : 'staging_notice.text');
   const session = () => sessionStorage;
 
   let hidden = browser && readHiddenForSession(session, KEY);
@@ -18,8 +21,8 @@
 </script>
 
 {#if !hidden}
-  <div class="staging-notice" use:topBannerInset role="region" aria-label={$_('staging_notice.text')}>
-    <p class="text">{$_('staging_notice.text')}</p>
+  <div class="staging-notice" use:topBannerInset role="region" aria-label={text}>
+    <p class="text">{text}</p>
     <button type="button" class="hide" on:click={hide} title={$_('staging_notice.hide_hint')}>
       {$_('staging_notice.hide')}
     </button>

@@ -184,6 +184,16 @@ platform's sheet needs a stand template that installs it: today every `casals*.j
 test) that fails and releases the credits; the `@0.7.0` pin of production and staging still has `enter_setup`, so there
 the job may finish as a half-set-up realm (no founder admin, infrastructure or frontend access) and keep them.
 
+**The Alpha box and the environment bars.** The Alpha box shows on the home page of every environment to visitors who
+are not signed in, whatever the invitation mode. A registry controller changes its words without a new portal build:
+`set_alpha_notice('{"en": {"title": "…", "body": "…"}}')` (`{}` brings the portal's own words back, `false` takes the
+box away; `core/alpha_notice.py`; how to do it from Casals: `docs/OPERATIONS.md`). The bar at the top follows
+`gos_environment` of `/canister_ids.js`, which comes from the sheet: staging's bar on `staging`, the demo's on `demo`,
+none on `production`, `local` and `test`, and a warning bar for any other or missing value, so a portal that lost its
+environment never passes for production (`environmentBar` in `lib/demo-environment.js`). Never decide a bar by host name.
+Its unit test runs every `casals*.json` through that rule; the daily `live-notices.yml` opens the live portals
+(`scripts/check_live_notices.py`). Run that script after every portal deploy, with `--alpha`.
+
 **Minimum Realms GOS version.** New realms are deployed only on `main` or a release at or above the registry's
 minimum, 0.8.1 until a controller sets another: `configure('{"min_realms_gos_version": "0.8.2"}')`, or that key in the
 registry's `configure` row of the sheet, then `casals up` (also an init field; `get_env_config` reads it).

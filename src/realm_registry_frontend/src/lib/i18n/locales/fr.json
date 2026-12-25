@@ -102,6 +102,7 @@
   },
   "staging_notice": {
     "text": "Staging : environnement de test",
+    "unknown": "Environnement inconnu : ce site n'est pas configuré correctement",
     "hide": "Masquer",
     "hide_hint": "Masquer cet avis jusqu'à la fermeture de l'onglet"
   },

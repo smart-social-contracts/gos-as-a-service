@@ -111,6 +111,7 @@
   },
   "staging_notice": {
     "text": "Staging: Testumgebung",
+    "unknown": "Unbekannte Umgebung: Diese Website ist nicht richtig eingerichtet",
     "hide": "Ausblenden",
     "hide_hint": "Diesen Hinweis ausblenden, bis du den Tab schließt"
   },
