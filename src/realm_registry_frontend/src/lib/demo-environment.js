@@ -17,19 +17,3 @@ function normalized(gosEnvironment) {
 export function isDemoEnvironment(gosEnvironment) {
   return DEMO_LEGAL_ENVIRONMENTS.has(normalized(gosEnvironment));
 }
-
-/**
- * True only on the demo portal, the one with simulated data: it alone shows the "Demo with simulated data" banner.
- * @param {string | undefined | null} gosEnvironment
- */
-export function showsDemoDataBanner(gosEnvironment) {
-  return normalized(gosEnvironment) === 'demo';
-}
-
-/**
- * True on the staging portal, which shows its one-line "Staging: test environment" notice instead of the demo banner.
- * @param {string | undefined | null} gosEnvironment
- */
-export function isStagingEnvironment(gosEnvironment) {
-  return normalized(gosEnvironment) === 'staging';
-}
