@@ -44,6 +44,7 @@ and accept that a reply may be dropped; or pause polling first:
 import json
 
 from api import activity
+from core import reply_json
 from core.models import RealmRecord, RegistryConfig
 from ic_python_logging import get_logger
 
@@ -293,7 +294,7 @@ def parse_answer(name: str, result):
         if result.get("Err") is not None:
             return None
         result = result.get("Ok")
-    reply = json.loads(result)
+    reply = reply_json.loads(result)
     if not reply.get("ok"):
         return None
     if name == "status":

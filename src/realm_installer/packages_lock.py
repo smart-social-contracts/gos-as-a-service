@@ -15,6 +15,8 @@ the list does not name is not installed. Keys this format does not define are ig
 import hashlib
 import json
 
+import reply_json
+
 FORMAT = "realms-gos/packages-lock 1"
 KINDS = ("codex", "extension")
 MANIFEST_KEY = "packages_lock"
@@ -122,7 +124,7 @@ def read(data: bytes, ref: dict) -> dict:
             "nothing was installed"
         )
     try:
-        doc = json.loads(data.decode("utf-8"))
+        doc = reply_json.loads(data.decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as e:
         raise ListError(f"{name} is not JSON ({str(e)[:100]}): nothing was installed")
     if not isinstance(doc, dict):

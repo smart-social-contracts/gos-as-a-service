@@ -115,6 +115,7 @@ from bootstrap import (
 )
 from version_http import version_http_response
 import packages_lock
+import reply_json
 from installer_config import (
     configured_gos_environment,
     configured_subnet_types,
@@ -591,7 +592,7 @@ def _registry_accepted(call_result) -> None:
     credits") as a successful call whose JSON says ``success: false``, so a call
     that returned is not a call that settled.
     """
-    reply = json.loads(unwrap_call_result(call_result) or "{}")
+    reply = reply_json.loads(unwrap_call_result(call_result) or "{}")
     if not (isinstance(reply, dict) and reply.get("success")):
         raise RuntimeError(str((reply or {}).get("error") or "the registry refused"))
 
@@ -1548,7 +1549,7 @@ def _read_registry_file(registry_id: str, namespace: str, path: str, limit: int)
     while True:
         try:
             result: CallResult = yield registry.get_file_chunk_icc(namespace, path, str(len(data)), "")
-            reply = json.loads(unwrap_call_result(result))
+            reply = reply_json.loads(unwrap_call_result(result))
         except Exception as e:
             raise packages_lock.ListError(
                 f"the file registry did not send {namespace}/{path}: {str(e)[:200]}; nothing was installed")
@@ -1656,7 +1657,7 @@ def _fetch_codex_dependency_ids(registry_id: str, codex_id: str, version=None) -
             "version": version or None,
         }))
         raw = unwrap_call_result(call_result)
-        data = json.loads(raw) if isinstance(raw, str) else raw
+        data = reply_json.loads(raw) if isinstance(raw, str) else raw
         if not isinstance(data, dict) or data.get("error"):
             return []
         raw_deps = data.get("dependencies") or []
@@ -2191,7 +2192,7 @@ def _placement_problem(casals_block):
     if not casals_id:
         return unread
     try:
-        reply = json.loads(unwrap_call_result(
+        reply = reply_json.loads(unwrap_call_result(
             (yield CasalsService(Principal.from_str(casals_id)).subnet_list("{}"))))
     except Exception:
         return unread
@@ -2818,7 +2819,7 @@ def _parse_registry_remove_result(raw) -> None:
         raw = raw.decode("utf-8", errors="replace")
     if isinstance(raw, str):
         try:
-            data = json.loads(raw)
+            data = reply_json.loads(raw)
             if isinstance(data, dict) and data.get("success") is False:
                 raise RuntimeError(str(data.get("error") or "registry remove failed"))
         except json.JSONDecodeError:
@@ -2842,12 +2843,12 @@ def _parse_ic_text_json(raw) -> dict:
         inner = s[1:s.rfind(")")].strip().rstrip(",").strip()
         if inner.startswith('"') and inner.endswith('"'):
             try:
-                inner_text = json.loads(inner)
+                inner_text = reply_json.loads(inner)
                 if isinstance(inner_text, str):
                     s = inner_text
             except json.JSONDecodeError:
                 pass
-    return json.loads(s or "{}")
+    return reply_json.loads(s or "{}")
 
 
 def _method_missing(error) -> bool:
@@ -3041,7 +3042,7 @@ def _casals_ok(call_result):
     """Unwrap a CasalsService CallResult into its parsed JSON dict, raising on a
     transport error or a Casals-level {"ok": false}."""
     text_resp = unwrap_call_result(call_result)
-    data = json.loads(text_resp if isinstance(text_resp, str) else json.dumps(text_resp))
+    data = reply_json.loads(text_resp if isinstance(text_resp, str) else json.dumps(text_resp))
     if isinstance(data, dict) and data.get("ok") is False:
         raise RuntimeError(f"casals: {data.get('error', 'unknown error')}")
     return data
@@ -3478,7 +3479,7 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
             registry = RealmRegistryService(Principal.from_str(reg_id))
             try:
                 result = yield registry.deployment_retried(job_id, (job.caller_principal or "").strip())
-                reply = json.loads(unwrap_call_result(result) or "{}")
+                reply = reply_json.loads(unwrap_call_result(result) or "{}")
             except Exception as e:
                 # No answer: the registry may have taken the credits again. The job fails again and its failure is
                 # settled, which gives them back if it did and does nothing if it did not.

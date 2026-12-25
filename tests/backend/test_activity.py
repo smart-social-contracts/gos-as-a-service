@@ -45,7 +45,9 @@ class _Storage:
 
 
 class FakeRealm:
-    """What a realm answers to read("status") and read("realm_numbers"). ``fails`` makes every call reject."""
+    """What a realm answers to read("status") and read("realm_numbers"). ``fails`` makes every call reject. Its JSON is
+    written as a Basilisk realm writes it, a character past ASCII as it is; ``escapes`` writes \\u escapes instead,
+    as Python's json.dumps or JavaScript would."""
 
     def __init__(self, name):
         self.name = name
@@ -60,6 +62,7 @@ class FakeRealm:
         self.zones = []
         self.before_v080 = False  # set: realm_numbers answers members, proposals and votes only
         self.fails = False
+        self.escapes = False
 
     def reply(self, name):
         if name == "status":
@@ -124,7 +127,7 @@ def _finish(tick, call, realms):
             if realm.fails:
                 call = tick.throw(RuntimeError("IC0503: canister trapped"))
             else:
-                call = tick.send({"Ok": json.dumps(realm.reply(call[1]))})
+                call = tick.send({"Ok": json.dumps(realm.reply(call[1]), ensure_ascii=realm.escapes)})
     except StopIteration:
         pass
     return calls
@@ -418,6 +421,19 @@ def test_a_lone_surrogate_is_dropped_before_it_is_stored(berlin):
     assert all(entry.values.encode() for entry in ActivityEntry.instances())
     assert _kinds() == ["department_created", "realm_listed"]  # "Berlin" again: no rename
     assert ("department_created", "Berlin", {"department": "Arts"}) in _feed()
+
+
+def test_an_answer_with_a_surrogate_escape_is_not_kept_and_the_realm_is_read_again(berlin):
+    berlin.escapes = True
+    berlin.departments = ["Finance", "Arts \U0001F3A8"]  # written as \ud83c\udfa8, which the canister cannot read
+    _tick(NOW + 6 * HOUR, {BERLIN: berlin})
+
+    assert _kinds() == ["realm_listed"]  # nothing kept from it
+    assert BERLIN not in activity_poll._in_flight
+
+    berlin.escapes = False
+    _tick(NOW + 12 * HOUR, {BERLIN: berlin})
+    assert ("department_created", "Berlin", {"department": "Arts \U0001F3A8"}) in _feed()
 
 
 def test_departments_created_and_removed_are_one_entry_each(berlin):

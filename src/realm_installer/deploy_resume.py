@@ -11,6 +11,8 @@ existing task from its first unfinished step and leaves completed steps alone.
 import hashlib
 import json
 
+import reply_json
+
 from stand_create_args import public_job_label
 
 # A step left ``running`` for longer than this lost its runner (a trap, a
@@ -359,13 +361,13 @@ def coerce_realm_json(raw):
         return None
     if s[0] in "{[":
         try:
-            return json.loads(s)
+            return reply_json.loads(s)
         except Exception:
             return s
     start, end = s.find("{"), s.rfind("}")
     if start >= 0 and end > start:
         try:
-            return json.loads(s[start : end + 1])
+            return reply_json.loads(s[start : end + 1])
         except Exception:
             return s
     return s
