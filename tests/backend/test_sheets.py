@@ -46,3 +46,31 @@ def test_every_principal_reference_names_a_declared_principal(path):
     text = path.read_text()
     referenced = set(re.findall(r'"\$principal:([A-Za-z0-9_-]+)"', text))
     assert referenced <= set(_principals(json.loads(text)))
+
+
+def _installer_configure_args(sheet: dict) -> list:
+    """The args of every ``configure`` row of the realm installer's canister."""
+    found = []
+    for section in sheet.get("sections") or []:
+        for stand in section.get("stands") or []:
+            for canister in stand.get("canisters") or []:
+                if canister.get("name") != "realm-installer":
+                    continue
+                found += [
+                    row["args"]
+                    for row in canister.get("config") or []
+                    if row.get("method") == "configure"
+                ]
+    return found
+
+
+@pytest.mark.parametrize("path", SHEETS, ids=lambda p: p.name)
+def test_the_installer_is_configured_with_the_environments_marketplace(path):
+    sheet = json.loads(path.read_text())
+    rows = _installer_configure_args(sheet)
+
+    assert rows, "no configure row for the realm installer"
+    for args in rows:
+        assert args.get("marketplace_id") == "$env.realms_product.marketplace_id"
+    for env in sheet["environments"].values():
+        assert (env.get("realms_product") or {}).get("marketplace_id")

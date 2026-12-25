@@ -248,6 +248,7 @@
                     "casals_canister_id": "$self",
                     "casals_section": "Deployments",
                     "portal_url": "$env.portal_url",
+                    "marketplace_id": "$env.realms_product.marketplace_id",
                     "provision_via_casals": true
                   },
                   "converged_when": {
