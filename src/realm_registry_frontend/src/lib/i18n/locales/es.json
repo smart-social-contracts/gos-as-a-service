@@ -101,8 +101,7 @@
     "caution": "PRECAUCIÓN:",
     "alpha": {
       "label": "Versión alfa",
-      "message": "úsala con precaución.",
-      "request": "Hay que solicitar un código de invitación"
+      "message": "úsala con precaución."
     },
     "staging": {
       "label": "Staging",

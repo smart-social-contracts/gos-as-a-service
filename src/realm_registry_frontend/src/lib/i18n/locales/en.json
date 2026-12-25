@@ -89,8 +89,7 @@
     "caution": "CAUTION:",
     "alpha": {
       "label": "Alpha version",
-      "message": "use with caution.",
-      "request": "Invitation code needs to be requested"
+      "message": "use with caution."
     },
     "staging": {
       "label": "Staging",

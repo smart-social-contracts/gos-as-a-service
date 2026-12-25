@@ -101,8 +101,7 @@
     "caution": "ACHTUNG:",
     "alpha": {
       "label": "Alpha-Version",
-      "message": "mit Vorsicht nutzen.",
-      "request": "Einladungscode muss angefragt werden"
+      "message": "mit Vorsicht nutzen."
     },
     "staging": {
       "label": "Staging",

@@ -95,8 +95,7 @@
     "caution": "注意：",
     "alpha": {
       "label": "Alpha 版本",
-      "message": "请谨慎使用。",
-      "request": "需要申请邀请码"
+      "message": "请谨慎使用。"
     },
     "staging": {
       "label": "Staging",
