@@ -205,6 +205,7 @@ from api.slugs import (
 from api.status import get_status
 from api import activity, activity_poll
 from api.listings import (
+    bounded_count,
     get_listing_details,
     init_details as init_listing_details,
     list_listings as list_listings_impl,
@@ -415,7 +416,7 @@ def _realm_record(r: dict) -> RealmRecord:
     return RealmRecord(
         id=r.get("id", ""), name=r.get("name", ""),
         url=r.get("url", ""), backend_url=r.get("backend_url", ""),
-        logo=r.get("logo", ""), users_count=int(r.get("users_count", 0)),
+        logo=r.get("logo", ""), users_count=bounded_count(r.get("users_count")),
         created_at=float(r.get("created_at", 0.0)),
         frontend_canister_id=r.get("frontend_canister_id", ""),
         listing_status=r.get("listing_status") or "live",
@@ -596,7 +597,9 @@ def listing_publish(args: text) -> text:
     manifesto?, zones?: [{h3_index, user_count, name?, location_name?, zone_type?}],
     zones_append?, unlisted?}. Fields left out keep their value; ``zones`` replaces the
     zone list unless ``zones_append`` is true; ``unlisted`` (true or false) keeps the
-    listing out of the directory and the globe, or puts it back.
+    listing out of the directory and the globe, or puts it back. ``users_count`` and a
+    zone's ``user_count`` are at most 10^10, ``last_activity_at`` at most a day ahead of
+    the registry's clock.
     """
     try:
         payload = json.loads(args) if args else {}

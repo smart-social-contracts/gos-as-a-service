@@ -26,6 +26,11 @@ DETAILS_BATCH_MAX = 10
 PREVIEW_CHARS = 280
 MANIFESTO_MAX = 8000
 ZONES_MAX = 1000
+# The most people a listing or one of its zones counts: more than the world has (a demo realm's head count goes up to
+# realms-gos's POPULATION_MAX, ten billion), and far within the nat64 that list_realms answers users_count in.
+COUNT_MAX = 10**10
+# How far ahead of the registry's clock a listing's last_activity_at may be: a realm takes it from the IC's clock.
+AHEAD_MAX_S = 86_400
 _TEXT_MAX = {
     "name": 128,
     "logo": 512,
@@ -150,6 +155,8 @@ def _clean_zone(zone) -> dict:
     user_count = int(zone.get("user_count") or 0)
     if user_count < 0:
         raise ValueError("user_count must not be negative")
+    if user_count > COUNT_MAX:
+        raise ValueError(f"user_count is at most {COUNT_MAX}")
     clean = {"h3_index": h3_index, "user_count": user_count}
     for key, limit in _ZONE_TEXT_MAX.items():
         value = str(zone.get(key) or "").strip()
@@ -230,7 +237,11 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
             else:
                 details["revision"] = int(stored.get("revision") or 0) + 1
         users_count = max(0, int(payload.get("users_count") or 0))
+        if users_count > COUNT_MAX:
+            raise ValueError(f"users_count is at most {COUNT_MAX}")
         last_activity_at = max(0, int(payload.get("last_activity_at") or 0))
+        if last_activity_at > now + AHEAD_MAX_S:
+            raise ValueError("last_activity_at is a time to come")
         if "unlisted" in payload and not isinstance(payload["unlisted"], bool):
             raise ValueError("unlisted must be true or false")
     except (TypeError, ValueError) as e:
@@ -263,6 +274,11 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
             record.manifesto_preview = manifesto[:PREVIEW_CHARS]
 
     return {"success": True, "id": listing_id, "revision": record.revision or 0}
+
+
+def bounded_count(value) -> int:
+    """A count stored by an earlier release, as a reader takes it: from 0 to COUNT_MAX."""
+    return min(max(int(value or 0), 0), COUNT_MAX)
 
 
 def remove_listing_details(listing_id: str) -> None:

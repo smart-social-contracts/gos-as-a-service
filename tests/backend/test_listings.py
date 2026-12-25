@@ -235,6 +235,33 @@ def test_bad_values_are_rejected():
     assert not _publish({"id": "porto"})["success"]
 
 
+def test_counts_and_times_beyond_their_bounds_are_refused_and_change_nothing():
+    _register_realm()
+    assert _publish({"users_count": 1_250, "last_activity_at": 1_791_000_000}, caller=REALM)["success"]
+
+    for payload, message in [
+        ({"users_count": 10**20}, "users_count is at most 10000000000"),
+        ({"users_count": 10**10 + 1}, "users_count is at most 10000000000"),
+        ({"last_activity_at": int(NOW) + 2 * 86_400}, "last_activity_at is a time to come"),
+        ({"zones": [{**ZONE, "user_count": 10**20}]}, "user_count is at most 10000000000"),
+    ]:
+        result = _publish(payload, caller=REALM)
+        assert not result["success"] and message in result["error"], (payload, result)
+
+    (summary,) = list_listings(1, 50)["listings"]
+    assert (summary["users_count"], summary["last_activity_at"]) == (1_250, 1_791_000_000)
+    assert get_listing_details([REALM])["listings"][REALM]["zones"] == []
+    assert _publish({"users_count": 10**10}, caller=REALM)["success"]  # a demo realm's head count of the world
+
+
+def test_a_count_stored_beyond_the_bound_is_answered_within_it(registry):
+    RealmRecord(id=REALM, name="Harbour Town", created_at=NOW, listing_status="live", users_count=10**20)
+
+    (realm,) = [r for r in registry.list_realms() if r["id"] == REALM]
+    assert realm["users_count"] == 10**10
+    assert registry.get_realm(REALM)["Ok"]["users_count"] == 10**10
+
+
 def test_pages_follow_the_cursor():
     for i in range(7):
         _publish({"id": f"city-{i}", "name": f"City {i}"})
