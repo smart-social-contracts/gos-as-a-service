@@ -82,6 +82,7 @@ from manifest_access import (
 )
 from bootstrap import (
     branding_payload,
+    configured_over_manifest,
     federation_slug,
     named_realm,
     registered_name,
@@ -120,6 +121,7 @@ from installer_config import (
     apply_installer_config,
     configured_cycle_threshold_cycles,
     configured_file_registry_id,
+    configured_marketplace_id,
     configured_nft_canister_id,
     configured_shared_tokens,
     get_config,
@@ -2319,6 +2321,11 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
             # the installer's file registry, never a canister an ordinary request names.
             for block in (manifest, manifest.get("infra") if isinstance(manifest.get("infra"), dict) else {}):
                 block.pop("file_registry_canister_id", None)
+            cfg = _config()
+            configured_over_manifest(
+                manifest, marketplace_id=configured_marketplace_id(), registry_id=(cfg.registry_principal or "").strip(),
+                portal_url=(cfg.portal_url or "").strip().rstrip("/"),
+            )
         if not caller_is_controller and not names_only_own_canisters(
             named_ids=canister_ids,
             own_canister_ids=canisters_of_requester(list(DeploymentJob.instances()), requester),

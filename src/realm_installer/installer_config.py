@@ -102,12 +102,14 @@ def portal_url_to_origin(portal_url: str) -> str:
 
 
 def configured_portal_base(manifest=None):
-    manifest = manifest or {}
-    federation = manifest.get("federation") or {}
-    url = (federation.get("portal_url") or "").strip()
-    if url:
-        return portal_url_to_origin(url)
-    return (get_config().portal_url or "").strip().rstrip("/")
+    """The portal realms are listed under: the configured ``portal_url``, or where nothing is configured the origin of
+    the manifest's ``federation.portal_url``."""
+    configured = (get_config().portal_url or "").strip().rstrip("/")
+    if configured:
+        return configured
+    federation = (manifest or {}).get("federation")
+    url = federation.get("portal_url") if isinstance(federation, dict) else ""
+    return portal_url_to_origin(url) if isinstance(url, str) else ""
 
 
 def apply_installer_config(params: dict) -> None:

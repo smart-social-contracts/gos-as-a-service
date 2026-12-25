@@ -139,6 +139,17 @@ def test_portal_url_to_origin_strips_path():
     assert portal_url_to_origin("") == ""
 
 
+def test_the_configured_portal_comes_before_the_manifests():
+    from installer_config import configured_portal_base
+
+    _reset_installer_config()
+    named = {"federation": {"portal_url": "https://elsewhere.example/r/quiet-cove"}}
+    assert configured_portal_base(named) == "https://elsewhere.example"  # nothing configured
+    apply_installer_config({"portal_url": "https://test.gos.earth/"})
+    assert configured_portal_base(named) == "https://test.gos.earth"
+    _reset_installer_config()
+
+
 def test_apply_installer_config_from_json():
     _reset_installer_config()
     from installer_config import apply_installer_config_from_json

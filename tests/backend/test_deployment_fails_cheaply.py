@@ -92,7 +92,6 @@ def test_what_would_fail_after_the_stand_is_refused_before_one_exists(
             {"federation": {"slug": "cove", "portal_url": 5}},
             "federation.portal_url is not text",
         ),
-        ({"realm_registry_canister_id": 1}, "realm_registry_canister_id is not text"),
         ({"marketplace_canister_id": 1}, "marketplace_canister_id is not text"),
         ({"infra": "x"}, "infra is not an object"),
         (

@@ -337,6 +337,21 @@ def realm_unlisted_payload(realm_info: dict) -> dict:
     return {"step": "realm", "unlisted": True} if is_unlisted(realm_info) else {}
 
 
+def configured_over_manifest(manifest: dict, *, marketplace_id: str, registry_id: str, portal_url: str) -> None:
+    """What the installer has configured wins over what an order no controller made names: the marketplace and the
+    realm registry (at the top level, where it is written, and under ``infra``, where it is dropped), and the portal
+    of ``federation.portal_url``. The manifest's value is kept only where nothing is configured."""
+    infra = manifest.get("infra") if isinstance(manifest.get("infra"), dict) else {}
+    for key, configured in (("marketplace_canister_id", marketplace_id), ("realm_registry_canister_id", registry_id)):
+        if configured:
+            manifest[key] = configured
+            infra.pop(key, None)
+    federation = manifest.get("federation")
+    if portal_url and isinstance(federation, dict) and federation.get("portal_url"):
+        slug = federation_slug(manifest)
+        federation["portal_url"] = f"{portal_url}/r/{slug}" if slug else portal_url
+
+
 def federation_slug(manifest: dict) -> str:
     """The slug the manifest's ``federation`` asks for, or "" when it names none as text."""
     federation = manifest.get("federation")
