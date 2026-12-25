@@ -27,8 +27,8 @@ test('buildVersionPayload always includes canister and ISO-8601 UTC built_at', (
 test('buildVersionPayload omits sha and version honestly when unknown', () => {
 	const fakeRoot = mkdtempSync(join(tmpdir(), 'build-info-'));
 	try {
-		const payload = buildVersionPayload('file_registry_frontend', fakeRoot);
-		assert.equal(payload.canister, 'file_registry_frontend');
+		const payload = buildVersionPayload('sample_frontend', fakeRoot);
+		assert.equal(payload.canister, 'sample_frontend');
 		assert.match(payload.built_at, ISO_Z);
 		assert.equal(payload.sha, undefined);
 		assert.equal(payload.version, undefined);

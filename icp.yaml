@@ -34,12 +34,6 @@ canisters:
         # Built beforehand: npm run build --workspace=realm_registry_frontend
         dir: src/realm_registry_frontend/dist
 
-  - name: file_registry_frontend
-    recipe:
-      type: "@dfinity/asset-canister@v2.2.0"
-      configuration:
-        dir: src/file_registry_frontend/dist
-
 networks:
   # The portal signs in with Internet Identity, which the local network then serves.
   - name: local

@@ -229,7 +229,6 @@ def test_release_names_every_asset_with_its_version(tmp_path):
         "realm_registry_backend.did",
         "realm_installer.wasm.gz",
         "realm_installer.did",
-        "file_registry_frontend.tar.gz",
     )
     for asset in VARIANT_WASMS + VARIANT_BUNDLES + others:
         data = asset.encode()
