@@ -22,6 +22,12 @@ test('after signing in, only a page of the portal itself', () => {
 	assert.equal(new URL(sameOriginReturn('https://evil.example/', origin), origin).origin, origin);
 	assert.equal(sameOriginReturn('my-dashboard', origin), '/my-dashboard');
 	assert.equal(sameOriginReturn(null, origin), '/');
+	for (const input of ['/.//evil.example/x', '/a/..//evil.example/x', '/%2e//evil.example', './/evil.example',
+		'//evil.example/x', '/\\evil.example', 'https://evil.example/', '/r/agora/members', 'my-dashboard']) {
+		const result = sameOriginReturn(input, origin);
+		assert.equal(new URL(result, origin).origin, origin, `${input} → ${result}`);
+		assert.ok(!result.startsWith('//'), `${input} → ${result}`);
+	}
 });
 
 test('a frontend canister id is a canister\'s principal', () => {

@@ -38,7 +38,11 @@ export function sameOriginReturn(returnTo, origin) {
 	try {
 		const own = new URL(origin).origin;
 		const url = new URL(returnTo.startsWith('/') ? returnTo : `/${returnTo}`, own);
-		return url.origin === own ? url.pathname + url.search + url.hash : '/';
+		if (url.origin !== own) return '/';
+		const path = url.pathname + url.search + url.hash;
+		// Dot segments can leave a path that starts with '//', which a browser reads as another host: resolved once
+		// more, it must still be the portal's.
+		return !path.startsWith('//') && new URL(path, own).origin === own ? path : '/';
 	} catch {
 		return '/';
 	}
