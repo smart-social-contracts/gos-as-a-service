@@ -1,14 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { isDemoEnvironment } from '../demo-environment.js';
 import { demoPrivacy, demoTerms } from './demo.js';
 import { PRIVACY } from './privacy.js';
 import { TERMS } from './terms.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const text = (texts) => JSON.stringify(texts);
 
 test('the demo privacy and terms are shown on the demo portal and on staging, never in production', () => {
@@ -57,44 +53,4 @@ test('the demo terms open with the addendum and drop "access is by invitation"',
     'the demo may change or end without notice'
   );
   assert.equal(TERMS.lastUpdated, undefined, 'production keeps its own date');
-});
-
-test('the demo banner has one button, which hides all of it for the visit only, never for good', () => {
-  const banner = readFileSync(join(here, '../components/DemoDataBanner.svelte'), 'utf8');
-  const session = readFileSync(join(here, '../demo-banner-session.js'), 'utf8');
-  assert.equal(banner.match(/<button/g).length, 1, 'one button, Hide: nothing folds it to a line any more');
-  assert.match(banner, /<button[^>]*on:click=\{hide\}/);
-  assert.doesNotMatch(banner, /collapse|localStorage/);
-  assert.match(banner, /\{#if !hidden\}/);
-  assert.match(banner, /hideForSession\(session\)/);
-  assert.match(banner, /const session = \(\) => sessionStorage;/, 'hidden is kept in sessionStorage');
-  assert.doesNotMatch(session, /localStorage/, 'never in localStorage, which would keep it hidden for good');
-  assert.match(banner, /\{\$_\('demo_data_banner\.hide'\)\}/, 'its name is the visible word');
-  assert.doesNotMatch(banner, /dismissBanner|dismiss_label/);
-  assert.match(banner, /href="\/privacy"/);
-  assert.match(banner, /href="\/terms"/);
-  assert.match(banner, /mailto:\{LEGAL_CONTACT_EMAIL\}/);
-  assert.match(banner, /use:topBannerInset/, 'the page lays itself out below it');
-});
-
-test('the layout shows the staging notice on staging and the demo banner on the demo, never the test-mode one there', () => {
-  const layout = readFileSync(join(here, '../../routes/+layout.svelte'), 'utf8');
-  // The test-mode banner exists in the portal's test build only (AGENTS.md, "Build variants").
-  assert.match(
-    layout,
-    /\{#if stagingEnvironment\}\s*<StagingNotice \/>\s*\{:else if demoEnvironment\}\s*<DemoDataBanner \/>\s*\{:else if __GAAS_TEST_BUILD__\}\s*<TestModeBanner \/>/
-  );
-  assert.match(layout, /const demoEnvironment = showsDemoDataBanner\(CONFIG\.gos_environment\)/);
-  assert.match(layout, /const stagingEnvironment = isStagingEnvironment\(CONFIG\.gos_environment\)/);
-});
-
-test('the staging notice is one line that names staging, with a per-tab Hide', () => {
-  const notice = readFileSync(join(here, '../components/StagingNotice.svelte'), 'utf8');
-  assert.match(notice, /\$_\('staging_notice\.text'\)/);
-  assert.match(notice, /white-space: nowrap/);
-  assert.match(notice, /use:topBannerInset/, 'the page lays itself out below it');
-  assert.match(notice, /hideForSession\(session, KEY\)/);
-  assert.match(notice, /\$_\('staging_notice\.hide'\)/, 'its own Hide string, translated');
-  const en = JSON.parse(readFileSync(join(here, '../i18n/locales/en.json'), 'utf8'));
-  assert.equal(en.staging_notice.text, 'Staging: test environment');
 });

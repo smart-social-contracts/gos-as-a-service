@@ -91,17 +91,27 @@
     "description": "Cette application fonctionne en mode test. Certaines fonctionnalités peuvent se comporter différemment qu'en production.",
     "dismiss_label": "Fermer l'avertissement du mode test"
   },
-  "demo_data_banner": {
-    "title": "Demo with simulated data.",
-    "body": "The cities and realms here are simulated, not services of any real city or public body. Amounts in EUR and all tokens are play money with no value. Please don't enter real personal data.",
+  "environment_bar": {
+    "caution": "ATTENTION :",
+    "alpha": {
+      "label": "Version alpha",
+      "message": "à utiliser avec prudence."
+    },
+    "staging": {
+      "label": "Staging",
+      "message": "Environnement de test"
+    },
+    "demo": {
+      "label": "Demo",
+      "message": "Simulated data, play money. Not a service of any real city or public body. Please don't enter real personal data."
+    },
+    "unknown": {
+      "label": "Environnement inconnu",
+      "message": "Ce site n'est pas configuré correctement"
+    },
     "privacy": "Privacy",
     "terms": "Terms",
     "report": "Report content",
-    "hide": "Hide",
-    "hide_hint": "Hide this notice until you close the tab"
-  },
-  "staging_notice": {
-    "text": "Staging : environnement de test",
     "hide": "Masquer",
     "hide_hint": "Masquer cet avis jusqu'à la fermeture de l'onglet"
   },
@@ -347,5 +357,8 @@
   },
   "realm_subnet": {
     "label": "Sous-réseau"
+  },
+  "alpha_access": {
+    "request": "Demander une invitation"
   }
 }

@@ -1474,6 +1474,26 @@ def get_runtime_flags() -> text:
 
 
 @update
+def set_alpha_message(args: text) -> text:
+    """Controller-only. The message in the portal's Alpha bar, in JSON by language: ``{"en": "…", "es": "…"}`` in place
+    of the portal's own, ``{}`` for the portal's own again (core/alpha_message.py).
+
+    Text out, not GenericResult: Casals and its multisig read only a text reply.
+    Returns: {"success": bool, "alpha_message"?: the setting, "error"?: str}.
+    """
+    try:
+        if not ic.is_controller(ic.caller()):
+            return json.dumps({"success": False, "error": "Only controllers can change the Alpha message"})
+        from core.alpha_message import get_alpha_message, parse_alpha_message, store_alpha_message
+
+        store_alpha_message(parse_alpha_message(json.loads(args)))
+        logger.info(f"set_alpha_message: {args}")
+        return json.dumps({"success": True, "alpha_message": get_alpha_message()})
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)})
+
+
+@update
 def set_canister_config_json(args: text) -> text:
     """JSON text-in / text-out runtime config (mirrors realm ``set_canister_config_json``).
 

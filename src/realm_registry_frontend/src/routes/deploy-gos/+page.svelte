@@ -42,7 +42,6 @@
   import { getAuthenticatedRegistryActor } from '$lib/canisters.js';
   import { deploymentJobUrl } from '$lib/deployment-url.js';
   import { friendlyNetworkError, retryOnTransientNetworkError } from '$lib/network-retry.js';
-  import AlphaAccessNotice from '$lib/components/AlphaAccessNotice.svelte';
   import RequestInvitationButton from '$lib/components/RequestInvitationButton.svelte';
   import { loadInvitationState, normalizeInvitationCode } from '$lib/invitation-state.js';
   import {
@@ -974,7 +973,12 @@
       <p class="invitation-desc">Please sign in with Internet Identity to continue. An invitation code is required to create a realm.</p>
       <button class="btn btn-primary" on:click={handleLogin}>Sign In</button>
       <div class="invitation-request-info">
-        <AlphaAccessNotice />
+        <p class="invitation-desc">{$_('alpha_access.body')}</p>
+        <RequestInvitationButton />
+        <p class="invitation-request-hint">
+          {$_('alpha_access.privacy')}
+          <a href="/privacy" target="_blank" rel="noopener noreferrer">{$_('alpha_access.privacy_link')}</a>.
+        </p>
       </div>
     </div>
   </div>
@@ -1632,10 +1636,15 @@
 
   .invitation-request-info {
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
     margin-top: 2.5rem;
     padding-top: 1.5rem;
     border-top: 1px solid #e5e5e5;
+  }
+
+  .invitation-request-info .invitation-desc {
+    margin-bottom: 1rem;
   }
 
   .wizard-container {

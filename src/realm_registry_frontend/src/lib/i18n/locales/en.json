@@ -75,30 +75,37 @@
     "users": "{count} users"
   },
   "alpha_access": {
-    "what": "Each dot is a realm: a community that governs itself online, with its own members, rules, votes and treasury.",
-    "title": "gos.earth is in Alpha",
     "body": "Tell us what you want to build and we will reply soon. Approved requests get 50 free credits.",
     "request": "Request an invitation",
     "privacy": "The form collects your email address; see the",
-    "privacy_link": "Privacy Policy",
-    "dismiss_label": "Dismiss"
+    "privacy_link": "Privacy Policy"
   },
   "demo_banner": {
     "title": "Test Mode Active",
     "description": "This application is running in test mode. Some features may behave differently than in production.",
     "dismiss_label": "Dismiss test mode notice"
   },
-  "demo_data_banner": {
-    "title": "Demo with simulated data.",
-    "body": "The cities and realms here are simulated, not services of any real city or public body. Amounts in EUR and all tokens are play money with no value. Please don't enter real personal data.",
+  "environment_bar": {
+    "caution": "CAUTION:",
+    "alpha": {
+      "label": "Alpha version",
+      "message": "use with caution."
+    },
+    "staging": {
+      "label": "Staging",
+      "message": "Test environment"
+    },
+    "demo": {
+      "label": "Demo",
+      "message": "Simulated data, play money. Not a service of any real city or public body. Please don't enter real personal data."
+    },
+    "unknown": {
+      "label": "Unknown environment",
+      "message": "This site is not set up correctly"
+    },
     "privacy": "Privacy",
     "terms": "Terms",
     "report": "Report content",
-    "hide": "Hide",
-    "hide_hint": "Hide this notice until you close the tab"
-  },
-  "staging_notice": {
-    "text": "Staging: test environment",
     "hide": "Hide",
     "hide_hint": "Hide this notice until you close the tab"
   },
