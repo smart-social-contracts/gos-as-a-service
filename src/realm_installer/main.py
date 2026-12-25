@@ -2567,7 +2567,6 @@ def _caller_may_follow(job) -> bool:
 @query
 def get_deployment_job_status(job_id: text) -> ResultJobIdStatus:
     try:
-        list(DeploymentJob.instances())
         job = DeploymentJob["name", job_id]
         if job is None or not _caller_may_follow(job):
             return ResultJobIdStatus(Err=ie(f"unknown job_id: {job_id}"))
@@ -2575,24 +2574,32 @@ def get_deployment_job_status(job_id: text) -> ResultJobIdStatus:
     except Exception as e:
         return ResultJobIdStatus(Err=ie(str(e)))
 
+def _job_of_task(task):
+    """The job ``task`` belongs to (``task_owner_job``): the one it was made from, or for a task id of the old
+    wall-clock kind, for a controller only, the one found among every job."""
+    own = DeploymentJob["name", task.name[len("deploy_"):]] if (task.name or "").startswith("deploy_") else None
+    if own is not None:
+        return task_owner_job([own], task.name, task.target_canister_id)
+    if ic.is_controller(ic.caller()):
+        return task_owner_job(DeploymentJob.instances(), task.name, task.target_canister_id)
+    return None
+
+
 @query
 def get_deploy_task_status(job_id: text) -> ResultDeployTaskStatus:
     """Return the bootstrap/extension steps of a deployment job (if started).
 
     Takes a **job id**. A deploy task id is accepted too, since operators reach
-    for the id they see on the card; it is resolved back to its owning job.
+    for the id they see on the card; it is resolved back to its owning job, the
+    job it was made from (``deploy_task_id``). A task id of the old wall-clock
+    kind names no job: only for a controller is every job searched for its owner.
     """
     try:
-        list(DeploymentJob.instances())
-        list(DeployTask.instances())
-        list(DeployStep.instances())
         job = DeploymentJob["name", job_id]
         if job is None:
             direct = DeployTask["name", job_id]
             if direct is not None:
-                job = task_owner_job(
-                    DeploymentJob.instances(), direct.name, direct.target_canister_id,
-                )
+                job = _job_of_task(direct)
         if job is None or not _caller_may_follow(job):
             return ResultDeployTaskStatus(Err=ie(f"unknown job_id: {job_id}"))
         task_id = (job.ext_deploy_task_id or "").strip()
@@ -2633,7 +2640,6 @@ def get_deployment_manifest(job_id: text) -> ResultJobManifest:
     """Return the deployment manifest JSON for a job (owner or controller)."""
     try:
         caller = str(ic.caller())
-        list(DeploymentJob.instances())
         job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobManifest(Err=ie(f"unknown job_id: {job_id}"))
@@ -2766,7 +2772,6 @@ def delete_deployment_job(job_id: text) -> ResultJobCancel:
     """Remove a terminal failed deployment record. Only the job owner may delete."""
     try:
         caller = str(ic.caller())
-        list(DeploymentJob.instances())
         job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobCancel(Err=ie(f"unknown job_id: {job_id}"))
@@ -2923,7 +2928,6 @@ def destroy_realm_job(job_id: text) -> Async[ResultJobCancel]:
     """
     try:
         caller = str(ic.caller())
-        list(DeploymentJob.instances())
         job = DeploymentJob["name", job_id]
         if job is None:
             return ResultJobCancel(Err=ie(f"unknown job_id: {job_id}"))
@@ -3437,7 +3441,6 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
     """
     try:
         caller = str(ic.caller())
-        list(DeploymentJob.instances())
         job = DeploymentJob["name", job_id]
         if job is None:
             return ResultProvision(Err=ie(f"unknown job_id: {job_id}"))
@@ -3483,7 +3486,6 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
                 if back is not None and (back.status or "") == RETRYING:
                     back.status = "failed"  # the registry refused and took nothing: the job is as it was
                 return ResultProvision(Err=ie(str((reply or {}).get("error") or "the registry refused")))
-        list(DeploymentJob.instances())
         job = DeploymentJob["name", job_id]
         if job is None or (job.status or "") != RETRYING:  # a controller acted on it meanwhile
             return ResultProvision(Err=ie("the job changed while the retry was being settled; look again"))
