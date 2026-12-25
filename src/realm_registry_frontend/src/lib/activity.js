@@ -1,6 +1,7 @@
 /**
  * The Activity panel's data: pages of the registry's activity feed (`list_activity`), grouped by day and worded in
  * the visitor's language. An entry is data (kind, realm, values, at); the words are the locale's `activity.*`.
+ * An unlisted realm's entries (`unlisted_*`) name no realm, and their `at` is only the start of the registry's (UTC) day.
  */
 
 import { formatTimeAgo } from './realm-utils.js';
@@ -8,7 +9,13 @@ import { formatTimeAgo } from './realm-utils.js';
 export const PAGE_SIZE = 50;
 
 /** The counts a day line can hold, in the order the panel says them. */
-const COUNTS = ['realms', 'members', 'proposals', 'votes', 'tenders'];
+const COUNTS = ['realms', 'members', 'proposals', 'votes', 'tenders', 'departments'];
+
+/** The kinds about unlisted realms: they say which day, never the time or the realm. */
+const UNLISTED = new Set(['unlisted_created', 'unlisted_removed', 'unlisted_day']);
+
+/** The day sums, and the group's summary each becomes. */
+const SUMMARIES = { network_day: 'network', unlisted_day: 'unlisted' };
 
 /** One page of the feed, newest first: `{ entries, next }`, `next` null on the last page. */
 export async function fetchActivityPage(backend, fromId = 0, count = PAGE_SIZE) {
@@ -34,9 +41,19 @@ function localDay(seconds) {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
+// The visitor's day an entry belongs to. One about unlisted realms goes under its own date, wherever the visitor is, and
+// never past today: where it is still the evening before, the registry's day has begun already.
+function entryDay(entry, today) {
+  if (!UNLISTED.has(entry.kind)) return localDay(entry.at);
+  const d = new Date(entry.at * 1000);
+  const day = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return day.getTime() > today ? new Date(today) : day;
+}
+
 /**
  * The entries grouped by the visitor's day, newest day first and newest entry first within a day. A day's network
- * line (`network_day`) becomes the group's `network` summary instead of an entry.
+ * line (`network_day`) becomes the group's `network` summary instead of an entry, and the unlisted realms' line
+ * (`unlisted_day`) its `unlisted` summary.
  * `daysAgo` is 0 for today, 1 for yesterday.
  */
 export function groupByDay(entries, now = Date.now()) {
@@ -44,27 +61,30 @@ export function groupByDay(entries, now = Date.now()) {
   const groups = new Map();
   const sorted = [...entries].sort((a, b) => b.at - a.at || b.id - a.id);
   for (const entry of sorted) {
-    const day = localDay(entry.at);
+    const day = entryDay(entry, today);
     const key = day.getTime();
     if (!groups.has(key)) {
       groups.set(key, {
         day,
         daysAgo: Math.round((today - key) / 86_400_000),
         network: null,
+        unlisted: null,
         entries: [],
       });
     }
     const group = groups.get(key);
-    if (entry.kind === 'network_day') {
-      group.network = mergeCounts(group.network, entry.values);
+    const summary = SUMMARIES[entry.kind];
+    if (summary) {
+      group[summary] = mergeCounts(group[summary], entry.values);
     } else {
       group.entries.push(entry);
     }
   }
-  return [...groups.values()];
+  // An unlisted realm's date can put its entry in a later group than an entry with a later time.
+  return [...groups.values()].sort((a, b) => b.day - a.day);
 }
 
-// A visitor's day can hold two of the registry's (UTC) network lines.
+// A visitor's day can hold two of the registry's (UTC) day lines of a kind.
 function mergeCounts(a, b) {
   if (!a) return { ...b };
   const merged = { ...a };
@@ -79,8 +99,10 @@ export function dayLabel(group, t, locale) {
   return group.day.toLocaleDateString(locale || 'en', { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-/** An entry's time: how long ago today; on an earlier day, whose heading names it, the clock time. */
+/** An entry's time: how long ago today; on an earlier day, whose heading names it, the clock time. None ('') for an
+ * unlisted realm's, which only has its day. */
 export function entryTime(entry, group, t, locale, now = Date.now()) {
+  if (UNLISTED.has(entry.kind)) return '';
   if (group.daysAgo === 0) return formatTimeAgo(entry.at, t, locale, now);
   return new Date(entry.at * 1000).toLocaleTimeString(locale || 'en', { hour: 'numeric', minute: '2-digit' });
 }
@@ -117,6 +139,9 @@ export function describeEntry(entry, t, markName = (name) => name) {
     case 'realm_listed':
     case 'realm_removed':
       return t(`activity.kind.${entry.kind}`, { values: { realm } });
+    case 'unlisted_created':
+    case 'unlisted_removed':
+      return t(`activity.kind.${entry.kind}`);
     default:
       return '';
   }
@@ -142,8 +167,10 @@ export function entryParts(entry, t) {
     .filter((part) => part.text);
 }
 
-/** What an entry starts with: its realm's logo, or the GOS mark for a release, which is about no one realm. */
+/** What an entry starts with: its realm's logo, the GOS mark for a release, which is about no one realm, or the crossed
+ * out eye for an unlisted realm, which has no logo here. */
 export function entryIcon(entry) {
+  if (UNLISTED.has(entry.kind)) return 'unlisted';
   return entry.kind === 'version_released' ? 'gos' : 'realm';
 }
 

@@ -215,7 +215,7 @@
     "topup_button": "Pay with Card",
     "processing": "Processing...",
     "unlisted": "Unlisted",
-    "unlisted_hint": "Kept off the directory and the globe. Not private: anyone with its address can open it.",
+    "unlisted_hint": "Kept off the directory and the globe. Not private: anyone with its address can open it. Its activity counts in the public feed, without its name.",
     "listed": "Listed",
     "listing_label": "Listing"
   },
@@ -367,7 +367,8 @@
     "today": "Today",
     "yesterday": "Yesterday",
     "network": "Across the network: {counts}",
-    "empty": "Nothing yet. What changes in the listed realms shows here.",
+    "unlisted": "Unlisted realms: {counts}",
+    "empty": "Nothing yet. What changes in the realms shows here; unlisted realms are never named.",
     "error": "The activity could not be loaded.",
     "retry": "Try again",
     "older": "Show older",
@@ -376,6 +377,8 @@
     "kind": {
       "realm_listed": "{realm} joined the directory",
       "realm_removed": "{realm} left the directory",
+      "unlisted_created": "A new unlisted realm was created",
+      "unlisted_removed": "An unlisted realm was removed",
       "version_released": "Realms GOS {version} released",
       "realm_upgraded": "{realm} upgraded to {version}",
       "stage_changed": "{realm} moved to {stage}",
@@ -389,7 +392,8 @@
       "members": "{count, plural, one {# new member} other {# new members}}",
       "proposals": "{count, plural, one {# new proposal} other {# new proposals}}",
       "votes": "{count, plural, one {# vote} other {# votes}}",
-      "tenders": "{count, plural, one {# new tender} other {# new tenders}}"
+      "tenders": "{count, plural, one {# new tender} other {# new tenders}}",
+      "departments": "{count, plural, one {# new department} other {# new departments}}"
     }
   },
   "realm_subnet": {

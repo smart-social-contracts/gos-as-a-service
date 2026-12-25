@@ -2,8 +2,10 @@
 
 A timer (main.py) runs ``poll_tick`` every ``tick_seconds``. Each realm the registry lists with a canister has two due
 times, one per read: ``status`` (one record, cheap) every ``status_every`` seconds and ``realm_numbers`` (many rows,
-and an event-log count the realm pays for) every ``numbers_every``. A tick reads at most ``batch`` realms, the most
-overdue first, so its calls stay the same however many realms there are; more realms only make a round longer.
+and an event-log count the realm pays for) every ``numbers_every``. An unlisted realm has ``realm_numbers`` only: the
+feed says nothing of its version, stage or name, so it does not pay for that read. A tick reads at most ``batch``
+realms, the most overdue first, so its calls stay the same however many realms there are; more realms only make a
+round longer.
 
 Both reads go through the realm's generic query ``read(name, "{}")``, which answers JSON text. A realm that does not
 answer, traps, or runs a release without the read is skipped until its next due time. Its first answer to each read
@@ -59,6 +61,9 @@ LIMITS = {
     "numbers_every": (600, 7 * 86_400),
 }
 _CONFIG_KEY = "activity:{}"
+# The due time of a read a realm is never asked for: ``status`` of an unlisted one. A time like any other, in the year
+# 33658, so a release from before unlisted realms were polled reads the row too (and stops watching the realm).
+NEVER = 10**12
 
 _due = None  # realm id -> "<status due> <realm_numbers due>", unix seconds
 _snapshots = None  # realm id -> JSON {read name: the last answer kept}
@@ -107,16 +112,24 @@ def set_config(params: dict) -> dict:
 # ── Which realms are watched ───────────────────────────────────────────
 
 
-def listing_changed(record, was_shown: bool, now: int) -> None:
-    """The registry stored a realm: one the feed did not show and now does joined the directory, and is polled from
-    now on, from a new baseline. Called from the registry's updates, which the feed must never fail."""
+def listing_changed(record, was, now: int) -> None:
+    """The registry stored a realm; ``was`` is what the feed took it for before (``activity.standing``: None for a new
+    one). One that is now listed joined the directory, and a new unlisted one was created. Either way, and when a
+    listed realm becomes unlisted (which writes no entry), it is polled from now on, from a new baseline: what it did
+    under its name is not counted among the unlisted realms, nor the reverse. Called from the registry's updates,
+    which the feed must never fail."""
     try:
-        if activity.shows(record) and not was_shown:
+        now_is = activity.standing(record)
+        if now_is is None or now_is == was:
+            return
+        if now_is == activity.LISTED:
             activity.realm_listed(record, now)
-            forget(record.id)
-            watch(record.id, now)
+        elif was is None:
+            activity.unlisted_created(now)
+        forget(record.id)
+        watch(record.id, now, now_is == activity.LISTED)
     except Exception as e:
-        logger.error(f"activity: listing {record.id}: {e}")
+        _log_failure(logger.error, "listing", record.id, record, e)
 
 
 def realm_gone(record, now: int) -> None:
@@ -125,13 +138,27 @@ def realm_gone(record, now: int) -> None:
         activity.realm_removed(record, now)
         forget(record.id)
     except Exception as e:
-        logger.error(f"activity: removing {record.id}: {e}")
+        _log_failure(logger.error, "removing", record.id, record, e)
 
 
-def watch(realm_id: str, now: int) -> None:
-    """Poll this realm from now on; both reads are due at once."""
-    if _due.get(realm_id) is None:
-        _due.insert(realm_id, f"{now} {now}")
+def _log_failure(log, step: str, realm_id: str, record, error) -> None:
+    """Log what went wrong with a realm. One that is not listed is not named, as in the feed, and only the kind of error
+    is logged: its text can hold the realm's canister id."""
+    if activity.shows(record):
+        log(f"activity: {step} {realm_id}: {error}")
+    else:
+        log(f"activity: {step} a realm that is not listed: {type(error).__name__}")
+
+
+def watch(realm_id: str, now: int, listed: bool = True) -> None:
+    """Poll this realm from now on, unless it is polled already; its reads (an unlisted realm has ``realm_numbers``
+    only) are due at once."""
+    row = _due.get(realm_id)
+    if row is not None:
+        if (_due_times(row)["status"] != NEVER) == listed:
+            return
+        forget(realm_id)  # watched as what it no longer is: start over, from a new baseline
+    _due.insert(realm_id, f"{now if listed else NEVER} {now}")
 
 
 def forget(realm_id: str) -> None:
@@ -140,13 +167,15 @@ def forget(realm_id: str) -> None:
 
 
 def watch_every_realm(now: int) -> None:
-    """Watch the listed realms that are not watched yet: those that predate the feed. Run after an upgrade."""
+    """Watch the realms that are not watched yet: those that predate the feed, and the unlisted ones that predate their
+    place in it. Run after an upgrade."""
     from_id = 1
     while from_id:
         page = RealmRecord.load_some(from_id, 50)
         for record in page:
-            if activity.shows(record):
-                watch(record.id, now)
+            standing = activity.standing(record)
+            if standing is not None:
+                watch(record.id, now, standing == activity.LISTED)
         from_id = int(page[-1]._id) + 1 if len(page) == 50 else 0
 
 
@@ -195,9 +224,8 @@ def poll_tick(now: int, read):
 
 
 def _polled(realm_id: str) -> bool:
-    """Whether to call the realm. One the feed no longer shows (gone from the registry, or unlisted) stops being
-    watched; listed again, it is watched from a new baseline (``listing_changed``)."""
-    if activity.shows(RealmRecord[realm_id]):
+    """Whether to call the realm. One gone from the registry stops being watched."""
+    if activity.standing(RealmRecord[realm_id]) is not None:
         return True
     forget(realm_id)
     return False
@@ -209,7 +237,7 @@ def _ask(read, realm_id: str, name: str):
         result = yield read(realm_id, name)
         return parse_answer(name, result)
     except Exception as e:
-        logger.warning(f"activity: {realm_id} {name}: {e}")
+        _log_failure(logger.warning, name, realm_id, RealmRecord[realm_id], e)
         return None
 
 
@@ -217,7 +245,8 @@ def _keep(realm_id: str, answers: dict, now: int) -> None:
     """Keep each answer, then compare it with the one kept before (none: this one is the baseline). Kept first, so an
     entry that fails to be written is lost once, never written again at the next poll."""
     record = RealmRecord[realm_id]  # read again: the realm may have changed while the calls were out
-    if not activity.shows(record):
+    standing = activity.standing(record)
+    if standing is None:
         return
     kept = json.loads(_snapshots.get(realm_id) or "{}")
     changes = []
@@ -229,11 +258,16 @@ def _keep(realm_id: str, answers: dict, now: int) -> None:
         kept[name] = answer
     _snapshots.insert(realm_id, json.dumps(kept, ensure_ascii=False, separators=(",", ":")))
     for name, before, answer in changes:
-        compare = activity.status_changed if name == "status" else activity.numbers_changed
         try:
-            compare(record, before, answer, now)
+            if standing == activity.UNLISTED:
+                if name == "realm_numbers":
+                    activity.unlisted_numbers_changed(before, answer, now)
+            elif name == "status":
+                activity.status_changed(record, before, answer, now)
+            else:
+                activity.numbers_changed(record, before, answer, now)
         except Exception as e:
-            logger.error(f"activity: {realm_id} {name}: {e}")
+            _log_failure(logger.error, name, realm_id, record, e)
 
 
 def parse_answer(name: str, result):

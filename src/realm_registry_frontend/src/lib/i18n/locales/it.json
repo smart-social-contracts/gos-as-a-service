@@ -183,7 +183,7 @@
     "topup_button": "Paga con Carta",
     "processing": "Elaborazione...",
     "unlisted": "Non elencato",
-    "unlisted_hint": "Fuori dall'elenco e dal globo. Non è privato: chiunque abbia il suo indirizzo può aprirlo.",
+    "unlisted_hint": "Fuori dall'elenco e dal globo. Non è privato: chiunque abbia il suo indirizzo può aprirlo. La sua attività conta nel feed pubblico, senza il suo nome.",
     "listed": "Elencato",
     "listing_label": "Elenco"
   },
@@ -316,7 +316,8 @@
     "today": "Oggi",
     "yesterday": "Ieri",
     "network": "In tutta la rete: {counts}",
-    "empty": "Ancora niente. Qui compare ciò che cambia nei realm elencati.",
+    "unlisted": "Realm non elencati: {counts}",
+    "empty": "Ancora niente. Qui compare ciò che cambia nei realm; quelli non elencati non vengono mai nominati.",
     "error": "Impossibile caricare l’attività.",
     "retry": "Riprova",
     "older": "Mostra precedenti",
@@ -325,6 +326,8 @@
     "kind": {
       "realm_listed": "{realm} è entrato nell’elenco",
       "realm_removed": "{realm} è uscito dall’elenco",
+      "unlisted_created": "È stato creato un nuovo realm non elencato",
+      "unlisted_removed": "Un realm non elencato è stato rimosso",
       "version_released": "Pubblicato Realms GOS {version}",
       "realm_upgraded": "{realm} è passato alla versione {version}",
       "stage_changed": "{realm} è passato a {stage}",
@@ -338,7 +341,8 @@
       "members": "{count, plural, one {# nuovo membro} other {# nuovi membri}}",
       "proposals": "{count, plural, one {# nuova proposta} other {# nuove proposte}}",
       "votes": "{count, plural, one {# voto} other {# voti}}",
-      "tenders": "{count, plural, one {# nuova gara} other {# nuove gare}}"
+      "tenders": "{count, plural, one {# nuova gara} other {# nuove gare}}",
+      "departments": "{count, plural, one {# nuovo dipartimento} other {# nuovi dipartimenti}}"
     }
   },
   "realm_subnet": {

@@ -1,9 +1,10 @@
 <script>
   /**
-   * The Activity panel: what changed in the listed realms, from the registry's feed (`list_activity`), grouped by
-   * day. Opened by the button beside the top-left menu button; an entry whose realm the directory shows opens it.
+   * The Activity panel: what changed in the realms, from the registry's feed (`list_activity`), grouped by day.
+   * Opened by the button beside the top-left menu button; an entry whose realm the directory shows opens it.
    * Each line starts with the realm's logo (its letter when it has none or is gone), a globe for the network's day
-   * line, or the GOS mark for a release; realm names are in bold.
+   * line, a crossed-out eye for unlisted realms, which the feed never names, or the GOS mark for a release; realm
+   * names are in bold.
    */
   import { createEventDispatcher } from 'svelte';
   import { _, locale } from 'svelte-i18n';
@@ -21,6 +22,7 @@
   } from '$lib/activity.js';
   import { HOST_SPLASH_MARK_PATH } from '$lib/realm-utils.js';
   import RealmLogo from './RealmLogo.svelte';
+  import UnlistedIcon from './UnlistedIcon.svelte';
 
   export let open = false;
   /** The registry backend actor; the panel reads nothing until it is set and the panel is open. */
@@ -106,6 +108,12 @@
               <span>{$_('activity.network', { values: { counts: describeCounts(group.network, $_) } })}</span>
             </p>
           {/if}
+          {#if group.unlisted}
+            <p class="activity-network" data-activity-unlisted>
+              <span class="activity-lead"><UnlistedIcon /></span>
+              <span>{$_('activity.unlisted', { values: { counts: describeCounts(group.unlisted, $_) } })}</span>
+            </p>
+          {/if}
           <ul>
             {#each group.entries as entry (entry.id)}
               <li>
@@ -120,6 +128,8 @@
                     <span class="activity-lead">
                       {#if entryIcon(entry) === 'gos'}
                         <img class="activity-icon activity-mark" src={HOST_SPLASH_MARK_PATH} alt="" />
+                      {:else if entryIcon(entry) === 'unlisted'}
+                        <UnlistedIcon />
                       {:else}
                         <RealmLogo realm={entryRealm(entry, realmsById)} small />
                       {/if}
@@ -130,7 +140,9 @@
                         · <a href={entry.values.notes} target="_blank" rel="noopener noreferrer">{$_('activity.notes')}</a>
                       {/if}
                     </span>
-                    <time datetime={new Date(entry.at * 1000).toISOString()}>{entryTime(entry, group, $_, $locale, now)}</time>
+                    {#if entryTime(entry, group, $_, $locale, now)}
+                      <time datetime={new Date(entry.at * 1000).toISOString()}>{entryTime(entry, group, $_, $locale, now)}</time>
+                    {/if}
                   </div>
                 {/if}
               </li>

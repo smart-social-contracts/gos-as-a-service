@@ -462,7 +462,8 @@ def _read_realm(realm_id: str, name: str):
 def list_activity(from_id: nat, count: nat) -> text:
     """A page of the activity feed, newest first (at most 50 entries): ``from_id`` 0 for the newest, then ``next``,
     which is null on the last page. Each entry is data: ``kind``, ``realm_id``, ``realm_name``, ``at`` (unix
-    seconds) and ``values``. Unlisted realms are left out, so a page can be short while ``next`` is set."""
+    seconds) and ``values``. An entry about an unlisted realm names no realm and has only its day as ``at``. Entries of a
+    realm that is no longer listed are left out, so a page can be short while ``next`` is set."""
     try:
         return json.dumps(activity.list_activity(int(from_id), int(count)))
     except Exception as e:
