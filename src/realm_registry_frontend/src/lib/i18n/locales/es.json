@@ -340,8 +340,8 @@
     "kind": {
       "realm_listed": "{realm} se unió al directorio",
       "realm_removed": "{realm} salió del directorio",
-      "unlisted_created": "Se creó un nuevo realm no listado",
-      "unlisted_removed": "Se eliminó un realm no listado",
+      "unlisted_created": "{count, plural, one {Se creó un nuevo realm no listado} other {Se crearon # nuevos realms no listados}}",
+      "unlisted_removed": "{count, plural, one {Se eliminó un realm no listado} other {Se eliminaron # realms no listados}}",
       "version_released": "Publicado Realms GOS {version}",
       "realm_upgraded": "{realm} se actualizó a {version}",
       "stage_changed": "{realm} pasó a {stage}",

@@ -377,8 +377,8 @@
     "kind": {
       "realm_listed": "{realm} joined the directory",
       "realm_removed": "{realm} left the directory",
-      "unlisted_created": "A new unlisted realm was created",
-      "unlisted_removed": "An unlisted realm was removed",
+      "unlisted_created": "{count, plural, one {A new unlisted realm was created} other {# new unlisted realms were created}}",
+      "unlisted_removed": "{count, plural, one {An unlisted realm was removed} other {# unlisted realms were removed}}",
       "version_released": "Realms GOS {version} released",
       "realm_upgraded": "{realm} upgraded to {version}",
       "stage_changed": "{realm} moved to {stage}",

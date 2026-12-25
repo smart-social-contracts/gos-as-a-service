@@ -587,20 +587,49 @@ def _day_line():
     return [values for kind, _, values in _feed() if kind == "unlisted_day"]
 
 
-def test_a_new_unlisted_realm_is_an_entry_without_its_name():
+def test_a_new_unlisted_realm_is_counted_without_its_name():
     _register(BERLIN, "Berlin", unlisted=True)
 
-    assert _feed() == [("unlisted_created", "", {})]
+    assert _feed() == [("unlisted_created", "", {"realms": 1})]
 
 
-def test_an_unlisted_realm_removed_is_an_entry_without_its_name():
+def test_an_unlisted_realm_removed_is_counted_without_its_name():
     _register(BERLIN, "Berlin", unlisted=True)
     assert remove_registered_realm(BERLIN)["success"]
 
-    assert _feed() == [("unlisted_removed", "", {}), ("unlisted_created", "", {})]
+    assert _feed() == [("unlisted_removed", "", {"realms": 1}), ("unlisted_created", "", {"realms": 1})]
     # No longer watched: never called again, and its row goes once it is due.
     assert _tick(NOW + 30 * DAY, {BERLIN: FakeRealm("Berlin")}) == []
     assert activity_poll.due_batch(NOW + 60 * DAY, 10) == []
+
+
+def test_unlisted_realms_created_and_removed_are_one_line_a_day_each():
+    _register(BERLIN, "Berlin", unlisted=True)
+    mock_ic.time.return_value = (NOW + HOUR) * 1_000_000_000
+    _register(TOKYO, "Tokyo", unlisted=True)
+    mock_ic.time.return_value = (NOW + DAY) * 1_000_000_000
+    for realm_id in (BERLIN, TOKYO):
+        mock_ic.caller.return_value = realm_id
+        assert remove_registered_realm(realm_id)["success"]
+    _register(BERLIN, "Berlin", unlisted=True)
+
+    today, tomorrow = NOW // DAY * DAY, NOW // DAY * DAY + DAY
+    assert [(e["kind"], e["at"], e["values"]) for e in list_activity(0, 50)["entries"]] == [
+        ("unlisted_created", tomorrow, {"realms": 1}),
+        ("unlisted_removed", tomorrow, {"realms": 2}),
+        ("unlisted_created", today, {"realms": 2}),
+    ]
+
+
+def test_an_unlisted_realm_registered_and_removed_again_and_again_pushes_nothing_out_of_the_feed():
+    _register(TOKYO, "Tokyo")
+    for i in range(activity.KEEP_MAX // 2 + 1):  # an entry each would be more than the feed keeps
+        _register(BERLIN, f"Berlin {i}", unlisted=True)
+        mock_ic.caller.return_value = BERLIN
+        assert remove_registered_realm(BERLIN)["success"]
+
+    assert sorted(_stored_kinds()) == ["network_day", "realm_listed", "unlisted_created", "unlisted_removed"]
+    assert ("realm_listed", "Tokyo", {}) in _feed()
 
 
 def test_an_unlisted_realm_is_asked_for_its_numbers_only():
@@ -701,7 +730,7 @@ def test_an_unlisted_realm_registering_again_is_created_once():
     _register(BERLIN, "Berlin", unlisted=True)
     _register(BERLIN, "Berlin")  # does not say: stays unlisted
 
-    assert _stored_kinds() == ["unlisted_created"]
+    assert _feed() == [("unlisted_created", "", {"realms": 1})]
 
 
 def test_a_realm_that_becomes_unlisted_leaves_the_feed_without_a_word(berlin):
@@ -732,7 +761,8 @@ def test_what_a_realm_did_while_unlisted_is_not_said_under_its_name(hidden):
     _tick(NOW + 120, {BERLIN: hidden})
     _tick(NOW + 7 * HOUR, {BERLIN: hidden})
 
-    assert _feed() == [("network_day", "", {"realms": 1}), ("realm_listed", "Berlin", {}), ("unlisted_created", "", {})]
+    assert _feed() == [
+        ("network_day", "", {"realms": 1}), ("realm_listed", "Berlin", {}), ("unlisted_created", "", {"realms": 1})]
 
 
 def test_each_page_carries_the_unlisted_line_of_its_days(hidden):

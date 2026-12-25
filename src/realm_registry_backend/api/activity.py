@@ -1,9 +1,10 @@
 """The activity feed: what changed in the realms, for the portal's Activity panel. An unlisted realm is never named.
 
 An entry is data, never text: its ``kind``, the realm it is about, its ``values`` and ``at`` (unix seconds). The
-panel words it in the visitor's language. Three kinds are one line a day, updated in place: a realm's counts
-(``realm_day``: new proposals, votes, tenders and members), the listed realms' sums (``network_day``) and the unlisted
-realms' sums (``unlisted_day``).
+panel words it in the visitor's language. Five kinds are one line a day, updated in place: a realm's counts
+(``realm_day``: new proposals, votes, tenders and members), the listed realms' sums (``network_day``), the unlisted
+realms' sums (``unlisted_day``), and how many unlisted realms were created and removed (``unlisted_created``,
+``unlisted_removed``).
 
 Entries come from the registry's own records (a realm listed or removed, a GOS version published) and from the
 poller (api.activity_poll), which hands over each realm answer with the one it kept before.
@@ -11,12 +12,12 @@ poller (api.activity_poll), which hands over each realm answer with the one it k
 An entry about a realm shows only while the registry lists that realm. The one exception is ``realm_removed``, which is
 written only for a realm the feed showed for SHOWN_MIN at least. A listing with no canister is never in the feed.
 
-Unlisted realms are in the feed without anything that tells which realm it is about: one was created
-(``unlisted_created``), one was removed (``unlisted_removed``), and what all of them together did in a day
-(``unlisted_day``: one line, so that nobody can follow one realm through it). Anyone can read the feed, so what these
-entries leave out is never stored in them: no realm id or name, no department's name, and as ``at`` only the start of
-the (UTC) day, since a time to the second could be matched with the creation of a canister. A listed realm that
-becomes unlisted writes no entry: its name leaves the directory at that moment.
+Unlisted realms are in the feed without anything that tells which realm it is about: how many were created in a day
+(``unlisted_created``) and removed (``unlisted_removed``), and what all of them together did (``unlisted_day``: one
+line, so that nobody can follow one realm through it). Anyone can read the feed, so what these entries leave out is
+never stored in them: no realm id or name, no department's name, and as ``at`` only the start of the (UTC) day, since a
+time to the second could be matched with the creation of a canister. A listed realm that becomes unlisted writes no
+entry: its name leaves the directory at that moment.
 
 It keeps KEEP_DAYS days and at most KEEP_MAX entries, pruned when an entry is added and at every tick of the poller.
 Entries are deleted oldest first and only there (``prune``), so the live ones are the ids from ``_oldest_id()`` to
@@ -26,6 +27,8 @@ Any canister can register itself as a realm, so what one realm puts in the feed 
 about it at once besides its day lines (one a day), each under one of its keys (``_realm_keys``), a new one written
 only when one of those is free; one ``realm_listed`` while the feed holds its listing, so listing a realm again writes
 nothing and adds nothing to the network's count of realms; and a ``realm_removed`` only for a realm shown long enough.
+Nothing in an unlisted realm's entries tells whose they are, so they have no bound per realm: all of them together are
+three lines a day, and a realm registered and removed again and again only makes a line's count larger.
 
 A day line keeps the id of its first count while its ``at`` moves on, so on a busy day it sits below newer entries. A
 realm's line shows on the page that holds it; the two sums are added to every page that shows their day.
@@ -87,8 +90,9 @@ def realm_listed(record, at: int) -> None:
 
 
 def unlisted_created(at: int) -> None:
-    """A new realm registered unlisted. Takes no record: nothing about the realm goes into the entry."""
-    _add("unlisted_created", "", "", _day_start(at), {})
+    """A new realm registered unlisted: one more in the day's line. Takes no record: nothing about the realm goes into
+    the line."""
+    _count_unlisted("unlisted_created", at)
 
 
 def realm_removed(record, at: int) -> None:
@@ -96,7 +100,12 @@ def realm_removed(record, at: int) -> None:
     if shows(record) and at - _shown_since(record) >= SHOWN_MIN:
         _add("realm_removed", record.id, record.name, at, {})
     elif standing(record) == UNLISTED:
-        _add("unlisted_removed", "", "", _day_start(at), {})
+        _count_unlisted("unlisted_removed", at)
+
+
+def _count_unlisted(kind: str, at: int) -> None:
+    """One more unlisted realm in the line ``kind`` of the day."""
+    _add_counts(f"{kind}/{at // DAY}", kind, "", "", _day_start(at), {"realms": 1})
 
 
 def _shown_since(record) -> int:

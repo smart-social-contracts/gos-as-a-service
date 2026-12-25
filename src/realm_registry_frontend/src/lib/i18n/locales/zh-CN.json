@@ -326,8 +326,8 @@
     "kind": {
       "realm_listed": "{realm} 加入了目录",
       "realm_removed": "{realm} 离开了目录",
-      "unlisted_created": "新建了一个未列出的领域",
-      "unlisted_removed": "一个未列出的领域已被移除",
+      "unlisted_created": "{count, plural, one {新建了 # 个未列出的领域} other {新建了 # 个未列出的领域}}",
+      "unlisted_removed": "{count, plural, one {# 个未列出的领域已被移除} other {# 个未列出的领域已被移除}}",
       "version_released": "Realms GOS {version} 已发布",
       "realm_upgraded": "{realm} 已升级到 {version}",
       "stage_changed": "{realm} 进入{stage}阶段",

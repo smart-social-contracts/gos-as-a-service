@@ -122,10 +122,10 @@ test("the unlisted realms' line is a summary of its own, and their entries name 
   const today = utc(2026, 11, 9);
   const [day] = groupByDay(
     [
-      entry(1, 'unlisted_created', {}, today, null),
+      entry(1, 'unlisted_created', { realms: 3 }, today, null),
       entry(2, 'unlisted_day', { proposals: 3, votes: 12, departments: 1 }, today, null),
       entry(3, 'network_day', { votes: 5 }, at(0, 10), null),
-      entry(4, 'unlisted_removed', {}, today, null),
+      entry(4, 'unlisted_removed', { realms: 1 }, today, null),
     ],
     NOON,
   );
@@ -141,9 +141,24 @@ test("the unlisted realms' line is a summary of its own, and their entries name 
     day.entries.map((e) => [describeEntry(e, t), entryIcon(e), entryTime(e, day, t, 'en', NOON), opensRealm(e, new Map())]),
     [
       ['An unlisted realm was removed', 'unlisted', '', false],
-      ['A new unlisted realm was created', 'unlisted', '', false],
+      ['3 new unlisted realms were created', 'unlisted', '', false],
     ],
   );
+});
+
+test('unlisted realms created and removed are counted in every language, and one alone is said as one', async () => {
+  for (const l of LOCALES) {
+    const t = await wordsIn(l);
+    for (const kind of ['unlisted_created', 'unlisted_removed']) {
+      const [one, many] = [1, 12].map((realms) => describeEntry(entry(1, kind, { realms }, at(0, 9), null), t));
+      assert.match(many, /12/, `${l} ${kind}`);
+      assert.notEqual(one, many, `${l} ${kind}`);
+      assert.doesNotMatch(one + many, /[{}#]|plural|undefined/, `${l} ${kind}`);
+      if (l !== 'zh-CN') assert.doesNotMatch(one, /\d/, `${l} ${kind}`);
+    }
+  }
+  const t = await wordsIn('en');
+  assert.equal(describeEntry(entry(1, 'unlisted_created', { realms: 1 }, at(0, 9), null), t), 'A new unlisted realm was created');
 });
 
 test("an unlisted realm's entry goes under its own date wherever the visitor is, never past today", () => {
@@ -305,7 +320,9 @@ test("a realm's name is set apart in its sentence, wherever the language puts it
   ]);
 
   // Every language: the parts are the whole sentence, and the realm's name is the one bold part.
-  const values = { version: '0.9.2', stage: 'beta', name: 'València Nord', previous: 'València', department: 'D', votes: 2 };
+  const values = {
+    version: '0.9.2', stage: 'beta', name: 'València Nord', previous: 'València', department: 'D', votes: 2, realms: 2,
+  };
   for (const l of LOCALES) {
     const words = await wordsIn(l);
     for (const kind of Object.keys(messages.en.activity.kind)) {
