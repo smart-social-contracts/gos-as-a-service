@@ -98,9 +98,11 @@
     "dismiss_label": "Descartar aviso de modo de prueba"
   },
   "environment_bar": {
+    "caution": "PRECAUCIÓN:",
     "alpha": {
-      "label": "Alpha",
-      "message": "gos.earth está en Alpha."
+      "label": "Versión alfa",
+      "message": "úsala con precaución.",
+      "request": "Hay que solicitar un código de invitación"
     },
     "staging": {
       "label": "Staging",

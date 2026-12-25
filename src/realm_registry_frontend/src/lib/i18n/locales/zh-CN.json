@@ -92,9 +92,11 @@
     "dismiss_label": "关闭测试模式通知"
   },
   "environment_bar": {
+    "caution": "注意：",
     "alpha": {
-      "label": "Alpha",
-      "message": "gos.earth 处于 Alpha 阶段。"
+      "label": "Alpha 版本",
+      "message": "请谨慎使用。",
+      "request": "需要申请邀请码"
     },
     "staging": {
       "label": "Staging",

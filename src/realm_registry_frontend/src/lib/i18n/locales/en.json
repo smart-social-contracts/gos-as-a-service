@@ -86,9 +86,11 @@
     "dismiss_label": "Dismiss test mode notice"
   },
   "environment_bar": {
+    "caution": "CAUTION:",
     "alpha": {
-      "label": "Alpha",
-      "message": "gos.earth is in Alpha."
+      "label": "Alpha version",
+      "message": "use with caution.",
+      "request": "Invitation code needs to be requested"
     },
     "staging": {
       "label": "Staging",

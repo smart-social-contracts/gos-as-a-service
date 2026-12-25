@@ -41,8 +41,10 @@ test('every bar has its word and message, and every link its text, in English at
   }
   assert.deepEqual(
     [en.environment_bar.alpha, en.environment_bar.staging, en.environment_bar.demo].map((b) => b.label),
-    ['Alpha', 'Staging', 'Demo']
+    ['Alpha version', 'Staging', 'Demo']
   );
+  assert.equal(en.environment_bar.caution, 'CAUTION:');
+  assert.equal(en.environment_bar.alpha.message, 'use with caution.');
   assert.match(en.environment_bar.demo.message, /Simulated data.*real personal data/);
 });
 
@@ -54,6 +56,7 @@ test('one component shows them on every page, as text, above the page, each with
   const component = read('./components/EnvironmentBars.svelte');
   assert.doesNotMatch(component, /@html|localStorage/);
   assert.match(component, /class="environment-bars" use:topBannerInset/, 'the page lays itself out below all of them');
+  assert.match(component, /\{#if bar === 'staging' \|\| bar === 'demo'\}<strong>\{\$_\('environment_bar\.caution'\)\}/);
   assert.match(component, /bar === 'alpha' \? alphaMessage\(/, 'only the Alpha message can be changed');
   assert.doesNotMatch(read('../routes/+page.svelte'), /alpha_access|invitation_mode/i, 'no box on the home page');
 });

@@ -1,12 +1,12 @@
-"""The message in the portal's Alpha bar, the same on production, staging and the demo, which a controller may change without a new portal build.
+"""The message in the portal's Alpha bar, which a controller may change without a new portal build.
 
 A controller sets it with ``set_alpha_message``; the portal reads it in ``get_runtime_flags``:
 
 - ``{"en": "…", "es": "…"}``: this message, by language, instead of the portal's own. It replaces the whole setting.
 - ``{}``: the portal's own message again.
 
-The portal shows it as plain text. The word "Alpha" and the links after it are not part of the setting, nor is the second
-bar of staging and the demo: no message can make either pass for production.
+The portal shows it as plain text. The words "Alpha version" and the links after them are not part of the setting, nor
+is the second bar of staging and the demo: no message can make either pass for production.
 """
 
 from core.models import RegistryConfig

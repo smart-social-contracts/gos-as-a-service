@@ -92,9 +92,11 @@
     "dismiss_label": "Fermer l'avertissement du mode test"
   },
   "environment_bar": {
+    "caution": "ATTENTION :",
     "alpha": {
-      "label": "Alpha",
-      "message": "gos.earth est en phase Alpha."
+      "label": "Version alpha",
+      "message": "à utiliser avec prudence.",
+      "request": "Un code d'invitation doit être demandé"
     },
     "staging": {
       "label": "Staging",

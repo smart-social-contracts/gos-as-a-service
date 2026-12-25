@@ -92,9 +92,11 @@
     "dismiss_label": "Chiudi avviso modalità test"
   },
   "environment_bar": {
+    "caution": "ATTENZIONE:",
     "alpha": {
-      "label": "Alpha",
-      "message": "gos.earth è in fase Alpha."
+      "label": "Versione alfa",
+      "message": "da usare con cautela.",
+      "request": "Il codice di invito va richiesto"
     },
     "staging": {
       "label": "Staging",

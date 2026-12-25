@@ -25,7 +25,7 @@ const PRIVACY = { text: 'environment_bar.privacy', href: '/privacy' };
 /** The links after the message, by bar. `text` is a locale key. @type {Record<Bar, { text: string, href: string }[]>} */
 export const BAR_LINKS = {
   alpha: [
-    { text: 'alpha_access.request', href: ALPHA_INVITE_REQUEST_URL },
+    { text: 'environment_bar.alpha.request', href: ALPHA_INVITE_REQUEST_URL },
     { text: 'hub.what_is_this', href: '/what-is-this/index.html' },
     PRIVACY
   ],

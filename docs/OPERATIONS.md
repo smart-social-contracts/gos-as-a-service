@@ -138,7 +138,7 @@ visitor's next page load. The argument is JSON, by language (`en`, `de`, `es`, `
 - `{"en": "…", "es": "…"}`: this message. A language left out shows the English one. It replaces the whole setting.
 - `{}`: the portal's own message again.
 
-The word "Alpha", the links after it and the second bar of staging and the demo stay as they are.
+The words "Alpha version", the links after them and the second bar of staging and the demo stay as they are.
 
 From Casals, on `/commanders`: *Canister calls* gives a commander `realm-registry-backend` · `set_alpha_message`; that
 commander then runs it there with the JSON above. The grant covers this one method and nothing else of the registry.

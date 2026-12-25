@@ -33,7 +33,9 @@
     {#each shown as bar (bar)}
       <div class="environment-bar" data-bar={bar} role="region" aria-label={$_(`environment_bar.${bar}.label`)}>
         <p>
-          <strong>{$_(`environment_bar.${bar}.label`)}</strong> · {message(bar)}&ensp;
+          <strong>{$_(`environment_bar.${bar}.label`)}</strong> {bar === 'alpha' ? '-' : '·'}
+          {#if bar === 'staging' || bar === 'demo'}<strong>{$_('environment_bar.caution')}</strong>{/if}
+          {message(bar)}&ensp;
           {#each BAR_LINKS[bar] as link (link.href)}
             {' '}<a href={link.href} target={external(link.href) ? '_blank' : undefined} rel="noopener noreferrer">{$_(link.text)}</a>
           {/each}
