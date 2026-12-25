@@ -73,6 +73,7 @@ from stand_readiness import (
 )
 from manifest_access import (
     is_registry_or_controller,
+    can_follow_job,
     can_report_on_job,
     can_view_deployment_manifest,
     names_only_own_canisters,
@@ -2557,12 +2558,18 @@ def get_pending_deployments() -> ResultPendingJobs:
     except Exception as e:
         return ResultPendingJobs(Err=ie(str(e)))
 
+def _caller_may_follow(job) -> bool:
+    """``can_follow_job`` for the caller. A job the caller may not follow is answered as unknown."""
+    return can_follow_job(job_id=job.name or "", caller=str(ic.caller()), owner=job.caller_principal or "",
+                          is_controller=ic.is_controller(ic.caller()))
+
+
 @query
 def get_deployment_job_status(job_id: text) -> ResultJobIdStatus:
     try:
         list(DeploymentJob.instances())
         job = DeploymentJob["name", job_id]
-        if job is None:
+        if job is None or not _caller_may_follow(job):
             return ResultJobIdStatus(Err=ie(f"unknown job_id: {job_id}"))
         return ResultJobIdStatus(Ok=_job_to_view(job))
     except Exception as e:
@@ -2586,8 +2593,8 @@ def get_deploy_task_status(job_id: text) -> ResultDeployTaskStatus:
                 job = task_owner_job(
                     DeploymentJob.instances(), direct.name, direct.target_canister_id,
                 )
-            if job is None:
-                return ResultDeployTaskStatus(Err=ie(f"unknown job_id: {job_id}"))
+        if job is None or not _caller_may_follow(job):
+            return ResultDeployTaskStatus(Err=ie(f"unknown job_id: {job_id}"))
         task_id = (job.ext_deploy_task_id or "").strip()
         expected = int(job.expected_step_count or 0)
         if not task_id:

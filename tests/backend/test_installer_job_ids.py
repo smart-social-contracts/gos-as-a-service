@@ -137,3 +137,44 @@ def test_the_log_shows_a_job_without_its_random_part(installer, monkeypatch):
         e for e in logs if secret in e["message"] or secret in e["logger_name"]
     ] == []
     assert any(e["logger_name"] == public_job_label(job.name) for e in logs)
+
+
+OLD_ID = "job_20261031120000_ab12"  # made before ids had a random part
+OWNER = "founder-principal-0"
+
+
+def test_a_job_whose_id_has_no_random_part_answers_only_its_owner_or_a_controller(
+    installer,
+):
+    sim = simulate(installer, realms=1)
+    (new,) = installer.DeploymentJob.instances()
+    installer._create_job(
+        name=OLD_ID,
+        status="completed",
+        caller_principal=OWNER,
+        manifest_json="{}",
+        backend_canister_id="realm-old-backend",
+        ext_deploy_task_id=f"deploy_{OLD_ID}",
+        created_at=1,
+    )
+    installer.DeployTask(
+        name=f"deploy_{OLD_ID}",
+        status="completed",
+        target_canister_id="realm-old-backend",
+    )
+    queries = (installer.get_deployment_job_status, installer.get_deploy_task_status)
+
+    for caller in ("2vxsx-fae", "someone-else"):
+        sim.caller_id = caller
+        for query in queries:
+            assert query(OLD_ID) == {"Err": installer.ie(f"unknown job_id: {OLD_ID}")}
+            assert "Ok" in query(
+                new.name
+            )  # an id with its random part: whoever holds it
+        assert "Err" in installer.get_deploy_task_status(f"deploy_{OLD_ID}")
+
+    sim.caller_id = OWNER
+    assert all("Ok" in query(OLD_ID) for query in queries)
+    assert "Ok" in installer.get_deploy_task_status(f"deploy_{OLD_ID}")
+    sim.caller_id, sim.is_controller = "controller-principal", lambda _p: True
+    assert all("Ok" in query(OLD_ID) for query in queries)

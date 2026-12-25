@@ -70,6 +70,15 @@ async function createAuthenticatedInstallerActor() {
   return createActor(id, { agent });
 }
 
+/**
+ * An actor that calls as the signed-in user, or anonymously when nobody is signed in: the installer answers a
+ * job whose id was made before ids had a random part to its owner only.
+ */
+async function createInstallerActorAsCaller() {
+  const { getIdentity } = await import('$lib/auth.js');
+  return (await getIdentity()) ? createAuthenticatedInstallerActor() : createInstallerActor();
+}
+
 export function isDeletableDeployment(deployment) {
   const st = (deployment?.raw_status || deployment?.status || '').toLowerCase();
   return DELETABLE_DEPLOYMENT_STATUSES.has(st);
@@ -200,7 +209,7 @@ export function prepareDashboardDeploymentRows(jobs, principalText) {
 /** @returns {Promise<object|null>} */
 export async function fetchDeploymentJobStatus(jobId) {
   if (buildingOrTesting || !browser || !jobId) return null;
-  const actor = await createInstallerActor();
+  const actor = await createInstallerActorAsCaller();
   const raw = await actor.get_deployment_job_status(jobId);
   if (raw == null) return null;
   if (typeof raw === 'object' && 'Err' in raw) return null;
@@ -210,7 +219,7 @@ export async function fetchDeploymentJobStatus(jobId) {
 /** @returns {Promise<object|null>} extension/codex install steps for a job */
 export async function fetchDeployTaskStatus(jobId) {
   if (buildingOrTesting || !browser || !jobId) return null;
-  const actor = await createInstallerActor();
+  const actor = await createInstallerActorAsCaller();
   if (typeof actor.get_deploy_task_status !== 'function') return null;
   const raw = await actor.get_deploy_task_status(jobId);
   if (raw == null) return null;

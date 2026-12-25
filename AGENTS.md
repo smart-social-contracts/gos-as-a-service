@@ -231,7 +231,7 @@ either: realms-gos `scripts/cycleops/generate_csv.py` (the CycleOps CSV) and the
 | `report_canister_ready(…)` | update | Worker reports backend WASM installed (Casals or controller only; same for `report_frontend_verified`, `report_deployment_failure`, `take_pre_upgrade_snapshot`) |
 | `report_frontend_verified(…)` | update | Worker confirms frontend hash |
 | `get_pending_deployments()` | query | Pending jobs with manifests (controller only) |
-| `get_deployment_job_status(job_id)` | query | Poll job state |
+| `get_deployment_job_status(job_id)` | query | Poll job state (whoever holds the id; an id made before ids had a random part, its owner or a controller; same for `get_deploy_task_status`) |
 | `list_deployment_jobs()` | query | List all jobs |
 | `health()` | query | `{ ok: true }` sanity check |
 | `cancel_deployment(job_id)` | update | Cancel queued job (configured registry or controller only) |

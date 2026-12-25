@@ -30,8 +30,8 @@ decided.
 | enqueue_deployment | refused | refused | refused | refused | allowed | refused | allowed | the configured registry or a controller (AGENTS.md) |
 | take_pre_upgrade_snapshot | refused | refused | refused | refused | refused | allowed | allowed | Casals or a controller (AGENTS.md) |
 | get_pending_deployments | refused | refused | refused | refused | refused | refused | allowed | controller only (AGENTS.md) |
-| get_deployment_job_status | allowed | allowed | allowed | allowed | allowed | allowed | allowed | whoever holds the job id, which cannot be guessed |
-| get_deploy_task_status | allowed | allowed | allowed | allowed | allowed | allowed | allowed | whoever holds the job id, which cannot be guessed |
+| get_deployment_job_status | allowed | allowed | allowed | allowed | allowed | allowed | allowed | whoever holds the job id, which cannot be guessed; an id made before it had a random part: its owner or a controller (Q1) |
+| get_deploy_task_status | allowed | allowed | allowed | allowed | allowed | allowed | allowed | whoever holds the job id, which cannot be guessed; an id made before it had a random part: its owner or a controller (Q1) |
 | get_deployment_manifest | refused | refused | allowed | refused | refused | refused | allowed | the job's owner or a controller |
 | list_deployment_jobs | allowed | allowed | allowed | allowed | allowed | allowed | allowed | answers everybody, each with only their own jobs; a controller with all |
 | cancel_deployment | refused | refused | refused | refused | allowed | refused | allowed | the configured registry or a controller (AGENTS.md) |
@@ -65,4 +65,6 @@ decided.
 - **Q1** (24 Dec): whoever holds a job id may follow the job: the portal, the AI connector (ggg-mcp) and the CLI read
   these as themselves. So a new job id ends in 128 random bits from the management canister's `raw_rand`, drawn before
   anything is stored; the job's stand and its log lines show it without them (`stand_create_args.public_job_label`).
-  A deploy task id is the job id with `deploy_` before it, so it is as hard to guess. Ids made before keep their form.
+  A deploy task id is the job id with `deploy_` before it, so it is as hard to guess. Ids made before keep their form,
+  and as they can be guessed, a job whose id has no random part answers only its owner or a controller (the portal
+  reads a job's status as the signed-in user).
