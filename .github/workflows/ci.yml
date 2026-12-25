@@ -62,16 +62,22 @@ jobs:
             echo "::error::per-network id table; environments are declared in casals.json only"; exit 1
           fi
           test ! -d cli || { echo "::error::the gaas CLI was deleted in favour of 'casals up'; do not resurrect it"; exit 1; }
+      - name: Vendored portal files are the ones recorded
+        # src/realm_registry_frontend/vendored-assets.json: name, version and sha256 of each; no downloads.
+        run: python3 scripts/check_vendored_assets.py
 
   unit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: The file-registry version casals.json installs
+        id: file_registry
+        run: echo "ref=$(python3 scripts/file_registry_ref.py)" >> "$GITHUB_OUTPUT"
       - name: Checkout file-registry (the release casals.json pins)
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           repository: smart-social-contracts/file-registry
-          ref: v0.1.1
+          ref: ${{ steps.file_registry.outputs.ref }}
           path: file-registry
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
