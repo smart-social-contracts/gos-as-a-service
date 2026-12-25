@@ -1,3 +1,11 @@
+type StableMemoryError = variant { OutOfMemory : null; OutOfBounds : null };
+type StableGrowResult = variant { Ok : nat32; Err : variant { OutOfMemory : null; OutOfBounds : null } };
+type Stable64GrowResult = variant { Ok : nat64; Err : variant { OutOfMemory : null; OutOfBounds : null } };
+type RejectionCode = variant { NoError : null; SysFatal : null; SysTransient : null; DestinationInvalid : null; CanisterReject : null; CanisterError : null };
+type NotifyResult = variant { Ok : null; Err : variant { NoError : null; SysFatal : null; SysTransient : null; DestinationInvalid : null; CanisterReject : null; CanisterError : null } };
+type GuardResult = variant { Ok : null; Err : text };
+type KeyTooLarge = record { given : nat32; max : nat32 };
+type ValueTooLarge = record { given : nat32; max : nat32 };
 type InsertError = variant { KeyTooLarge : record { given : nat32; max : nat32 }; ValueTooLarge : record { given : nat32; max : nat32 } };
 type CreateCanisterArgs = record { settings : opt CanisterSettings };
 type CanisterSettings = record { controllers : opt vec principal; compute_allocation : opt nat; memory_allocation : opt nat; freezing_threshold : opt nat };
@@ -94,8 +102,6 @@ type VersionInfoRecord = record { version : text; backend_wasm_url : text; front
 type Header = record { 0 : text; 1 : text };
 type HttpRequest = record { method : text; url : text; headers : vec Header; body : blob };
 type HttpResponseIncoming = record { status_code : nat16; headers : vec Header; body : blob; streaming_strategy : opt text; upgrade : opt bool };
-type KeyTooLarge = record { given : nat32; max : nat32 };
-type ValueTooLarge = record { given : nat32; max : nat32 };
 type InstallerError = record { message : text; traceback : text };
 type DeploymentJobView = record { job_id : text; status : text; realm_name : text; caller_principal : text; network : text; backend_canister_id : text; frontend_canister_id : text; expected_wasm_hash : text; actual_wasm_hash : text; wasm_verified : int8; assets_verified : int8; frontend_wasm_verified : int8; ext_deploy_task_id : text; expected_step_count : nat32; registry_canister_id : text; error : text; created_at : nat64; completed_at : nat64 };
 type DeployStepView = record { idx : nat32; kind : text; label : text; status : text; error : text };
@@ -124,12 +130,6 @@ type GetStatusResult = variant { Ok : StatusRecord; Err : text };
 type GetBillingStatusResult = variant { Ok : BillingStatusRecord; Err : text };
 type UpgradeResult = variant { Ok : text; Err : text };
 type GenericResult = variant { Ok : text; Err : text };
-type GuardResult = variant { Ok : null; Err : text };
-type RejectionCode = variant { NoError : null; SysFatal : null; SysTransient : null; DestinationInvalid : null; CanisterReject : null; CanisterError : null };
-type NotifyResult = variant { Ok : null; Err : variant { NoError : null; SysFatal : null; SysTransient : null; DestinationInvalid : null; CanisterReject : null; CanisterError : null } };
-type StableMemoryError = variant { OutOfMemory : null; OutOfBounds : null };
-type StableGrowResult = variant { Ok : nat32; Err : variant { OutOfMemory : null; OutOfBounds : null } };
-type Stable64GrowResult = variant { Ok : nat64; Err : variant { OutOfMemory : null; OutOfBounds : null } };
 type ResultDeployTaskStatus = variant { Ok : DeployTaskView; Err : InstallerError };
 type ResultPendingJobs = variant { Ok : PendingJobsOk; Err : InstallerError };
 type ResultJobsList = variant { Ok : JobsListOk; Err : InstallerError };
@@ -149,8 +149,6 @@ type RealmTargetService = service { run : (text, text) -> (text); read : (text, 
 type RealmRegistryService = service { register_realm : (text, text, text, text, text) -> (text); remove_realm : (text) -> (text); deployment_failed : (text, text, text) -> (text); deployment_succeeded : (text, text) -> (text); deployment_retried : (text, text) -> (text) };
 type FileRegistryService = service { get_extension_manifest : (text) -> (text) query; get_file_chunk_icc : (text, text, text, text) -> (text) query };
 type CasalsService = service { orchestra_get : (text) -> (text) query; cycles_get : (text) -> (text) query; subnet_list : (text) -> (text) query; stand_create : (text) -> (text); stand_destroy : (text) -> (text) };
-type TimerId = nat64;
-type Duration = nat64;
 
 service : (text) -> {
   "list_activity" : (nat, nat) -> (text) query;
