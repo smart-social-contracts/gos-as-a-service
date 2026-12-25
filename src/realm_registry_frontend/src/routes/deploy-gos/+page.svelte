@@ -1096,7 +1096,8 @@
           </label>
           <p class="hint">
             An unlisted realm stays off this site's directory and globe. It is not private: anyone with its address can
-            still open it. The realm can change this later in its settings.
+            still open it. Its activity counts in the public feed, without its name. The realm can change this later in
+            its settings.
           </p>
         </div>
       </div>

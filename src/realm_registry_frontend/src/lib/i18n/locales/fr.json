@@ -183,7 +183,7 @@
     "topup_button": "Payer par Carte",
     "processing": "Traitement...",
     "unlisted": "Non répertorié",
-    "unlisted_hint": "Absent de l'annuaire et du globe. Pas privé : toute personne ayant son adresse peut l'ouvrir.",
+    "unlisted_hint": "Absent de l'annuaire et du globe. Pas privé : toute personne ayant son adresse peut l'ouvrir. Son activité compte dans le fil public, sans son nom.",
     "listed": "Répertorié",
     "listing_label": "Annuaire"
   },
@@ -316,7 +316,8 @@
     "today": "Aujourd’hui",
     "yesterday": "Hier",
     "network": "Sur tout le réseau : {counts}",
-    "empty": "Rien pour l’instant. Ce qui change dans les realms listés s’affiche ici.",
+    "unlisted": "Realms non répertoriés : {counts}",
+    "empty": "Rien pour l’instant. Ce qui change dans les realms s’affiche ici ; les realms non répertoriés ne sont jamais nommés.",
     "error": "Impossible de charger l’activité.",
     "retry": "Réessayer",
     "older": "Voir plus ancien",
@@ -325,6 +326,8 @@
     "kind": {
       "realm_listed": "{realm} a rejoint l’annuaire",
       "realm_removed": "{realm} a quitté l’annuaire",
+      "unlisted_created": "Un nouveau realm non répertorié a été créé",
+      "unlisted_removed": "Un realm non répertorié a été supprimé",
       "version_released": "Realms GOS {version} publié",
       "realm_upgraded": "{realm} est passé à la version {version}",
       "stage_changed": "{realm} est passé en {stage}",
@@ -338,7 +341,8 @@
       "members": "{count, plural, one {# nouveau membre} other {# nouveaux membres}}",
       "proposals": "{count, plural, one {# nouvelle proposition} other {# nouvelles propositions}}",
       "votes": "{count, plural, one {# vote} other {# votes}}",
-      "tenders": "{count, plural, one {# nouvel appel d’offres} other {# nouveaux appels d’offres}}"
+      "tenders": "{count, plural, one {# nouvel appel d’offres} other {# nouveaux appels d’offres}}",
+      "departments": "{count, plural, one {# nouveau département} other {# nouveaux départements}}"
     }
   },
   "realm_subnet": {

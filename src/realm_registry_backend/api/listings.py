@@ -262,7 +262,7 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
     except (TypeError, ValueError) as e:
         return {"success": False, "error": str(e)}
 
-    was_shown = activity.shows(record)
+    was = activity.standing(record)
     if record is None:
         record = RealmRecord(
             id=listing_id, name=texts["name"], url="", backend_url="", logo="",
@@ -281,7 +281,7 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
         record.last_activity_at = last_activity_at
     if "unlisted" in payload:
         record.unlisted = payload["unlisted"]
-        activity_poll.listing_changed(record, was_shown, int(now))
+        activity_poll.listing_changed(record, was, int(now))
     if details is not None:
         _details.insert(listing_id, details_json)
         record.revision = details["revision"]

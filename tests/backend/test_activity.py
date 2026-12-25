@@ -1,5 +1,6 @@
-"""The activity feed: the registry polls its listed realms on a timer and keeps what changed (api.activity_poll,
-api.activity). A tick is driven here as the canister drives it: each call it yields is answered by a fake realm."""
+"""The activity feed: the registry polls its realms on a timer and keeps what changed (api.activity_poll,
+api.activity); what an unlisted realm does is kept without its name. A tick is driven here as the canister drives it:
+each call it yields is answered by a fake realm."""
 
 import json
 
@@ -294,7 +295,9 @@ def test_a_realm_listed_again_or_registered_again_is_read_no_sooner_than_it_was_
     _register(BERLIN, "Berlin")
     assert _tick(NOW + 300, {BERLIN: berlin}) == []
 
-    assert _tick(NOW + HOUR, {BERLIN: berlin}) == [(BERLIN, "status")]
+    # Listed again, its status read is due with its realm_numbers, no sooner than that was due.
+    assert _tick(NOW + HOUR, {BERLIN: berlin}) == []
+    assert sorted(_tick(NOW + 6 * HOUR, {BERLIN: berlin})) == [(BERLIN, "realm_numbers"), (BERLIN, "status")]
 
 
 def test_at_most_a_thousand_realms_are_watched():
@@ -567,24 +570,180 @@ def test_the_feed_holds_a_bounded_number_of_entries_about_one_realm(berlin):
     assert ("realm_listed", "Tokyo", {}) in _feed()
 
 
-# ── Realms the feed never shows ────────────────────────────────────────
+# ── Unlisted realms: in the feed, never named ──────────────────────────
 
 
-def test_an_unlisted_realm_is_never_read_nor_shown():
+@pytest.fixture
+def hidden():
+    """An unlisted realm, polled once: its baseline."""
     _register(BERLIN, "Berlin", unlisted=True)
-    assert _tick(NOW, {BERLIN: FakeRealm("Berlin")}) == []
-    assert _feed() == []
+    realm = FakeRealm("Berlin")
+    _tick(NOW, {BERLIN: realm})
+    return realm
 
 
-def test_a_realm_that_becomes_unlisted_leaves_the_feed(berlin):
+def _day_line():
+    """The values of the unlisted realms' day lines the feed shows, newest first."""
+    return [values for kind, _, values in _feed() if kind == "unlisted_day"]
+
+
+def test_a_new_unlisted_realm_is_an_entry_without_its_name():
+    _register(BERLIN, "Berlin", unlisted=True)
+
+    assert _feed() == [("unlisted_created", "", {})]
+
+
+def test_an_unlisted_realm_removed_is_an_entry_without_its_name():
+    _register(BERLIN, "Berlin", unlisted=True)
+    assert remove_registered_realm(BERLIN)["success"]
+
+    assert _feed() == [("unlisted_removed", "", {}), ("unlisted_created", "", {})]
+    # No longer watched: never called again, and its row goes once it is due.
+    assert _tick(NOW + 30 * DAY, {BERLIN: FakeRealm("Berlin")}) == []
+    assert activity_poll.due_batch(NOW + 60 * DAY, 10) == []
+
+
+def test_an_unlisted_realm_is_asked_for_its_numbers_only():
+    _register(BERLIN, "Berlin", unlisted=True)
+    realm = FakeRealm("Berlin")
+
+    assert _tick(NOW, {BERLIN: realm}) == [(BERLIN, "realm_numbers")]
+    assert _tick(NOW + HOUR, {BERLIN: realm}) == []
+    assert _tick(NOW + 6 * HOUR, {BERLIN: realm}) == [(BERLIN, "realm_numbers")]
+    assert activity_poll.due_batch(NOW + 20 * 365 * DAY, 10) == [(BERLIN, ["realm_numbers"])]
+
+
+def test_what_unlisted_realms_do_in_a_day_is_one_line_for_all_of_them(hidden):
+    _register(TOKYO, "Tokyo", unlisted=True)
+    tokyo = FakeRealm("Tokyo")
+    _tick(NOW + 60, {TOKYO: tokyo})
+    hidden.proposals, hidden.votes, hidden.departments = 2, 8, ["Finance", "Housing"]
+    tokyo.proposals, tokyo.votes, tokyo.tenders_open = 1, 4, 1
+    _tick(NOW + 6 * HOUR + 60, {BERLIN: hidden, TOKYO: tokyo})
+
+    assert _day_line() == [{"proposals": 3, "votes": 12, "tenders": 1, "departments": 1}]
+    assert "network_day" not in _stored_kinds()  # the listed realms' sum is theirs alone
+
+
+def test_the_next_day_starts_a_new_line_for_unlisted_realms(hidden):
+    hidden.votes = 1
+    _tick(NOW + 6 * HOUR, {BERLIN: hidden})
+    hidden.votes = 3
+    _tick(NOW + 30 * HOUR, {BERLIN: hidden})
+
+    assert _day_line() == [{"votes": 2}, {"votes": 1}]
+
+
+def test_a_few_new_members_of_unlisted_realms_are_not_said(hidden):
+    hidden.members += 3
+    _tick(NOW + 6 * HOUR, {BERLIN: hidden})
+    assert _day_line() == []  # nothing else to say either, and the page is not broken by it
+
+    hidden.members += 2
+    _tick(NOW + 12 * HOUR, {BERLIN: hidden})
+    assert _day_line() == [{"members": 5}]
+
+
+def test_a_department_an_unlisted_realm_closes_is_not_said(hidden):
+    hidden.departments = []
+    _tick(NOW + 6 * HOUR, {BERLIN: hidden})
+
+    assert "unlisted_day" not in _stored_kinds()
+
+
+def test_nothing_stored_or_shown_tells_which_unlisted_realm_it_is(hidden):
+    hidden.name, hidden.version, hidden.stage = "Berlin-Mitte", "0.9.2", "beta"
+    hidden.departments, hidden.votes = ["Finance", "Secret Society"], 5
+    _tick(NOW + 6 * HOUR + 17, {BERLIN: hidden})
+    mock_ic.time.return_value = (NOW + 7 * HOUR + 23) * 1_000_000_000
+    assert remove_registered_realm(BERLIN)["success"]
+
+    entries = list(ActivityEntry.instances())
+    assert sorted(entry.kind for entry in entries) == ["unlisted_created", "unlisted_day", "unlisted_removed"]
+    stored = [[entry.key or "", entry.realm_id or "", entry.realm_name or "", entry.values] for entry in entries]
+    for text in (json.dumps(stored), json.dumps(list_activity(0, 50))):
+        for telling in (BERLIN, "Berlin", "Mitte", "Secret", "Finance", "0.9.2", "beta"):
+            assert telling not in text
+    # A time to the second could be matched with the creation of a canister: only the day is kept.
+    assert {entry.at for entry in entries} == {NOW // DAY * DAY}
+
+
+@pytest.mark.parametrize("step", ["read", "entry", "listing", "removal"])
+def test_the_log_never_names_an_unlisted_realm(hidden, monkeypatch, step):
+    lines = []
+    for level in ("warning", "error"):
+        monkeypatch.setattr(activity_poll.logger, level, lines.append)
+
+    def refused(*args):
+        raise RuntimeError(f"canister {BERLIN} (Berlin) refused")
+
+    if step == "read":
+        tick, _ = _start(NOW + 6 * HOUR)
+        with pytest.raises(StopIteration):
+            tick.throw(RuntimeError(f"IC0503: canister {BERLIN} trapped"))
+    elif step == "entry":
+        monkeypatch.setattr(activity, "unlisted_numbers_changed", refused)
+        hidden.votes = 1
+        _tick(NOW + 6 * HOUR, {BERLIN: hidden})
+    elif step == "listing":
+        monkeypatch.setattr(activity, "unlisted_created", refused)
+        activity_poll.listing_changed(RealmRecord[BERLIN], None, NOW)
+    else:
+        monkeypatch.setattr(activity, "realm_removed", refused)
+        assert remove_registered_realm(BERLIN)["success"]
+
+    assert len(lines) == 1
+    assert BERLIN not in lines[0] and "Berlin" not in lines[0]
+
+
+def test_an_unlisted_realm_registering_again_is_created_once():
+    _register(BERLIN, "Berlin", unlisted=True)
+    _register(BERLIN, "Berlin", unlisted=True)
+    _register(BERLIN, "Berlin")  # does not say: stays unlisted
+
+    assert _stored_kinds() == ["unlisted_created"]
+
+
+def test_a_realm_that_becomes_unlisted_leaves_the_feed_without_a_word(berlin):
     berlin.stage = "beta"
     _tick(NOW + HOUR, {BERLIN: berlin})
-    assert _feed()
+    before = _stored_kinds()
 
     assert publish_listing({"unlisted": True}, BERLIN, False, float(NOW + HOUR + 60))["success"]
-    assert _tick(NOW + 2 * HOUR, {BERLIN: berlin}) == []
+    assert _stored_kinds() == before  # an entry now would tell which realm went unlisted
     assert _feed() == [("network_day", "", {"realms": 1})]  # a sum, which names no realm
-    assert activity_poll.due_batch(NOW + 30 * DAY, 10) == []  # no longer watched
+
+
+def test_what_a_realm_did_while_listed_is_not_counted_among_the_unlisted(berlin):
+    berlin.votes = 7  # not read yet when the realm becomes unlisted
+    publish_listing({"unlisted": True}, BERLIN, False, float(NOW + 60))
+    assert _tick(NOW + 120, {BERLIN: berlin}) == []  # read no sooner than it was due
+    assert _tick(NOW + 6 * HOUR, {BERLIN: berlin}) == [(BERLIN, "realm_numbers")]  # a new baseline
+    assert _day_line() == []
+
+    berlin.votes = 9
+    _tick(NOW + 12 * HOUR, {BERLIN: berlin})
+    assert _day_line() == [{"votes": 2}]
+
+
+def test_what_a_realm_did_while_unlisted_is_not_said_under_its_name(hidden):
+    hidden.votes, hidden.stage = 7, "beta"
+    publish_listing({"unlisted": False}, BERLIN, False, float(NOW + 60))
+    _tick(NOW + 120, {BERLIN: hidden})
+    _tick(NOW + 7 * HOUR, {BERLIN: hidden})
+
+    assert _feed() == [("network_day", "", {"realms": 1}), ("realm_listed", "Berlin", {}), ("unlisted_created", "", {})]
+
+
+def test_each_page_carries_the_unlisted_line_of_its_days(hidden):
+    hidden.votes = 4
+    _tick(NOW + 6 * HOUR, {BERLIN: hidden})
+    for i in range(60):
+        activity.version_released(f"0.{i}.0", "", NOW + i)
+
+    page = list_activity(0, 50)["entries"]
+    assert [e["values"] for e in page if e["kind"] == "unlisted_day"] == [{"votes": 4}]
+    assert len(page) == 51
 
 
 def test_a_realm_listed_again_starts_from_a_new_baseline(berlin):
@@ -607,10 +766,10 @@ def test_a_listing_with_no_canister_is_never_watched_nor_shown():
     assert _feed() == []
 
 
-def test_removing_a_realm_the_feed_does_not_show_writes_nothing():
-    _register(BERLIN, "Berlin", unlisted=True)
-    assert remove_registered_realm(BERLIN)["success"]
-    assert publish_listing({"id": "valencia-demo", "name": "València"}, PUBLISHER, False, float(NOW))["success"]
+@pytest.mark.parametrize("unlisted", [False, True])
+def test_a_listing_with_no_canister_removed_writes_nothing(unlisted):
+    listing = {"id": "valencia-demo", "name": "València", "unlisted": unlisted}
+    assert publish_listing(listing, PUBLISHER, False, float(NOW))["success"]
     mock_ic.caller.return_value = PUBLISHER
     assert remove_registered_realm("valencia-demo")["success"]
 
@@ -634,13 +793,13 @@ def test_a_realm_listed_again_before_it_is_polled_starts_from_a_new_baseline(ber
     assert "stage_changed" not in _kinds()
 
 
-def test_a_realm_unlisted_while_its_call_is_out_keeps_nothing(berlin):
-    berlin.stage = "beta"
+def test_a_realm_unlisted_while_its_call_is_out_writes_nothing(berlin):
+    berlin.stage, berlin.votes = "beta", 3
     tick, call = _start(NOW + HOUR)
     publish_listing({"unlisted": True}, BERLIN, False, float(NOW + HOUR))
     _finish(tick, call, {BERLIN: berlin})
 
-    assert "stage_changed" not in _stored_kinds()
+    assert _stored_kinds() == ["realm_listed", "network_day"]
 
 
 def test_a_realm_gone_from_the_registry_is_no_longer_watched(berlin):
@@ -655,7 +814,19 @@ def test_realms_that_predate_the_feed_are_watched_after_an_upgrade():
     RealmRecord(id=TOKYO, name="Tokyo", created_at=0.0, listing_status="live", unlisted=True)
     activity_poll.watch_every_realm(NOW)
 
-    assert activity_poll.due_batch(NOW, 10) == [(BERLIN, ["status", "realm_numbers"])]
+    assert activity_poll.due_batch(NOW, 10) == [(BERLIN, ["status", "realm_numbers"]), (TOKYO, ["realm_numbers"])]
+    assert _feed() == []  # they are not new
+
+
+def test_a_realm_still_watched_as_listed_at_the_upgrade_starts_over_as_unlisted(berlin):
+    """A release that did not poll unlisted realms stopped watching one only at its next due time."""
+    RealmRecord[BERLIN].unlisted = True
+    berlin.votes = 5
+    activity_poll.watch_every_realm(NOW + 60)
+
+    assert _tick(NOW + 60, {BERLIN: berlin}) == []  # read no sooner than it was due
+    assert _tick(NOW + 6 * HOUR, {BERLIN: berlin}) == [(BERLIN, "realm_numbers")]  # a new baseline
+    assert _day_line() == []
 
 
 def test_every_realm_is_watched_after_an_upgrade_past_the_first_page():
