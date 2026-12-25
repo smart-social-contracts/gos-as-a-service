@@ -30,6 +30,42 @@ def registry():
     return module
 
 
+class _MemoryMap:
+    """A stable map's interface, in memory: what the listing details and the activity poller read and write."""
+
+    def __init__(self):
+        self.data = {}
+
+    def get(self, key):
+        return self.data.get(key)
+
+    def insert(self, key, value):
+        self.data[key] = value
+
+    def remove(self, key):
+        self.data.pop(key, None)
+
+    def items(self):
+        return list(self.data.items())
+
+    def len(self):
+        return len(self.data)
+
+
+@pytest.fixture(autouse=True)
+def _registry_maps():
+    """Every test starts with the listing details and the activity poller on empty maps of their own. Once
+    ``registry`` has imported main.py, both hold the canister's stable maps, which work only on the canister: a test
+    that registers or removes a realm must not depend on which tests ran before it. A test that sets maps of its own
+    does so after this."""
+    from api import activity_poll, listings
+
+    listings.init_details(_MemoryMap())
+    activity_poll.init_poll(_MemoryMap(), _MemoryMap())
+    activity_poll._in_flight.clear()
+    yield
+
+
 @pytest.fixture
 def installer():
     """The installer's real main.py, with every installer and registry row removed around the test."""
