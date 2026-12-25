@@ -226,7 +226,7 @@ either: realms-gos `scripts/cycleops/generate_csv.py` (the CycleOps CSV) and the
 
 | Method | Type | Role |
 |---|---|---|
-| `enqueue_deployment(manifest_json)` | update | Parse manifest, allocate job, return `job_id` (configured registry or controller only). For an order no controller made, the installer's own file registry, marketplace, realm registry and portal replace what the manifest names (the manifest's are kept only where nothing is configured) |
+| `enqueue_deployment(manifest_json)` | update | Parse manifest, allocate job, return `job_id` (configured registry or controller only). For an order no controller made, the installer's own file registry, marketplace, realm registry and portal replace what the manifest names (the manifest's are kept only where nothing is configured), and the network is a production name (`ic`, `production` or none) or the platform's own (`gos_environment`): any other becomes the platform's name on demo, test and local, and `ic` on production and staging |
 | `provision_via_casals(job_id)` | update (async) | Opt-in Casals stand provisioning (`InstallerConfig.provision_via_casals`) |
 | `report_canister_ready(…)` | update | Worker reports backend WASM installed (Casals or controller only; same for `report_frontend_verified`, `report_deployment_failure`, `take_pre_upgrade_snapshot`) |
 | `report_frontend_verified(…)` | update | Worker confirms frontend hash |

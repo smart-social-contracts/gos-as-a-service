@@ -340,10 +340,32 @@ def realm_unlisted_payload(realm_info: dict) -> dict:
     return {"step": "realm", "unlisted": True} if is_unlisted(realm_info) else {}
 
 
-def configured_over_manifest(manifest: dict, *, marketplace_id: str, registry_id: str, portal_url: str) -> None:
+# The platforms whose realms take the platform's own name for a network that is neither a production name nor that
+# name; on any other platform (production, staging) they take ic.
+OWN_NETWORK_PLATFORMS = ("demo", "test", "local")
+
+
+def platform_network(network, platform: str):
+    """The network a realm of an order no controller made records on ``platform`` (the installer's gos_environment):
+    the order's, when it is a production name or the platform's own name; else the platform's own name on demo, test
+    and local, and ic on any other platform. Without a platform, or for a network that is not text (refused before the
+    build), the order's as it is."""
+    if not platform or not isinstance(network, str):
+        return network
+    name = network.strip().lower()
+    if name in PRODUCTION_NETWORKS or name == platform:
+        return name
+    return platform if platform in OWN_NETWORK_PLATFORMS else "ic"
+
+
+def configured_over_manifest(manifest: dict, *, marketplace_id: str, registry_id: str, portal_url: str,
+                             platform: str = "") -> None:
     """What the installer has configured wins over what an order no controller made names: the marketplace and the
-    realm registry (at the top level, where it is written, and under ``infra``, where it is dropped), and the portal
-    of ``federation.portal_url``. The manifest's value is kept only where nothing is configured."""
+    realm registry (at the top level, where it is written, and under ``infra``, where it is dropped), the portal of
+    ``federation.portal_url``, and the network, which ``platform`` decides (``platform_network``). The manifest's
+    value is kept only where nothing is configured."""
+    if "network" in manifest:
+        manifest["network"] = platform_network(manifest["network"], platform)
     infra = manifest.get("infra") if isinstance(manifest.get("infra"), dict) else {}
     for key, configured in (("marketplace_canister_id", marketplace_id), ("realm_registry_canister_id", registry_id)):
         if configured:

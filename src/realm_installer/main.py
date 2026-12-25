@@ -116,6 +116,7 @@ from bootstrap import (
 from version_http import version_http_response
 import packages_lock
 from installer_config import (
+    configured_gos_environment,
     configured_subnet_types,
     InstallerConfig,
     apply_installer_config,
@@ -2324,8 +2325,9 @@ def enqueue_deployment(manifest_json: text) -> Async[ResultEnqueue]:
             cfg = _config()
             configured_over_manifest(
                 manifest, marketplace_id=configured_marketplace_id(), registry_id=(cfg.registry_principal or "").strip(),
-                portal_url=(cfg.portal_url or "").strip().rstrip("/"),
+                portal_url=(cfg.portal_url or "").strip().rstrip("/"), platform=configured_gos_environment(),
             )
+            network = manifest.get("network", "")  # the job keeps the network its realm records
         if not caller_is_controller and not names_only_own_canisters(
             named_ids=canister_ids,
             own_canister_ids=canisters_of_requester(list(DeploymentJob.instances()), requester),
