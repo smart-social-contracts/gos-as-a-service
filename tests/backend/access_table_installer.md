@@ -37,7 +37,7 @@ decided.
 | cancel_deployment | refused | refused | refused | refused | allowed | refused | allowed | the configured registry or a controller (AGENTS.md) |
 | finalize_deployment | refused | refused | refused | refused | refused | refused | allowed | controller only |
 | delete_deployment_job | refused | refused | allowed | refused | refused | refused | refused | a failed job: its owner only |
-| list_abandoned_stands | refused | refused | refused | refused | refused | refused | allowed | controller only: the stands of deleted jobs |
+| list_abandoned_stands | refused | refused | refused | refused | refused | refused | allowed | controller only: the stands of deleted jobs, and of failed ones |
 | destroy_realm_job | refused | refused | open Q2: code fails | refused | refused | refused | refused | an alpha realm: its owner only; the conductor refuses (Q2) |
 | report_deployment_failure | refused | refused | refused | refused | refused | allowed | allowed | Casals or a controller (AGENTS.md) |
 | configure | refused | refused | refused | refused | refused | refused | allowed | controller only |

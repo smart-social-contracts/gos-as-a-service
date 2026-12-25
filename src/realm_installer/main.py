@@ -81,7 +81,9 @@ from manifest_access import (
 )
 from bootstrap import (
     branding_payload,
+    federation_slug,
     named_realm,
+    registered_name,
     problem_before_build,
     build_enter_setup_candid,
     enter_setup_args,
@@ -789,7 +791,7 @@ def schedule_registration(job_id_val: str):
                 return
             manifest = json.loads(j.manifest_json or "{}")
             realm_info = manifest.get("realm", {})
-            realm_name = realm_info.get("display_name") or realm_info.get("name", "")
+            realm_name = registered_name(manifest)
             manifest_ids = manifest.get("canister_ids", {})
             backend_id = j.backend_canister_id or manifest_ids.get("backend", "")
             frontend_id = j.frontend_canister_id or manifest_ids.get("frontend", "")
@@ -806,30 +808,34 @@ def schedule_registration(job_id_val: str):
             # The wizard never asks for the name, and launch refuses a nameless
             # realm, so naming it here is part of the install: a failure stops
             # registration and the credit settlement.
-            # Tokens and branding are the wizard's to finish, so those stay
-            # warnings. The founder and the canister ids were set by the deploy
-            # task's setup_install / setup_infrastructure steps.
+            # Tokens, branding and the slug are the wizard's to finish, so those
+            # stay warnings, whatever the manifest holds. The founder and the
+            # canister ids were set by the deploy task's setup_install /
+            # setup_infrastructure steps.
             if backend_id and uses_realms_bootstrap(manifest):
-                if realm_info:
-                    identity = realm_identity_payload(named_realm(manifest))
-                    if not (identity.get("name") or "").strip():
-                        raise RuntimeError(
-                            "the realm has no name (realm.display_name, realm.name, "
-                            "or manifest name); the founder cannot open a nameless realm"
-                        )
-                    _reply, name_error = yield from _realm_call(backend_id, "setup_step", identity)
-                    if name_error:
-                        raise RuntimeError(f"setup_step realm (name) failed: {name_error[:500]}")
-                    jlog(job_id_val).info(f"setup_step realm: name={identity.get('name')}")
-                    realm_name = identity.get("name") or realm_name
-                    unlisted = realm_unlisted_payload(realm_info)
-                    if unlisted:
-                        yield from _realm_setup_step_logged(
-                            job_id_val, backend_id, unlisted,
-                            "unlisted (if this release refuses it, the registry still leaves the realm out)",
-                        )
+                identity = realm_identity_payload(named_realm(manifest))
+                if not (identity.get("name") or "").strip():
+                    raise RuntimeError(
+                        "the realm has no name (realm.display_name, realm.name, "
+                        "or manifest name); the founder cannot open a nameless realm"
+                    )
+                _reply, name_error = yield from _realm_call(backend_id, "setup_step", identity)
+                if name_error:
+                    raise RuntimeError(f"setup_step realm (name) failed: {name_error[:500]}")
+                jlog(job_id_val).info(f"setup_step realm: name={identity.get('name')}")
+                realm_name = identity.get("name") or realm_name
+                unlisted = realm_unlisted_payload(realm_info)
+                if unlisted:
+                    yield from _realm_setup_step_logged(
+                        job_id_val, backend_id, unlisted,
+                        "unlisted (if this release refuses it, the registry still leaves the realm out)",
+                    )
 
-                tokens = tokens_payload(configured_nft_canister_id(), configured_shared_tokens())
+                try:
+                    tokens = tokens_payload(configured_nft_canister_id(), configured_shared_tokens())
+                except Exception as e:
+                    jlog(job_id_val).error(f"tokens not set (non-fatal): {e}")
+                    tokens = {}
                 if tokens:
                     yield from _realm_setup_step_logged(
                         job_id_val, backend_id, tokens,
@@ -840,9 +846,13 @@ def schedule_registration(job_id_val: str):
                 # The portal uploaded the user's logo/background straight into
                 # the file registry (signed by the user's II); the realm links
                 # to them where the registry serves them.
-                branding = branding_payload(
-                    manifest.get("branding") or {}, _resolve_file_registry_canister_id(manifest),
-                )
+                try:
+                    branding = branding_payload(
+                        manifest.get("branding") or {}, _resolve_file_registry_canister_id(manifest),
+                    )
+                except Exception as e:  # a job stored before its manifest's branding was checked
+                    jlog(job_id_val).error(f"branding not set (non-fatal): {e}")
+                    branding = {}
                 if branding:
                     done = yield from _realm_setup_step_logged(
                         job_id_val, backend_id, branding, "branding from the file registry",
@@ -861,8 +871,7 @@ def schedule_registration(job_id_val: str):
             # Claim the federation slug so the portal page in the injected
             # portal_url resolves (portal-first login depends on it). Must run
             # after register_realm — claim_slug requires the RealmRecord.
-            fed = manifest.get("federation") or {}
-            slug = (fed.get("slug") or "").strip()
+            slug = federation_slug(manifest)
             if slug and backend_id and frontend_id:
                 try:
                     claim_arg = build_claim_slug_args(
@@ -2189,16 +2198,20 @@ def _recorded_stand(canister_ids: dict) -> str:
     return ""
 
 
+def _stand_of_job(job) -> str:
+    """The Casals stand the job provisions into, as its manifest keeps it, or ""."""
+    try:
+        return str((json.loads(job.manifest_json or "{}").get("casals") or {}).get("stand") or "")
+    except ValueError:
+        return ""
+
+
 def _remember_deleted_job(job) -> None:
     """Keep what the limit and an operator need of ``job`` before its row goes (``DeletedJob``)."""
-    try:
-        stand = ((json.loads(job.manifest_json or "{}").get("casals") or {}).get("stand") or "")
-    except ValueError:
-        stand = ""
     label = public_job_label(job.name or "")
     if DeletedJob["name", label] is None:
         DeletedJob(name=label, requester=(job.caller_principal or "")[:64], status=(job.status or "")[:32],
-                   stand=str(stand)[:128], backend_canister_id=(job.backend_canister_id or "")[:64],
+                   stand=_stand_of_job(job)[:128], backend_canister_id=(job.backend_canister_id or "")[:64],
                    failed_at=int(job.completed_at or job.created_at or 0), deleted_at=now_s())
     kept = sorted(DeletedJob.instances(), key=lambda d: int(d.deleted_at or 0))
     for old in kept[:max(0, len(kept) - _DELETED_JOBS_KEPT)]:
@@ -2661,17 +2674,26 @@ def cancel_deployment(job_id: text) -> ResultJobCancel:
 
 @query
 def list_abandoned_stands() -> text:
-    """Controller-only: the stands of jobs their owners deleted, newest first (``stand``, ``job``, ``requester``,
-    ``status``, ``backend_canister_id``, ``failed_at``, ``deleted_at``). Nothing removes such a stand."""
+    """Controller-only: the stands no finished realm uses, newest first (``stand``, ``job``, ``requester``,
+    ``status``, ``backend_canister_id``, ``failed_at``, ``deleted_at``): those of jobs their owners deleted, and those
+    a failed or cancelled job built for itself (``deleted_at`` 0), whose realm may hold its founder's rights while
+    the job's credits were given back. Nothing removes such a stand; a retry that completes takes it off the list."""
     if not ic.is_controller(ic.caller()):
         return json.dumps({"success": False, "error": "unauthorized: controller only"})
-    rows = sorted(DeletedJob.instances(), key=lambda d: int(d.deleted_at or 0), reverse=True)
-    return json.dumps({"success": True, "stands": [
+    rows = [
         {"stand": d.stand or "", "job": d.name or "", "requester": d.requester or "", "status": d.status or "",
          "backend_canister_id": d.backend_canister_id or "", "failed_at": int(d.failed_at or 0),
          "deleted_at": int(d.deleted_at or 0)}
-        for d in rows if d.stand
-    ]})
+        for d in DeletedJob.instances() if d.stand
+    ]
+    rows += [
+        {"stand": _stand_of_job(j), "job": public_job_label(j.name or ""), "requester": j.caller_principal or "",
+         "status": j.status or "", "backend_canister_id": j.backend_canister_id or "",
+         "failed_at": int(j.completed_at or j.created_at or 0), "deleted_at": 0}
+        for j in _jobs_with_status(*_JOB_DELETABLE_STATUSES) if (j.stand_claim or "") == "created"
+    ]
+    rows.sort(key=lambda r: r["deleted_at"] or r["failed_at"], reverse=True)
+    return json.dumps({"success": True, "stands": rows})
 
 
 @update

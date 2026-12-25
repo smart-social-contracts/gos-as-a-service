@@ -70,6 +70,103 @@ def test_what_would_fail_after_the_stand_is_refused_before_one_exists(
 
 
 @pytest.mark.parametrize(
+    "fields, message",
+    [
+        ({"branding": "x"}, "branding is not an object"),
+        ({"branding": {"namespace": 5, "files": {}}}, "branding.namespace is not text"),
+        (
+            {"branding": {"file_registry_canister_id": ["a"]}},
+            "branding.file_registry_canister_id is not text",
+        ),
+        (
+            {"branding": {"namespace": "n", "files": {"/custom/logo.png": 7}}},
+            "branding.files is not an object of texts",
+        ),
+        (
+            {"branding": {"namespace": "n", "files": "logo.png"}},
+            "branding.files is not an object of texts",
+        ),
+        ({"federation": "x"}, "federation is not an object"),
+        ({"federation": {"slug": 5}}, "federation.slug is not text"),
+        (
+            {"federation": {"slug": "cove", "portal_url": 5}},
+            "federation.portal_url is not text",
+        ),
+        ({"realm_registry_canister_id": 1}, "realm_registry_canister_id is not text"),
+        ({"marketplace_canister_id": 1}, "marketplace_canister_id is not text"),
+        ({"infra": "x"}, "infra is not an object"),
+        (
+            {"infra": {"marketplace_canister_id": 1}},
+            "infra.marketplace_canister_id is not text",
+        ),
+        ({"network": 5}, "network is not text"),
+    ],
+)
+def test_a_field_read_after_the_build_is_checked_before_a_canister_exists(
+    installer, fields, message
+):
+    sim = simulate(installer, realms=1, manifest_fields=fields)
+
+    assert refused(sim, f"{message}: nothing was built"), sim.refused
+    assert list(installer.DeploymentJob.instances()) == []
+    assert stand_creates(sim) == [] and sim.settlements == {}
+
+
+def test_every_gos_needs_a_name_the_registry_lists_it_under(installer):
+    sim = simulate(
+        installer,
+        realms=1,
+        realm_fields={"name": ""},
+        manifest_fields={"gos": {"implementation": "monad-gos"}},
+    )
+
+    assert refused(sim, "the realm has no name"), sim.refused
+    assert stand_creates(sim) == []
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"branding": "x"},
+        {"branding": {"namespace": "n", "files": "logo.png"}},
+        {"federation": "x"},
+        {"federation": {"slug": 5}},
+    ],
+)
+def test_a_job_stored_before_its_manifest_was_checked_completes_without_the_optional_steps(
+    installer, monkeypatch, fields
+):
+    monkeypatch.setattr(installer, "problem_before_build", lambda *_args: "")
+    sim = simulate(installer, realms=1, manifest_fields=fields)
+
+    (job,) = installer.DeploymentJob.instances()
+    assert job.status == "completed", job.error
+    assert sim.settlements[job.name] == ["succeeded"]
+    assert not [c for c in sim.calls if c.method == "claim_slug"]
+
+
+def test_a_realm_named_by_the_manifests_name_alone_is_named_and_listed_by_it(
+    installer,
+):
+    sim = simulate(
+        installer, realms=1, manifest_fields={"realm": {}, "name": "Quiet Cove"}
+    )
+
+    (job,) = installer.DeploymentJob.instances()
+    assert job.status == "completed", job.error
+    named = [
+        json.loads(c.args[1])
+        for c in sim.calls
+        if c.method == "run"
+        and c.args[0] == "setup_step"
+        and '"step": "realm"' in c.args[1]
+    ]
+    assert [n["name"] for n in named] == ["Quiet Cove"]
+    (registered,) = [c for c in sim.calls if c.method == "register_realm"]
+    assert registered.args[0] == "Quiet Cove"
+
+
+@pytest.mark.parametrize(
     "realm", [{"display_name": "Quiet Cove", "name": ""}, {"name": "Quiet Cove"}]
 )
 def test_a_named_realm_is_deployed(installer, realm):
@@ -337,6 +434,47 @@ def test_deleting_failed_jobs_gives_no_turn_back_and_leaves_their_stands_for_an_
         and s["deleted_at"]
         for s in listed
     )
+
+
+def test_the_stand_a_failed_job_built_is_listed_for_an_operator_until_a_retry_completes(
+    installer,
+):
+    def fail_the_second_before_its_stand():
+        (second,) = [
+            j
+            for j in installer.DeploymentJob.instances()
+            if j.caller_principal == f"{FOUNDER}-1"
+        ]
+        installer._fail_job(second, "the conductor did not answer")
+
+    sim = simulate(
+        installer,
+        realms=2,
+        realm_refuses=fails_its_bootstrap,
+        setup=lambda sim: sim.at(4, fail_the_second_before_its_stand),
+    )
+    first, second = sorted(
+        installer.DeploymentJob.instances(), key=lambda j: j.caller_principal
+    )
+    assert (first.status, second.status) == ("failed", "failed")
+    assert len(sim.stands) == 1  # the second failed before it had one
+    sim.is_controller = lambda _principal: True
+
+    (listed,) = json.loads(installer.list_abandoned_stands())["stands"]
+    assert listed["stand"] == next(iter(sim.stands))
+    assert listed["job"] == installer.public_job_label(first.name)
+    assert (listed["requester"], listed["status"]) == (ONE, "failed")
+    assert listed["backend_canister_id"] == first.backend_canister_id
+    assert listed["failed_at"] and listed["deleted_at"] == 0
+
+    sim.is_controller = lambda _principal: False
+    sim.realm_refuses = None
+    sim.caller_id = ONE
+    sim.run(installer.retry_deployment(first.name))
+    sim.run_until(sim.t + 600)
+    assert installer.DeploymentJob["name", first.name].status == "completed"
+    sim.is_controller = lambda _principal: True
+    assert json.loads(installer.list_abandoned_stands())["stands"] == []
 
 
 def test_requests_sent_together_still_get_one_deployment_in_progress(installer):

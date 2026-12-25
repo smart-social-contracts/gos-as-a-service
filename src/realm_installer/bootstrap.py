@@ -242,22 +242,64 @@ def named_realm(manifest: dict) -> dict:
     return named
 
 
+def registered_name(manifest: dict):
+    """The name the realm gets and the registry lists it under (``named_realm``); not checked."""
+    named = named_realm(manifest)
+    return named.get("display_name") or named.get("name", "")
+
+
+# What the installer reads of a manifest once the stand is built (the deploy task and registration), as text or as an
+# object. Anything else there failed the job after its canisters existed, so it is refused before.
+_TEXTS_READ_AFTER_BUILD = ("network", "realm_registry_canister_id", "marketplace_canister_id",
+                           "file_registry_canister_id")
+_OBJECTS_READ_AFTER_BUILD = {
+    "infra": ("marketplace_canister_id", "file_registry_canister_id"),
+    "federation": ("slug", "portal_url"),
+    "branding": ("namespace", "file_registry_canister_id"),
+}
+
+
+def _shape_problem(manifest: dict) -> str:
+    """Which field the installer reads after the build is neither absent nor of the kind it reads, or ""."""
+    for field in _TEXTS_READ_AFTER_BUILD:
+        if manifest.get(field) is not None and not isinstance(manifest[field], str):
+            return f"{field} is not text"
+    for block, texts in _OBJECTS_READ_AFTER_BUILD.items():
+        value = manifest.get(block)
+        if value is None:
+            continue
+        if not isinstance(value, dict):
+            return f"{block} is not an object"
+        for field in texts:
+            if value.get(field) is not None and not isinstance(value[field], str):
+                return f"{block}.{field} is not text"
+    files = (manifest.get("branding") or {}).get("files")
+    if files is not None and not (isinstance(files, dict) and all(isinstance(v, str) for v in files.values())):
+        return "branding.files is not an object of texts"
+    return ""
+
+
 def problem_before_build(manifest: dict, manifest_json: str) -> str:
     """Why a deployment would fail once its stand is built, found before any canister exists, or "": a manifest
-    longer than a job keeps, or a Realms GOS realm with no name, a name of more than NAME_MAX characters, or texts
-    that are not text (the realm refuses them when the installer names it)."""
+    longer than a job keeps, a field the installer reads after the build that is not text or an object as it reads
+    it (``_shape_problem``), a realm with no name or a name of more than NAME_MAX characters (the registry lists every
+    realm by its name), or on Realms GOS texts that are not text (the realm refuses them when the installer names
+    it)."""
     if len(manifest_json) > MANIFEST_MAX:
         return (f"the deployment's manifest is {len(manifest_json)} characters; a deployment keeps at most "
                 f"{MANIFEST_MAX}: nothing was built")
-    if not uses_realms_bootstrap(manifest):
-        return ""
-    identity = realm_identity_payload(named_realm(manifest))
-    name = identity["name"]
+    shape = _shape_problem(manifest)
+    if shape:
+        return f"{shape}: nothing was built"
+    name = registered_name(manifest)
     if not isinstance(name, str) or not name.strip():
         return ("the realm has no name (realm.display_name, realm.name, or the manifest's name): "
                 "nothing was built")
     if len(name) > NAME_MAX:
         return f"the realm's name is {len(name)} characters; at most {NAME_MAX}: nothing was built"
+    if not uses_realms_bootstrap(manifest):
+        return ""
+    identity = realm_identity_payload(named_realm(manifest))
     for field in ("manifesto", "welcome_message"):
         if not isinstance(identity[field], str):
             return f"realm.{field} is not text: nothing was built"
@@ -293,6 +335,13 @@ def realm_unlisted_payload(realm_info: dict) -> dict:
     that a release whose realm does not know the setting refuses only this step: the registry was told at registration
     (``registration_ids_json``) and keeps the realm out of the directory anyway."""
     return {"step": "realm", "unlisted": True} if is_unlisted(realm_info) else {}
+
+
+def federation_slug(manifest: dict) -> str:
+    """The slug the manifest's ``federation`` asks for, or "" when it names none as text."""
+    federation = manifest.get("federation")
+    slug = federation.get("slug") if isinstance(federation, dict) else None
+    return slug.strip() if isinstance(slug, str) else ""
 
 
 def registration_ids_json(frontend_id: str, backend_id: str, realm_info: dict) -> str:
