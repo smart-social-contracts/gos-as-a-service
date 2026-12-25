@@ -79,3 +79,11 @@ def test_the_longest_message_is_stored_whole_in_every_language(platform):
 
 def test_the_languages_are_the_portals():
     assert sorted(LANGUAGES) == sorted(name[: -len(".json")] for name in os.listdir(_LOCALES))
+
+
+def test_the_log_names_the_languages_set_and_not_their_words(platform, monkeypatch):
+    lines = []
+    monkeypatch.setattr(platform.logger, "info", lambda line, *args, **kwargs: lines.append(line))
+    _set(platform, {"es": "Mantenimiento esta noche.", "en": "Maintenance tonight."})
+    _set(platform, {})
+    assert lines == ["Alpha message set for: en, es", "Alpha message set for: none, the portal shows its own"]

@@ -1486,8 +1486,9 @@ def set_alpha_message(args: text) -> text:
             return json.dumps({"success": False, "error": "Only controllers can change the Alpha message"})
         from core.alpha_message import get_alpha_message, parse_alpha_message, store_alpha_message
 
-        store_alpha_message(parse_alpha_message(json.loads(args)))
-        logger.info(f"set_alpha_message: {args}")
+        messages = parse_alpha_message(json.loads(args))
+        store_alpha_message(messages)
+        logger.info(f"Alpha message set for: {', '.join(sorted(messages)) or 'none, the portal shows its own'}")
         return json.dumps({"success": True, "alpha_message": get_alpha_message()})
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)})

@@ -41,7 +41,7 @@ def parse_alpha_message(value) -> dict:
 def store_alpha_message(messages: dict) -> None:
     """Replace the stored setting with *messages*, as ``parse_alpha_message`` returns it."""
     for language in LANGUAGES:
-        row, text = RegistryConfig[_key(language)], messages.get(language)
+        row, text = RegistryConfig["key", _key(language)], messages.get(language)
         if text and row:
             row.value = text
         elif text:
@@ -52,5 +52,5 @@ def store_alpha_message(messages: dict) -> None:
 
 def get_alpha_message() -> dict:
     """The message by language, ``{}`` for the portal's own."""
-    rows = {language: RegistryConfig[_key(language)] for language in LANGUAGES}
+    rows = {language: RegistryConfig["key", _key(language)] for language in LANGUAGES}
     return {language: row.value for language, row in rows.items() if row and row.value}
