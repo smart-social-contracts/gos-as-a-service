@@ -40,6 +40,9 @@ class MockStorage:
     def keys(self):
         return self.data.keys()
 
+    def len(self):  # StableBTreeMap.len
+        return len(self.data)
+
 
 @pytest.fixture(scope="session", autouse=True)
 def _mock_database():

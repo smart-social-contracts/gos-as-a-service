@@ -15,10 +15,15 @@ The last answers live in another (``snapshots``), read only for the realms polle
 controller (``set_config``).
 
 Any canister can register itself as a realm, so what one realm can make the registry hold is bounded: one call at a
-time (``_in_flight``), a reply of at most REPLY_MAX characters, and a kept answer of short texts (``_short``), counts
-from 0 to COUNT_MAX, and the department names of a realm with at most DEPARTMENTS_MAX departments, which fits the
-snapshot map's rows. A realm with more departments has them neither kept nor compared: a cut list would show the
-names cut off as removed.
+time (``_in_flight``), a reply of at most STATUS_REPLY_MAX bytes to ``status`` and REPLY_MAX to ``realm_numbers``, and
+a kept answer of short texts (``_short``), counts from 0 to COUNT_MAX, and the department names of a realm with at most
+DEPARTMENTS_MAX departments, which fits the snapshot map's rows. A realm with more departments has them neither kept nor
+compared: a cut list would show the names cut off as removed.
+
+What the registry pays for the replies is bounded too. A reply above its cap is paid for before it can be measured, so
+each one is a strike against the realm: its reads then wait 2, then 4 times their interval, and from STRIKES_MAX on
+DROPPED_S. A realm's due times outlive its listing: unlisted, removed or listed again, it is read no sooner than they
+say, and they go once they are due (``_polled``). At most WATCHED_MAX realms are watched, and a tick reads ``batch``.
 
 Limit: a realm's call has no deadline (basilisk has no bounded-wait calls yet). A realm that never answers holds one
 call context open until the registry is next upgraded, which empties ``_in_flight``; and a canister with an open call
@@ -46,8 +51,14 @@ logger = get_logger("activity_poll")
 
 READS = ("status", "realm_numbers")
 # Above the largest reply a realm sends within realms-gos's own limits: 1,000 zones (its ZONES_MAX) with 80-character
-# names in a non-Latin script, escaped, come to about 525,000 characters.
+# names in a non-Latin script, escaped, come to about 525,000 characters, each one byte.
 REPLY_MAX = 600_000
+# A status reply is one record: version, stage and a name of at most 128 characters.
+STATUS_REPLY_MAX = 10_000
+_REPLY_MAX = {"status": STATUS_REPLY_MAX, "realm_numbers": REPLY_MAX}
+STRIKES_MAX = 3
+DROPPED_S = 30 * 86_400
+WATCHED_MAX = 1_000
 # 53 texts of 128 characters (status, departments) at 4 bytes each fit a snapshot row (32,000 bytes) with room.
 DEPARTMENTS_MAX = 50
 COUNT_MAX = 10**9
@@ -130,13 +141,19 @@ def realm_gone(record, now: int) -> None:
 
 
 def watch(realm_id: str, now: int) -> None:
-    """Poll this realm from now on; both reads are due at once."""
-    if _due.get(realm_id) is None:
-        _due.insert(realm_id, f"{now} {now}")
+    """Poll this realm from now on; both reads are due at once, unless its due times are still kept (``forget``), or
+    WATCHED_MAX realms are watched already."""
+    if _due.get(realm_id) is not None:
+        return
+    if _due.len() >= WATCHED_MAX:
+        logger.warning(f"activity: {WATCHED_MAX} realms are watched already; {realm_id} is not")
+        return
+    _due.insert(realm_id, f"{now} {now}")
 
 
 def forget(realm_id: str) -> None:
-    _due.remove(realm_id)
+    """The realm left the feed: its kept answers go, so that it starts from a new baseline if it comes back. Its due
+    times stay until they are due."""
     _snapshots.remove(realm_id)
 
 
@@ -182,14 +199,17 @@ def poll_tick(now: int, read):
     for realm_id, reads in batch:
         if not _polled(realm_id):
             continue
-        answers = {}
+        answers, oversized = {}, False
         _in_flight.add(realm_id)
         try:
             for name in reads:
-                answers[name] = yield from _ask(read, realm_id, name)
+                answers[name], over = yield from _ask(read, realm_id, name)
+                oversized = oversized or over
         finally:
             _in_flight.discard(realm_id)
         try:
+            if oversized:
+                _strike(realm_id, now, settings)
             _keep(realm_id, answers, now)
         except Exception as e:
             logger.error(f"activity: {realm_id}: {e}")
@@ -197,21 +217,50 @@ def poll_tick(now: int, read):
 
 def _polled(realm_id: str) -> bool:
     """Whether to call the realm. One the feed no longer shows (gone from the registry, or unlisted) stops being
-    watched; listed again, it is watched from a new baseline (``listing_changed``)."""
+    watched, its due times with it; listed again, it is watched from a new baseline (``listing_changed``)."""
     if activity.shows(RealmRecord["id", realm_id]):
         return True
     forget(realm_id)
+    _due.remove(realm_id)
     return False
 
 
 def _ask(read, realm_id: str, name: str):
-    """Generator: the realm's answer to the read ``name``, or None when there is none to keep."""
+    """Generator: ``(answer, oversized)``: the realm's answer to the read ``name``, or None when there is none to keep,
+    and whether the reply was above the read's cap."""
     try:
         result = yield read(realm_id, name)
-        return parse_answer(name, result)
     except Exception as e:
         logger.warning(f"activity: {realm_id} {name}: {e}")
-        return None
+        return None, False
+    if _reply_bytes(result) > _REPLY_MAX[name]:
+        logger.warning(f"activity: {realm_id} {name}: the reply is above {_REPLY_MAX[name]} bytes")
+        return None, True
+    try:
+        return parse_answer(name, result), False
+    except Exception as e:
+        logger.warning(f"activity: {realm_id} {name}: {e}")
+        return None, False
+
+
+def _reply_bytes(result) -> int:
+    text = result.get("Ok") if isinstance(result, dict) else result
+    return len(text.encode("utf-8", "surrogatepass")) if isinstance(text, str) else 0
+
+
+def _strike(realm_id: str, now: int, settings: dict) -> None:
+    """One more strike against a realm whose reply was above its cap: both reads are due again after their interval
+    times two to the strikes, or DROPPED_S from STRIKES_MAX on."""
+    times, strikes = _due_row(realm_id, now)
+    strikes += 1
+    times["status"] = now + _interval(settings["status_every"], strikes)
+    times["realm_numbers"] = now + _interval(settings["numbers_every"], strikes)
+    _write_due_row(realm_id, times, strikes)
+    logger.warning(f"activity: {realm_id}: strike {strikes} of {STRIKES_MAX}")
+
+
+def _interval(every: int, strikes: int) -> int:
+    return DROPPED_S if strikes >= STRIKES_MAX else every * 2**strikes
 
 
 def _keep(realm_id: str, answers: dict, now: int) -> None:
@@ -238,14 +287,12 @@ def _keep(realm_id: str, answers: dict, now: int) -> None:
 
 
 def parse_answer(name: str, result):
-    """The fields the feed compares, from a ``read`` reply (an inter-canister result holding JSON text), or None
-    when the realm refused the read, answered something else, or more than REPLY_MAX characters."""
+    """The fields the feed compares, from a ``read`` reply (an inter-canister result holding JSON text, measured
+    against its cap before), or None when the realm refused the read or answered something else."""
     if isinstance(result, dict):
         if result.get("Err") is not None:
             return None
         result = result.get("Ok")
-    if len(result) > REPLY_MAX:
-        return None
     reply = json.loads(result)
     if not reply.get("ok"):
         return None
@@ -284,14 +331,26 @@ def _short(value) -> str:
 
 
 def _due_times(row: str) -> dict:
-    status_due, numbers_due = row.split()
+    status_due, numbers_due = row.split()[:2]
     return {"status": int(status_due), "realm_numbers": int(numbers_due)}
 
 
+def _due_row(realm_id: str, now: int) -> tuple:
+    """``(due times, strikes)`` of a realm: "<status due> <realm_numbers due>[ <strikes>]" (a row of a release before
+    strikes has none), or both due now and none for a realm with no row."""
+    row = _due.get(realm_id) or f"{now} {now}"
+    parts = row.split()
+    return _due_times(row), int(parts[2]) if len(parts) > 2 else 0
+
+
+def _write_due_row(realm_id: str, times: dict, strikes: int) -> None:
+    _due.insert(realm_id, f"{times['status']} {times['realm_numbers']}" + (f" {strikes}" if strikes else ""))
+
+
 def _move_due_times(realm_id: str, reads: list, now: int, settings: dict) -> None:
-    times = _due_times(_due.get(realm_id))
+    times, strikes = _due_row(realm_id, now)
     if "status" in reads:
-        times["status"] = now + settings["status_every"]
+        times["status"] = now + _interval(settings["status_every"], strikes)
     if "realm_numbers" in reads:
-        times["realm_numbers"] = now + settings["numbers_every"]
-    _due.insert(realm_id, f"{times['status']} {times['realm_numbers']}")
+        times["realm_numbers"] = now + _interval(settings["numbers_every"], strikes)
+    _write_due_row(realm_id, times, strikes)

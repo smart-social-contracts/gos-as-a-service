@@ -40,6 +40,9 @@ class _Storage:
     def items(self):
         return list(self.data.items())
 
+    def len(self):  # StableBTreeMap.len
+        return len(self.data)
+
 
 class FakeRealm:
     """What a realm answers to read("status") and read("realm_numbers"). ``fails`` makes every call reject."""
@@ -261,8 +264,41 @@ def test_a_reply_over_the_cap_is_refused(berlin):
     assert "department_created" not in _kinds()
 
     berlin.zones = []
-    _tick(NOW + 12 * HOUR, {BERLIN: berlin})
+    _tick(NOW + 18 * HOUR, {BERLIN: berlin})  # read again after twice its interval: the refused reply was a strike
     assert "department_created" in _kinds()  # the refused reply left the baseline as it was
+
+
+def test_a_realm_whose_replies_are_over_their_cap_is_backed_off_then_dropped(berlin):
+    berlin.name = "B" * 20_000  # a status reply above STATUS_REPLY_MAX
+    status_reads = []
+    for hour in range(1, 31):
+        calls = _tick(NOW + hour * HOUR, {BERLIN: berlin})
+        status_reads += [hour for _, name in calls if name == "status"]
+
+    assert status_reads == [1, 3, 7]  # every hour, then two, then four; then dropped
+    assert _tick(NOW + 7 * HOUR + activity_poll.DROPPED_S - 60, {BERLIN: berlin}) == []
+    assert _tick(NOW + 7 * HOUR + activity_poll.DROPPED_S, {BERLIN: berlin}) != []
+    assert "realm_renamed" not in _stored_kinds()
+
+
+def test_a_realm_listed_again_or_registered_again_is_read_no_sooner_than_it_was_due(berlin):
+    publish_listing({"unlisted": True}, BERLIN, False, float(NOW + 60))
+    publish_listing({"unlisted": False}, BERLIN, False, float(NOW + 120))
+    assert _tick(NOW + 180, {BERLIN: berlin}) == []
+
+    mock_ic.caller.return_value = BERLIN
+    assert remove_registered_realm(BERLIN)["success"]
+    _register(BERLIN, "Berlin")
+    assert _tick(NOW + 300, {BERLIN: berlin}) == []
+
+    assert _tick(NOW + HOUR, {BERLIN: berlin}) == [(BERLIN, "status")]
+
+
+def test_at_most_a_thousand_realms_are_watched():
+    for i in range(1_005):
+        activity_poll.watch(f"realm-{i}", NOW)
+
+    assert len(activity_poll.due_batch(NOW, 2_000)) == 1_000
 
 
 def test_an_entry_that_fails_is_lost_once_and_the_others_are_written(berlin, monkeypatch):
