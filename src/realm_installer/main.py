@@ -2494,7 +2494,8 @@ def take_pre_upgrade_snapshot(args: text) -> Async[ResultTakeSnapshot]:
 
     Called by Casals or a controller before the backend WASM is installed.
     The snapshot is stored on the job so it can be loaded on failure or
-    deleted on success.
+    deleted on success. The ``backend_canister_id`` it is given is taken as the
+    job's, unchecked, because only Casals or a controller may call this.
     """
     try:
         params = json.loads(args)
