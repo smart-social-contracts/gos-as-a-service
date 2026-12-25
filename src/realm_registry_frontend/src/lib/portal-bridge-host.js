@@ -3,7 +3,8 @@ import { createQuarterVerifier } from '$lib/delegation-targets.js';
 import { createSessionHandover } from '$lib/session-handover.js';
 import { getIdentity } from '$lib/auth.js';
 import { CONFIG } from '$lib/config.js';
-import { portalPath, realmFrameOrigin } from '$lib/federation.js';
+import { realmFrameOrigin } from '$lib/federation.js';
+import { realmSubPath } from '$lib/realm-paths.js';
 
 const BRIDGE_VERSION = '1';
 
@@ -83,6 +84,11 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 				await handover.request(msg.payload);
 				break;
 			case 'auth:logout': {
+				// A realm may ask to sign the visitor out of the portal; the visitor decides.
+				const confirmed =
+					typeof window.confirm === 'function' &&
+					window.confirm('This realm asks to sign you out of the portal. Sign out?');
+				if (!confirmed) break;
 				handover.forget();
 				try {
 					const { logout } = await import('$lib/auth.js');
@@ -95,20 +101,13 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 				break;
 			}
 			case 'auth:open-login': {
-				const requested = msg.payload?.returnPath;
-				const path =
-					typeof requested === 'string' &&
-					requested.startsWith('/') &&
-					!requested.startsWith('//')
-						? requested
-						: '/join';
-				const returnTo = portalPath(realm.slug, path);
+				// Back to the realm's own pages only: the path is resolved, and anything outside /r/<slug>/ is its root.
+				const returnTo = realmSubPath(realm.slug, msg.payload?.returnPath || '/join');
 				window.location.assign(`/join?returnTo=${encodeURIComponent(returnTo)}`);
 				break;
 			}
 			case 'nav:push': {
-				const path = msg.payload?.path || '/';
-				const full = portalPath(realm.slug, path);
+				const full = realmSubPath(realm.slug, msg.payload?.path || '/');
 				// replace=true for auth redirects / initial sync so the back
 				// button doesn't trap users on /join after they land elsewhere.
 				if (msg.payload?.replace) {

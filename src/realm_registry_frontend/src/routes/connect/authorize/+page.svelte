@@ -89,7 +89,7 @@
         throw new Error(data?.error || `HTTP ${res.status}`);
       }
       phase = 'redirecting';
-      if (!followRedirect(data.redirect_to)) {
+      if (!followRedirect(data.redirect_to, window.location, info?.redirect_uri_host)) {
         return fail($_('mcpConsent.bad_redirect', {
           default: 'Your client gave a return address this page does not open. Nothing was sent to it.',
         }));

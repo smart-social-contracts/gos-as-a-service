@@ -140,3 +140,15 @@ test('the dashboard card tags an unlisted realm, and the deployment page says so
   const details = readFileSync(join(here, '../routes/my-dashboard/deployments/+page.svelte'), 'utf8');
   assert.match(details, /\{#if registryEntry && registryEntry\.unlisted !== null\}/);
 });
+
+test('a realm is linked only at an https address', async () => {
+	const { preferredVisitUrl, visitHref } = await import('./user-created-realms.js');
+	for (const bad of ['javascript:alert(1)', 'data:text/html,<script>x</script>', 'http://evil.example/', 'ftp://x/', ' ', 'gos.earth/r/x']) {
+		assert.equal(visitHref(bad), null, bad);
+	}
+	assert.equal(visitHref('https://gos.earth/r/agora/'), 'https://gos.earth/r/agora/');
+	assert.equal(visitHref('http://abc.localhost:8000/'), null, 'not while the portal runs elsewhere');
+	const deployment = { backend_canister_id: 'bkyz2-fmaaa-aaaaa-qaaaq-cai', realm_url: 'javascript:alert(1)' };
+	assert.equal(preferredVisitUrl(deployment, { id: deployment.backend_canister_id, url: 'javascript:alert(1)' }, 'data:text/html,x'), null);
+	assert.equal(preferredVisitUrl(deployment, { id: deployment.backend_canister_id, url: 'javascript:alert(1)' }, 'https://gos.earth/r/agora'), 'https://gos.earth/r/agora/');
+});

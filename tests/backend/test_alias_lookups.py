@@ -50,16 +50,24 @@ def clean_registry():
     mock_ic.caller.return_value = previous_caller
 
 
+# Each realm's frontend: a canister id of its own.
+FRONTENDS = {
+    "backend-first": "ryjl3-tyaaa-aaaaa-aaaba-cai",
+    "backend-second": "rrkah-fqaaa-aaaaa-aaaaq-cai",
+    "backend-owner": "r7inp-6aaaa-aaaaa-aaabq-cai",
+}
+
+
 def _register(backend_id: str):
     mock_ic.caller.return_value = backend_id
     assert register_realm_by_caller(
-        "Realm", frontend_canister_id=f"{backend_id}-frontend"
+        "Realm", frontend_canister_id=FRONTENDS[backend_id]
     )["success"]
 
 
 def _claim(slug: str, backend_id: str) -> dict:
     mock_ic.caller.return_value = INSTALLER
-    return claim_slug_by_caller(slug, f"{backend_id}-frontend", backend_id)
+    return claim_slug_by_caller(slug, FRONTENDS[backend_id], backend_id)
 
 
 def test_a_slug_of_digits_keeps_its_realm_once_that_row_number_exists(clean_registry):
@@ -73,7 +81,7 @@ def test_a_slug_of_digits_keeps_its_realm_once_that_row_number_exists(clean_regi
 
     resolved = resolve_slug(digits)
     assert resolved["realm_id"] == "backend-first"
-    assert resolved["frontend_canister_id"] == "backend-first-frontend"
+    assert resolved["frontend_canister_id"] == FRONTENDS["backend-first"]
     mark_pretty_hostname_status(digits, "live", is_controller=True)
     assert SlugRecord["slug", "second-realm"].pretty_hostname_status == "pending"
 

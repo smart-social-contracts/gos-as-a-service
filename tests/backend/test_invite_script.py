@@ -159,7 +159,7 @@ def test_smtp_login_error_becomes_a_fatal_exit(monkeypatch):
         def __init__(self, *args, **kwargs):
             pass
 
-        def starttls(self):
+        def starttls(self, context=None):
             pass
 
         def login(self, user, password):

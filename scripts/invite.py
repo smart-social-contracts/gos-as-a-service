@@ -22,6 +22,7 @@ import os
 import re
 import secrets
 import smtplib
+import ssl
 import subprocess
 import sys
 import time
@@ -131,12 +132,14 @@ def compose_email(to: str, code: str, credits: int, expires_at: int, portal: str
 def open_mail_server():
     """Connect and log in. A failure here is fatal before any code is created."""
     host, port = os.environ["SMTP_HOST"], int(os.environ["SMTP_PORT"])
+    # The server's certificate is checked against the system's trust store and the host name.
+    context = ssl.create_default_context()
     try:
         if port == 465:
-            server = smtplib.SMTP_SSL(host, port, timeout=30)
+            server = smtplib.SMTP_SSL(host, port, timeout=30, context=context)
         else:
             server = smtplib.SMTP(host, port, timeout=30)
-            server.starttls()
+            server.starttls(context=context)
         server.login(os.environ["SMTP_USER"], os.environ["SMTP_PASSWORD"])
     except (OSError, smtplib.SMTPException) as error:
         raise SystemExit(f"SMTP login failed, no code was created: {error}")

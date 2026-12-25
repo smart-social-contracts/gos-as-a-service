@@ -1,6 +1,7 @@
 import json
 
 from core.env_config import get_portal_url, is_installer
+from api.listings import is_canister_text
 from core.models import RealmRecord, SlugRecord, RegistryConfig
 from _cdk import ic
 from ic_python_logging import get_logger
@@ -119,6 +120,9 @@ def claim_slug_by_caller(
         frontend_id = (realm.frontend_canister_id or "").strip()
     if not frontend_id:
         return {"success": False, "error": "frontend_canister_id required"}
+    # The portal frames this canister and hands it the visitor's session: it is a canister id, nothing else.
+    if not is_canister_text(frontend_id):
+        return {"success": False, "error": "frontend_canister_id must be a canister id"}
 
     existing = SlugRecord["slug", normalized]
     if existing and existing.realm_id != backend_id:

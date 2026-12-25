@@ -53,12 +53,13 @@ jobs:
           # ISO 8601 UTC stamp for the GET /version endpoint (gos-as-a-service#39)
           BUILT_AT_ISO="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
           echo "${TAG}" > version.txt
+          # The library versions first: their placeholders end in VERSION_PLACEHOLDER, which the loop below replaces.
+          sed -i "s/BASILISK_VERSION_PLACEHOLDER/0.14.2/g; s/IC_PYTHON_DB_VERSION_PLACEHOLDER/0.12.0/g; s/IC_PYTHON_LOGGING_VERSION_PLACEHOLDER/0.3.4/g" \
+            src/realm_registry_backend/api/status.py
           for f in src/realm_registry_backend/api/status.py src/realm_installer/main.py \
                    src/realm_installer/version_http.py; do
             sed -i "s/VERSION_PLACEHOLDER/${TAG}/g; s/COMMIT_HASH_PLACEHOLDER/${COMMIT}/g; s/COMMIT_DATETIME_PLACEHOLDER/${NOW}/g; s/BUILT_AT_ISO_PLACEHOLDER/${BUILT_AT_ISO}/g" "$f"
           done
-          sed -i "s/BASILISK_VERSION_PLACEHOLDER/0.14.2/g; s/IC_PYTHON_DB_VERSION_PLACEHOLDER/0.12.0/g; s/IC_PYTHON_LOGGING_VERSION_PLACEHOLDER/0.3.4/g" \
-            src/realm_registry_backend/api/status.py
 
       # basilisk builds on BASILISK_TEMPLATE_WASM when that file exists: a copy checked against the sha256 in
       # scripts/basilisk_template.py, not the copy it would download itself.
@@ -114,10 +115,6 @@ jobs:
             -o "$GITHUB_WORKSPACE/realm_registry_frontend.tar.gz" \
             --manifest "$GITHUB_WORKSPACE/realm_registry_frontend.manifest.json")
           echo "Frontend bundle: $(stat -c%s realm_registry_frontend.tar.gz) bytes"
-          # Generates dist/version (GET /version asset) before packaging
-          npm run build --workspace=file_registry_frontend
-          tar czf file_registry_frontend.tar.gz -C src/file_registry_frontend/dist .
-          echo "File registry frontend tarball: $(stat -c%s file_registry_frontend.tar.gz) bytes"
 
       # So that a downloaded copy says which release it is: realm-registry-backend-v0.7.1.wasm.gz, and
       # realm-registry-backend-test-v0.7.1.wasm.gz for the test build. v0.7.0 and older keep the names they
@@ -127,8 +124,7 @@ jobs:
           for f in realm_registry_backend.wasm.gz realm_registry_backend-test.wasm.gz realm_registry_backend.did \
                    realm_installer.wasm.gz realm_installer.did \
                    realm_registry_frontend.tar.gz realm_registry_frontend.manifest.json \
-                   realm_registry_frontend-test.tar.gz realm_registry_frontend-test.manifest.json \
-                   file_registry_frontend.tar.gz; do
+                   realm_registry_frontend-test.tar.gz realm_registry_frontend-test.manifest.json; do
             stem="${f%%.*}"
             mv "$f" "${stem//_/-}-${GITHUB_REF_NAME}.${f#*.}"
           done
@@ -141,8 +137,7 @@ jobs:
                    "realm-registry-backend-$tag.did" \
                    "realm-installer-$tag.wasm.gz" "realm-installer-$tag.did" \
                    "realm-registry-frontend-$tag.tar.gz" "realm-registry-frontend-$tag.manifest.json" \
-                   "realm-registry-frontend-test-$tag.tar.gz" "realm-registry-frontend-test-$tag.manifest.json" \
-                   "file-registry-frontend-$tag.tar.gz"; do
+                   "realm-registry-frontend-test-$tag.tar.gz" "realm-registry-frontend-test-$tag.manifest.json"; do
             sha256sum "$f" >> checksums.txt
           done
           python3 - << 'PY' >> checksums.txt
@@ -177,7 +172,6 @@ jobs:
             realm-registry-frontend-${{ github.ref_name }}.manifest.json
             realm-registry-frontend-test-${{ github.ref_name }}.tar.gz
             realm-registry-frontend-test-${{ github.ref_name }}.manifest.json
-            file-registry-frontend-${{ github.ref_name }}.tar.gz
             checksums.txt
 
   release:
@@ -211,5 +205,4 @@ jobs:
             realm-registry-frontend-${{ github.ref_name }}.manifest.json
             realm-registry-frontend-test-${{ github.ref_name }}.tar.gz
             realm-registry-frontend-test-${{ github.ref_name }}.manifest.json
-            file-registry-frontend-${{ github.ref_name }}.tar.gz
             checksums.txt

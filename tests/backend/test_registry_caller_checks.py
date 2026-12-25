@@ -24,8 +24,8 @@ BILLING = "billing-principal"
 REALM = "realm-backend"
 OTHER_REALM = "other-realm-backend"
 STRANGER = "stranger-principal"
-FRONTEND = "realm-frontend"
-ATTACKER_FRONTEND = "attacker-frontend"
+FRONTEND = "bkyz2-fmaaa-aaaaa-qaaaq-cai"
+ATTACKER_FRONTEND = "bd3sg-teaaa-aaaaa-qaaba-cai"
 
 
 @pytest.fixture(autouse=True)
@@ -110,9 +110,9 @@ def test_a_controller_may_create_a_second_slug_for_a_realm():
 def test_claim_slug_defaults_the_realm_to_the_caller():
     _claimed_slug()
     _call_as(REALM)
-    assert claim_slug_by_caller("my-realm", "new-frontend")["success"]
+    assert claim_slug_by_caller("my-realm", "be2us-64aaa-aaaaa-qaabq-cai")["success"]
     assert SlugRecord["my-realm"].realm_id == REALM
-    assert SlugRecord["my-realm"].frontend_canister_id == "new-frontend"
+    assert SlugRecord["my-realm"].frontend_canister_id == "be2us-64aaa-aaaaa-qaabq-cai"
 
 
 def _claimed_slug():
@@ -135,8 +135,8 @@ def test_existing_slug_frontend_is_not_changed_by_the_installer():
 def test_existing_slug_frontend_is_changed_by_the_realm_or_a_controller(caller, controller):
     _claimed_slug()
     _call_as(caller, controller)
-    assert claim_slug_by_caller("my-realm", "new-frontend", REALM)["success"]
-    assert SlugRecord["my-realm"].frontend_canister_id == "new-frontend"
+    assert claim_slug_by_caller("my-realm", "be2us-64aaa-aaaaa-qaabq-cai", REALM)["success"]
+    assert SlugRecord["my-realm"].frontend_canister_id == "be2us-64aaa-aaaaa-qaabq-cai"
 
 
 def test_installer_may_reclaim_an_existing_slug_with_the_same_frontend():

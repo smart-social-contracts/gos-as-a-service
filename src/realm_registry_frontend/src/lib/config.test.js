@@ -158,3 +158,12 @@ test('resolvePortalBaseUrl is empty when this deployment declares no portal', ()
 	assert.equal(resolvePortalBaseUrl({}, undefined, {}), '');
 	assert.equal(resolvePortalBaseUrl({}, undefined, undefined), '');
 });
+
+test('the test build signs nobody in from a link while the runtime flags have not loaded', async () => {
+	const { iiBypassFrom } = await import('./test-mode-bypass.js');
+	assert.equal(iiBypassFrom(false, false, false), false, 'flags not loaded, no build setting: no bypass');
+	assert.equal(iiBypassFrom(false, true, false), false, 'a flag that did not load does not count');
+	assert.equal(iiBypassFrom(false, false, true), true, 'a build made for it');
+	assert.equal(iiBypassFrom(true, true, false), true);
+	assert.equal(iiBypassFrom(true, false, true), false, 'loaded flags decide');
+});

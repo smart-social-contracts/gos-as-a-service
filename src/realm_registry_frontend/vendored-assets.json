@@ -1,0 +1,33 @@
+{
+  "$comment": "Files the portal ships that were not built here: what each is and its sha256. scripts/check_vendored_assets.py compares them in CI.",
+  "assets": [
+    {
+      "path": "static/what-is-this/assets/d3-array.min.js",
+      "name": "d3-array",
+      "version": "3.2.4",
+      "from": "npm d3-array@3.2.4 dist/d3-array.min.js, unchanged",
+      "sha256": "80aa70d0cd17dabddf6d056494ea17926a45a69da8b7850220aace331bad671d"
+    },
+    {
+      "path": "static/what-is-this/assets/d3-geo.min.js",
+      "name": "d3-geo",
+      "version": "3.1.1",
+      "from": "npm d3-geo@3.1.1 dist/d3-geo.min.js, unchanged",
+      "sha256": "23e574f1e8d4716d622bce45356a379b66a277162b145f5f147e4c8daefb73d2"
+    },
+    {
+      "path": "static/what-is-this/assets/land-50m.js",
+      "name": "world-atlas land-50m",
+      "version": "2.0.2",
+      "from": "world-atlas@2.0.2 land-50m (Natural Earth), coordinates rounded to 0.01 degrees as its header says",
+      "sha256": "deb6a4786ab2f9760e81a04c296d257c09938d9e62f84807e6f9f52f28aa76e0"
+    },
+    {
+      "path": "static/what-is-this/assets/realms.js",
+      "name": "realms map",
+      "version": "make-realms.cjs with h3-js 4.5.0",
+      "from": "output of presentation/make-realms.cjs with h3-js 4.5.0",
+      "sha256": "c1142b10867168248bc4e9ffd3ff0934ca68e847af79099f111052302730782f"
+    }
+  ]
+}

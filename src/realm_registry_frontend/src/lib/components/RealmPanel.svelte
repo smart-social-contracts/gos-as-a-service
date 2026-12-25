@@ -64,7 +64,7 @@
   async function scrollToSelected() {
     await tick();
     if (!listEl || !selectedRealmId) return;
-    const card = listEl.querySelector(`[data-realm-id="${selectedRealmId}"]`);
+    const card = listEl.querySelector(`[data-realm-id="${CSS.escape(String(selectedRealmId))}"]`);
     card?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 

@@ -10,6 +10,7 @@
   Svelte 4 (the registry frontend is Svelte 4).
 -->
 <script>
+  import { DEFAULT_TOKEN_TTL_DAYS, tokenTtlDays } from '$lib/token-ttl.js';
   import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
 
@@ -30,7 +31,7 @@
   // New-token form
   let label = '';
   let scope = 'read';
-  let ttlDays = '';
+  let ttlDays = String(DEFAULT_TOKEN_TTL_DAYS);
   let creating = false;
   let createError = '';
 
@@ -109,8 +110,8 @@
     newToken = '';
     try {
       const body = { label: label.trim(), scope };
-      const ttl = parseInt(ttlDays, 10);
-      if (Number.isFinite(ttl) && ttl > 0) body.ttl_days = ttl;
+      // Every token ends: the days asked for, else 30 (the server caps them).
+      body.ttl_days = tokenTtlDays(ttlDays);
 
       const res = await postProven('mint', '/api/mcp/tokens', body);
       const data = await res.json();
@@ -204,7 +205,7 @@
     <ol class="steps">
       <li>{$_('connectClaude.oauth_step1', { default: 'In your AI agent: Settings → Connectors → add a custom MCP connector.' })}</li>
       <li>{$_('connectClaude.oauth_step2', { default: 'Paste the URL above and continue.' })}</li>
-      <li>{$_('connectClaude.oauth_step3', { default: 'Sign in with Internet Identity and choose read-only or full access.' })}</li>
+      <li>{$_('connectClaude.oauth_step3', { default: 'Sign in with Internet Identity and approve read-only access.' })}</li>
     </ol>
   </div>
 
@@ -237,7 +238,7 @@
         </label>
         <label class="ttl">
           <span class="field-label">{$_('connectClaude.expiry', { default: 'Expires (days)' })}</span>
-          <input type="number" min="1" bind:value={ttlDays} placeholder="∞" disabled={creating} />
+          <input type="number" min="1" bind:value={ttlDays} placeholder={String(DEFAULT_TOKEN_TTL_DAYS)} disabled={creating} />
         </label>
       </div>
 

@@ -12,7 +12,6 @@ GOS-as-a-Service (GaaS) is the platform behind [gos.earth](https://gos.earth): a
 | Registry frontend | `src/realm_registry_frontend/` | Create-realm wizard + federation portal at `*.gos.earth` |
 | Realm installer | `src/realm_installer/` | Deployment queue, WASM verification, provisioning orchestration |
 | File registry | `src/file_registry/` | Platform artifact store — WASM/frontend files of supported GOS implementations, branding assets |
-| File registry frontend | `src/file_registry_frontend/` | Static admin UI for the file registry; deployed per-env from release tarballs |
 | Casals (external) | [smart-social-contracts/casals](https://github.com/smart-social-contracts/casals) | Platform provisioner — on-chain canister lifecycle orchestrator |
 
 Casals is an **external platform component**, not built from this repo. The realm installer reaches a Casals conductor at runtime via `InstallerConfig` on the installer canister: `casals_canister_id`, `casals_section`, and `provision_via_casals`. Any conforming Casals conductor can serve an environment.
@@ -104,7 +103,6 @@ python3 -m pytest tests/backend/ -q
    - `realm-registry-backend-vX.Y.Z.wasm.gz` (production) + `realm-registry-backend-test-vX.Y.Z.wasm.gz` (test) + `.did`
    - `realm-installer-vX.Y.Z.wasm.gz` + `.did`
    - `realm-registry-frontend-vX.Y.Z.tar.gz` (production) + `realm-registry-frontend-test-vX.Y.Z.tar.gz` (test), each with its `.manifest.json`
-   - `file-registry-frontend-vX.Y.Z.tar.gz` (static admin UI dist tarball)
 
    Releases up to v0.7.0 have the names without a version (`realm_registry_backend.wasm.gz`). The `-test` assets are the test builds (AGENTS.md, "Build variants"); mainnet environments run the others.
 3. GitHub Release attaches these artifacts plus `checksums.txt`.
