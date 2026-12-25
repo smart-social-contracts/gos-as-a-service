@@ -5,11 +5,33 @@
  * not the user's Internet Identity principal.
  */
 
+import { httpsHref } from './https-href.js';
+import { isCanisterId } from './realm-paths.js';
+
+/**
+ * An address the portal links a visitor to: https, or http on localhost while the portal itself runs on localhost
+ * (a local network). Anything else is no link: null.
+ * @param {unknown} url
+ * @returns {string | null}
+ */
+export function visitHref(url) {
+  if (typeof url !== 'string' || !url.trim()) return null;
+  if (httpsHref(url.trim())) return url.trim();
+  const local = (h) => h === 'localhost' || h.endsWith('.localhost') || h === '127.0.0.1';
+  try {
+    const u = new URL(url.trim());
+    const here = typeof window !== 'undefined' ? window.location.hostname : '';
+    return u.protocol === 'http:' && local(u.hostname) && local(here) ? url.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 function realmVisitUrl(record) {
   const url = (record.url || record.backend_url || '').trim();
-  if (url) return url.replace(/\/+$/, '') + '/';
+  if (url) return visitHref(url.replace(/\/+$/, '') + '/') ?? '';
   const fe = (record.frontend_canister_id || '').trim();
-  if (fe) return `https://${fe}.icp0.io/`;
+  if (isCanisterId(fe)) return `https://${fe}.icp0.io/`;
   return '';
 }
 
@@ -134,14 +156,18 @@ function isBackendCanisterUrl(url, backendId) {
  * @param {string} [manifestPortalUrl] - `federation.portal_url` from the deployment manifest
  */
 export function preferredVisitUrl(deployment, registryEntry, manifestPortalUrl = '') {
+  // Each candidate is linked only as an https address (visitHref); one that is not is skipped.
   const fromRegistry = (registryEntry?.url || '').trim();
   if (fromRegistry && !isBackendCanisterUrl(fromRegistry, registryEntry?.id || deployment?.backend_canister_id)) {
-    return fromRegistry.replace(/\/+$/, '') + '/';
+    const href = visitHref(fromRegistry.replace(/\/+$/, '') + '/');
+    if (href) return href;
   }
   const fromManifest = String(manifestPortalUrl ?? '').trim();
-  if (fromManifest) return fromManifest.replace(/\/+$/, '') + '/';
-  const fromJob = (deployment?.realm_url || '').trim();
-  return fromJob || null;
+  if (fromManifest) {
+    const href = visitHref(fromManifest.replace(/\/+$/, '') + '/');
+    if (href) return href;
+  }
+  return visitHref((deployment?.realm_url || '').trim());
 }
 
 /**

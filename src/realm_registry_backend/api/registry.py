@@ -2,7 +2,7 @@ import json
 
 from api import activity, activity_poll
 from api.listings import caller_may_manage, is_canister_text, is_key_principal, remove_listing_details
-from core.env_config import is_installer
+from core.env_config import get_portal_url, is_installer
 from core.models import RealmRecord, SlugRecord
 from _cdk import ic
 from ic_python_logging import get_logger
@@ -38,6 +38,30 @@ def registration_ids(canister_ids_json: str) -> tuple:
     return "", "", None
 
 
+def _host(url: str) -> str:
+    rest = url.split("://", 1)[1]
+    for stop in "/?#":
+        rest = rest.split(stop, 1)[0]
+    return rest.rsplit("@", 1)[-1].split(":", 1)[0].lower()
+
+
+def _local(host: str) -> bool:
+    return host == "localhost" or host.endswith(".localhost") or host == "127.0.0.1"
+
+
+def visit_url_ok(url: str) -> bool:
+    """An address the portal may link visitors to: https with a host, or, on a registry whose own portal is local,
+    http on localhost. String checks only: the canister's Python has no urllib."""
+    if not url or len(url) > 2048 or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url):
+        return False
+    if url.startswith("https://"):
+        return bool(_host(url))
+    if url.startswith("http://"):
+        portal = get_portal_url()
+        return portal.startswith("http://") and _local(_host(portal)) and _local(_host(url))
+    return False
+
+
 def register_realm_by_caller(
     name: str, url: str = "", logo: str = "", backend_url: str = "",
     frontend_canister_id: str = "", realm_id_override: str = "", unlisted=None,
@@ -57,6 +81,9 @@ def register_realm_by_caller(
     # The portal frames the frontend and hands it the visitor's session: it is a canister id, nothing else.
     if frontend_canister_id and not is_canister_text(frontend_canister_id.strip()):
         return {"success": False, "error": "frontend_canister_id must be a canister id"}
+    # The portal links visitors to the realm's address: an https one.
+    if url and not visit_url_ok(url.strip()):
+        return {"success": False, "error": "url must be an https address"}
     try:
         existing = RealmRecord["id", realm_id]
         if existing and existing.publisher:

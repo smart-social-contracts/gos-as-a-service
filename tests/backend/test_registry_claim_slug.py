@@ -106,3 +106,33 @@ def test_a_row_stored_before_with_another_frontend_text_still_reads():
     row.frontend_canister_id = "not-a-canister"  # as a row from before the check may hold
     resolved = json.loads(resolve_slug_json("old-row"))
     assert resolved["frontend_canister_id"] == "not-a-canister"  # read as stored; the portal does not frame it
+
+
+def test_a_realm_registers_an_https_address_only():
+    _clear_slugs_and_realms()
+    mock_ic.caller.return_value = "backend-url-check"
+    for url in ("javascript:alert(1)", "data:text/html,x", "http://evil.example/", "https://", "https://a b.example",
+                "gos.earth/r/x", "http://abc.localhost:8000/"):
+        result = register_realm_by_caller("Realm", url=url, frontend_canister_id="bkyz2-fmaaa-aaaaa-qaaaq-cai")
+        assert result == {"success": False, "error": "url must be an https address"}, url
+    assert register_realm_by_caller("Realm", url="https://gos.earth/r/x",
+                                    frontend_canister_id="bkyz2-fmaaa-aaaaa-qaaaq-cai")["success"]
+
+
+def test_a_local_registry_takes_an_http_address_on_localhost():
+    _clear_slugs_and_realms()
+    apply_env_config({"portal_url": "http://localhost:5173", "installer_id": INSTALLER})
+    mock_ic.caller.return_value = "backend-url-local"
+    assert register_realm_by_caller("Realm", url="http://abc.localhost:8000/",
+                                    frontend_canister_id="bkyz2-fmaaa-aaaaa-qaaaq-cai")["success"]
+    assert not register_realm_by_caller("Realm", url="http://evil.example/")["success"]
+    apply_env_config({"portal_url": "https://portal.example", "installer_id": INSTALLER})
+
+
+def test_a_row_stored_before_with_another_address_still_reads():
+    _clear_slugs_and_realms()
+    _register("backend-url-old", "bkyz2-fmaaa-aaaaa-qaaaq-cai")
+    RealmRecord["id", "backend-url-old"].url = "javascript:alert(1)"  # as a row from before the check may hold
+    assert RealmRecord["id", "backend-url-old"].url == "javascript:alert(1)"
+    mock_ic.caller.return_value = "backend-url-old"
+    assert register_realm_by_caller("Renamed")["success"]  # an update without a url keeps the row as it is
