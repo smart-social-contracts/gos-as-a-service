@@ -9,7 +9,11 @@ from realm_registry_backend.api.credits import (
     release_deployment_hold,
     retake_deployment_hold,
 )
-from realm_registry_backend.core.env_config import apply_env_config, settle_deployment_retried
+from realm_registry_backend.core.env_config import (
+    apply_env_config,
+    settle_deployment_retried,
+    settle_deployment_succeeded,
+)
 from realm_registry_backend.core.models import CreditTransaction, DeploymentCreditHold, UserCredits
 
 OWNER = "owner-principal"
@@ -131,3 +135,25 @@ def test_only_test_mode_retries_a_job_with_nothing_held():
 
     assert out == {"success": True, "job_id": "job-without-hold", "settlement": "no_hold"}
     assert DeploymentCreditHold["job-without-hold"] is None
+
+
+
+def test_a_success_after_the_credits_were_given_back_is_charged_again_or_kept_unpaid():
+    release_deployment_hold(JOB, "Failed: boom")
+
+    out = settle_deployment_succeeded(JOB, INSTALLER, OWNER, 5)
+
+    assert out == {"success": True, "job_id": JOB, "settlement": "captured"}
+    assert DeploymentCreditHold[JOB].status == "captured"
+    assert balance() == 15 and UserCredits[OWNER].total_spent == 5
+    assert kinds() == ["hold", "hold", "release", "topup"]
+
+    create_deployment_hold(OWNER, "job-2", 5, "Realm deployment")
+    release_deployment_hold("job-2", "Failed: boom")
+    UserCredits[OWNER].balance = 4  # the balance no longer covers it
+
+    out = settle_deployment_succeeded("job-2", INSTALLER, OWNER, 5)
+
+    assert out == {"success": True, "job_id": "job-2", "settlement": "unpaid"}
+    assert DeploymentCreditHold["job-2"].status == "unpaid"
+    assert balance() == 4

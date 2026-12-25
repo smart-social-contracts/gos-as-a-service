@@ -257,10 +257,11 @@ def _require_installer(caller: str, action: str) -> dict | None:
 
 
 def settle_deployment_succeeded(job_id: str, caller: str, requester: str = "", amount: int = 0) -> dict:
-    """Capture the credits held for a deployment that succeeded. One with none held (outside can_test_mode; the
-    installer settles no job a controller enqueued) is kept as unpaid for an operator to see
-    (``list_unpaid_deployments``) and answered as settled, so the installer does not try again and give up."""
-    from api.credits import capture_deployment_hold, record_unpaid_deployment
+    """Capture the credits held for a deployment that succeeded. A hold given back on an earlier failure is taken
+    again from the balance and captured. One with none held (outside can_test_mode; the installer settles no job a
+    controller enqueued), or given back with a balance that no longer covers it, is kept as unpaid for an operator to
+    see (``list_unpaid_deployments``) and answered as settled, so the installer does not try again and give up."""
+    from api.credits import capture_deployment_hold, record_unpaid_deployment, retake_deployment_hold
 
     denied = _require_installer(caller, "report a deployment as succeeded")
     if denied:
@@ -270,6 +271,12 @@ def settle_deployment_succeeded(job_id: str, caller: str, requester: str = "", a
     if hold_result.get("success"):
         return {"success": True, "job_id": job_id, "settlement": "captured"}
     error = (hold_result.get("error") or "").lower()
+    if "already released" in error and retake_deployment_hold(job_id, "Deployment completed").get("success"):
+        hold_result = capture_deployment_hold(job_id, "Deployment completed")
+        if hold_result.get("success"):
+            _log.warning(f"deployment {job_id} succeeded after its credits were given back: charged again")
+            return {"success": True, "job_id": job_id, "settlement": "captured"}
+        error = (hold_result.get("error") or "").lower()
     if is_can_test_mode() and "not found" in error:
         return {"success": True, "job_id": job_id, "settlement": "skipped_can_test_mode"}
     if "not found" in error or "already released" in error:

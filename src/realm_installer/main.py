@@ -257,6 +257,11 @@ class DeploymentJob(Entity, TimestampedMixin):
     settlement_notified = Integer(default=0)
     # Settlements the registry did not accept; reset by retry_deployment.
     settlement_attempts = Integer(default=0)
+    # 1 from the moment a settlement of the job's current run is armed until the registry accepts it or the installer
+    # gives up on it (_settlement_pending).
+    settlement_due = Integer(default=0)
+    # How many times the job was retried. A settlement belongs to the run it was armed for, and never touches a later one.
+    retries = Integer(default=0)
     # 1 when a controller enqueued the job: no credits are held for it, so it is never settled with the registry.
     enqueued_by_controller = Integer(default=0)
     # Whose stand this is, for a job of an ordinary requester: "pending" until its own stand_create answers that it
@@ -588,24 +593,48 @@ def _registry_accepted(call_result) -> None:
 
 
 def _settlement_pending(job) -> bool:
-    """True while a settlement the registry has not accepted is still being retried."""
+    """True from the moment a settlement of the job's current run is armed until the registry has accepted it or the
+    installer has given up on it. A job stored before ``settlement_due`` was kept counts while it is retried."""
+    if int(job.settlement_notified or 0):
+        return False
     attempts = int(job.settlement_attempts or 0)
-    return not int(job.settlement_notified or 0) and 0 < attempts < _SETTLEMENT_MAX_ATTEMPTS
+    return bool(int(job.settlement_due or 0)) or 0 < attempts < _SETTLEMENT_MAX_ATTEMPTS
 
 
-def schedule_registry_settlement(job_id: str, success: bool, reason: str = "", delay_s: int = 0):
+def _settles(job, success: bool, run: int) -> bool:
+    """Whether a settlement armed for ``run`` still settles ``job``: the job is on that run, and in the status it
+    settles (completed for a success; failed, failed_verification or cancelled for a failure)."""
+    statuses = ("completed",) if success else _JOB_DELETABLE_STATUSES
+    return int(job.retries or 0) == run and (job.status or "") in statuses
+
+
+def schedule_registry_settlement(job_id: str, success: bool, reason: str = "", delay_s: int = 0, run=None):
+    """Settle ``job_id``'s credits with the registry: its current run's settlement, pending from now until the registry
+    accepts it, or with ``run`` a retry of one armed before. Once the job has moved to another run or out of the
+    status it settles, the settlement is dropped and changes nothing."""
+    if run is None:
+        job = DeploymentJob["name", job_id]
+        if job is None:
+            return
+        run = int(job.retries or 0)
+        if not int(job.settlement_notified or 0):
+            job.settlement_due = 1
+
     def _cb():
         try:
-            list(DeploymentJob.instances())
             job = DeploymentJob["name", job_id]
-            if job is None or int(job.settlement_notified or 0) == 1:
+            if job is None or not _settles(job, success, run):
+                return
+            if int(job.settlement_notified or 0) == 1:
+                job.settlement_due = 0
                 return
             if int(job.enqueued_by_controller or 0):
-                job.settlement_notified = 1  # a controller enqueued it: no credits are held for it
+                job.settlement_notified, job.settlement_due = 1, 0  # a controller enqueued it: no credits are held
                 jlog(job_id).info("no settlement: a controller enqueued this job, so no credits are held for it")
                 return
             reg_id = (job.registry_canister_id or "").strip()
             if not reg_id:
+                job.settlement_due = 0  # no registry holds its credits
                 return
             caller = (job.caller_principal or "").strip()
             registry = RealmRegistryService(Principal.from_str(reg_id))
@@ -617,25 +646,27 @@ def schedule_registry_settlement(job_id: str, success: bool, reason: str = "", d
             _registry_accepted(result)
             jlog(job_id).info(f"settlement {'success' if success else 'failure'} callback done")
             job = DeploymentJob["name", job_id]
-            if job:
-                job.settlement_notified = 1
+            if job and _settles(job, success, run):
+                job.settlement_notified, job.settlement_due = 1, 0
                 if success and int(job.snapshot_taken or 0) == 1 and (job.snapshot_id or "").strip():
                     _schedule_snapshot_delete(job_id)
         except Exception as e:
-            _settlement_not_accepted(job_id, success, reason, e)
+            _settlement_not_accepted(job_id, success, reason, e, run)
 
     ic.set_timer(Duration(int(delay_s)), _cb)
 
 
-def _settlement_not_accepted(job_id: str, success: bool, reason: str, error: Exception) -> None:
-    """Count a settlement the registry did not accept, and try again or give up."""
+def _settlement_not_accepted(job_id: str, success: bool, reason: str, error: Exception, run: int) -> None:
+    """Count a settlement of ``run`` the registry did not accept, and try again or give up."""
     try:
         job = DeploymentJob["name", job_id]
-        if job is None:
+        if job is None or not _settles(job, success, run):
             return
         attempts = int(job.settlement_attempts or 0) + 1
         job.settlement_attempts = attempts
         if attempts >= _SETTLEMENT_MAX_ATTEMPTS:
+            # No longer pending: the owner or a controller may retry the job, and the registry decides what it holds.
+            job.settlement_due = 0
             jlog(job_id).error(f"settlement not accepted after {attempts} attempts; giving up: {error}")
             return
         delay = _SETTLEMENT_RETRY_BASE_S * 2 ** (attempts - 1)
@@ -643,15 +674,14 @@ def _settlement_not_accepted(job_id: str, success: bool, reason: str, error: Exc
             f"settlement not accepted ({error}); attempt {attempts} of {_SETTLEMENT_MAX_ATTEMPTS}, "
             f"trying again in {delay} s"
         )
-        schedule_registry_settlement(job_id, success, reason, delay_s=delay)
+        schedule_registry_settlement(job_id, success, reason, delay_s=delay, run=run)
     except Exception as e:
         jlog(job_id).error(f"settlement retry could not be scheduled: {e}")
 
 
 def _resume_pending_settlements() -> None:
-    """After an upgrade the retry timers are gone: arm one for every settlement still being retried."""
+    """After an upgrade the timers are gone: arm one for every settlement still pending."""
     try:
-        list(DeploymentJob.instances())
         for job in DeploymentJob.instances():
             if (job.status or "") in _JOB_TERMINAL_STATUSES and _settlement_pending(job):
                 schedule_registry_settlement(job.name, (job.status or "") == "completed", job.error or "")
@@ -2044,9 +2074,9 @@ def _on_init(config_json: text = "") -> None:
 def _on_post_upgrade() -> None:
     _log.info("post_upgrade — resuming in-flight deploys")
     _reindex_job_status()
+    _resume_pending_settlements()  # before the interrupted retries, which arm their own
     _end_interrupted_retries()
     _resume_in_flight()
-    _resume_pending_settlements()
     _schedule_job_ref_backfill()
     _arm_provision_heartbeat()
 
@@ -2738,6 +2768,9 @@ def delete_deployment_job(job_id: text) -> ResultJobCancel:
         prev = job.status or "pending"
         if prev not in _JOB_DELETABLE_STATUSES:
             return ResultJobCancel(Err=ie(f"cannot delete job with status '{prev}'"))
+        if _settlement_pending(job):  # its credits would never be given back
+            return ResultJobCancel(Err=ie("the failure is still being settled with the registry; "
+                                          "delete it in a few minutes"))
         _remember_deleted_job(job)
         job.delete()
         _delete_job_ref(job_id)
@@ -3416,8 +3449,10 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
             return ResultProvision(Err=ie("the failure is still being settled with the registry; retry in a few minutes"))
         # The turn is the job's before the registry is asked: "retrying" counts as in progress, the heartbeat does not
         # pick it up, and the job is neither deleted nor retried again until the registry has answered. So nothing
-        # refuses the retry once the registry has taken the credits again.
+        # refuses the retry once the registry has taken the credits again. A new run starts: a settlement armed for an
+        # earlier one changes nothing from now on.
         job.status = RETRYING
+        job.retries = int(job.retries or 0) + 1
         reg_id = (job.registry_canister_id or "").strip()
         if reg_id and not int(job.enqueued_by_controller or 0):  # a controller's job holds no credits
             registry = RealmRegistryService(Principal.from_str(reg_id))
@@ -3449,6 +3484,7 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
         # card can show auto/manual retry.
         job.settlement_notified = 0
         job.settlement_attempts = 0
+        job.settlement_due = 0
         job.status = "provisioning"
         _schedule_provision_kick(job_id, 0)
         return ResultProvision(Ok=_provision_ok_for_job(job_id, job))
