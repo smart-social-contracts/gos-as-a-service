@@ -37,3 +37,4 @@ def installer():
     installer_sim.empty_databases(module)
     yield module
     installer_sim.empty_databases(module)
+    installer_sim.real_principals()

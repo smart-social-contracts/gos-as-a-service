@@ -274,7 +274,7 @@ def test_the_administrator_is_the_same_principal_as_the_founder_install():
 
 
 def test_founder_must_be_a_signed_in_principal():
-    assert founder_error("creator-principal-abc") == ""
+    assert founder_error("2eqns-rmzes-7npxw-dxpw2-qdy2s-mw6ix-svdo2-oya7o-a6ldc-sqgwh-bqe") == ""
     assert "no founder" in founder_error("")
     assert "no founder" in founder_error("   ")
     assert "anonymous" in founder_error("2vxsx-fae")

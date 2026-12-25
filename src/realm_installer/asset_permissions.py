@@ -14,6 +14,8 @@ topology and must be reported as such — never quietly marked done, and never
 "fixed" by re-running the deployment.
 """
 
+from principal_text import is_canonical_principal
+
 COMMIT = "Commit"
 
 # Rejections that mean "you are not allowed to change permissions here", as
@@ -35,10 +37,14 @@ def list_permitted_candid(permission: str = COMMIT) -> str:
 
 
 def grant_permission_candid(to_principal: str, permission: str = COMMIT) -> str:
-    """Candid arg for the asset canister's ``grant_permission``."""
+    """Candid arg for the asset canister's ``grant_permission``. A ValueError for a principal that is not in its text
+    form, which is written into the Candid text as it is."""
     perm = (permission or COMMIT).strip() or COMMIT
+    principal = (to_principal or "").strip()
+    if not is_canonical_principal(principal):
+        raise ValueError("the principal to grant to is not in its text form")
     return (
-        '(record { to_principal = principal "' + (to_principal or "").strip() + '"; '
+        '(record { to_principal = principal "' + principal + '"; '
         "permission = variant { " + perm + " } })"
     )
 

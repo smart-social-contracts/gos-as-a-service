@@ -37,6 +37,8 @@ DEPLOYMENT_COST = 5
 
 
 _installer = None
+sys.path.insert(0, _SRC)
+import principal_text  # noqa: E402  (the installer's own module, as its main.py imports it)
 
 
 def load_installer():
@@ -45,6 +47,13 @@ def load_installer():
     if _installer is None:
         _installer = _import_installer()
     return _installer
+
+
+def real_principals():
+    """Undo ``simulate``'s principals for the checks the installer's helpers make (principal_text)."""
+    import basilisk
+
+    principal_text.Principal = basilisk.Principal
 
 
 def empty_databases(installer):
@@ -360,6 +369,7 @@ def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_
     installer.ic = sim
     installer.Duration = lambda seconds: seconds
     installer.Principal = _FakePrincipal
+    principal_text.Principal = _FakePrincipal  # the simulated world names its principals; the fixture puts it back
     installer.CasalsService = installer.RealmRegistryService = installer.RealmTargetService = _FakeService
     installer.FileRegistryService = _FakeService
     installer.management_canister = _FakeService(MANAGEMENT_ID)

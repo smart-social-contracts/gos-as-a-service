@@ -10,6 +10,7 @@ launches the realm (``setup_launch``) themselves.
 import json
 
 from deploy_resume import coerce_realm_json
+from principal_text import is_canonical_principal
 from installer_config import (
     configured_file_registry_id,
     configured_gos_environment,
@@ -156,6 +157,8 @@ def founder_error(founder: str) -> str:
         return "no founder: the manifest has neither founder nor requesting_principal"
     if founder == ANONYMOUS_PRINCIPAL:
         return "the anonymous principal cannot found a realm"
+    if not is_canonical_principal(founder):
+        return "the founder is not a principal in its text form"
     return ""
 
 
@@ -251,7 +254,7 @@ def registered_name(manifest: dict):
 # What the installer reads of a manifest once the stand is built (the deploy task and registration), as text or as an
 # object. Anything else there failed the job after its canisters existed, so it is refused before.
 _TEXTS_READ_AFTER_BUILD = ("network", "realm_registry_canister_id", "marketplace_canister_id",
-                           "file_registry_canister_id")
+                           "file_registry_canister_id", "founder", "requesting_principal")
 _OBJECTS_READ_AFTER_BUILD = {
     "infra": ("marketplace_canister_id", "file_registry_canister_id"),
     "federation": ("slug", "portal_url"),
@@ -282,13 +285,13 @@ def _shape_problem(manifest: dict) -> str:
 def problem_before_build(manifest: dict, manifest_json: str) -> str:
     """Why a deployment would fail once its stand is built, found before any canister exists, or "": a manifest
     longer than a job keeps, a field the installer reads after the build that is not text or an object as it reads
-    it (``_shape_problem``), a realm with no name or a name of more than NAME_MAX characters (the registry lists every
-    realm by its name), or on Realms GOS texts that are not text (the realm refuses them when the installer names
-    it)."""
+    it (``_shape_problem``), a founder that cannot found the realm (``founder_error``), a realm with no name or a name
+    of more than NAME_MAX characters (the registry lists every realm by its name), or on Realms GOS texts that are
+    not text (the realm refuses them when the installer names it)."""
     if len(manifest_json) > MANIFEST_MAX:
         return (f"the deployment's manifest is {len(manifest_json)} characters; a deployment keeps at most "
                 f"{MANIFEST_MAX}: nothing was built")
-    shape = _shape_problem(manifest)
+    shape = _shape_problem(manifest) or founder_error(resolve_founder(manifest))
     if shape:
         return f"{shape}: nothing was built"
     name = registered_name(manifest)
@@ -447,7 +450,11 @@ def enter_setup_args(manifest: dict, backend_id: str) -> dict:
 
 
 def build_enter_setup_candid(creator: str, registry_id: str, environment: str) -> str:
-    """Candid for Monad GOS ``enter_setup(principal, text, text)``."""
+    """Candid for Monad GOS ``enter_setup(principal, text, text)``. A ValueError for a creator that is not a principal
+    in its text form, which is written into the Candid text as it is."""
+    if not is_canonical_principal(creator):
+        raise ValueError("the creator is not a principal in its text form")
+
     def _text(value: str) -> str:
         return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
