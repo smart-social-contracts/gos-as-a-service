@@ -76,6 +76,31 @@ def test_every_backend_build_takes_one_hash_seed(monkeypatch):
     assert [env["PYTHONHASHSEED"] for env in seen] == ["0"]
 
 
+
+def test_both_builds_name_their_entry_relative_to_the_checkout(monkeypatch):
+    """basilisk reads its types from every file under the first directory named "src" on the entry's path: an
+    absolute path in a checkout below another "src" would change the .did and the wasm with where the checkout is."""
+    icp = yaml.safe_load((ROOT / "icp.yaml").read_text())
+    commands = {
+        c["name"]: c["build"]["steps"][0]["commands"]
+        for c in icp["canisters"]
+        if "build" in c
+    }
+    assert " src/realm_installer/main.py" in commands["realm_installer"][0]
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import pack_registry_backend as packer
+
+    seen = []
+    monkeypatch.setattr(
+        packer.subprocess, "run", lambda cmd, **kw: seen.append((cmd, kw["cwd"]))
+    )
+    monkeypatch.setattr(packer, "select_build_variant", lambda variant: None)
+    monkeypatch.setattr(packer, "verify_build_variant", lambda wasm, variant: None)
+    packer.pack("production")
+    ((cmd, cwd),) = seen
+    assert cmd[-1] == "src/realm_registry_backend/main.py" and cwd == packer.ROOT
+
 def test_ci_checks_that_the_build_emits_the_committed_did_files():
     dids = [
         "src/realm_registry_backend/realm_registry_backend.did",

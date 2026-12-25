@@ -68,8 +68,11 @@ def pack(variant=DEFAULT_VARIANT):
     )
     try:
         select_build_variant(variant)
+        # The entry relative to the checkout, as icp.yaml gives the installer's: basilisk reads its types from every
+        # file under the first directory named "src" on the entry's path, so an absolute path in a checkout that has
+        # a "src" above it (…/src/gos-as-a-service/src/…) would put other files in the .did and the wasm.
         subprocess.run(
-            [sys.executable, "-m", "basilisk", CANISTER, str(SRC / "main.py")],
+            [sys.executable, "-m", "basilisk", CANISTER, f"src/{CANISTER}/main.py"],
             cwd=ROOT,
             env=env,
             check=True,
