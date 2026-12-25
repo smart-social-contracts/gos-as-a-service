@@ -59,6 +59,18 @@ test('followRedirect goes only where it may', () => {
 
 test('the consent page leaves only through followRedirect', () => {
 	const page = readFileSync(join(here, '../routes/connect/authorize/+page.svelte'), 'utf-8');
-	assert.match(page, /followRedirect\(data\.redirect_to\)/);
+	assert.match(page, /followRedirect\(data\.redirect_to, window\.location, info\?\.redirect_uri_host\)/);
 	assert.doesNotMatch(page, /location\.(href\s*=|assign|replace)/);
+});
+
+test('the consent page goes only to the host it showed', async () => {
+	const { followRedirect } = await import('./consent-redirect.js');
+	const went = [];
+	const location = { assign: (u) => went.push(u) };
+	assert.equal(followRedirect('https://claude.ai/api/mcp/callback?code=x', location, 'claude.ai'), true);
+	assert.equal(followRedirect('https://evil.example/cb?code=x', location, 'claude.ai'), false);
+	assert.equal(followRedirect('http://127.0.0.1:33418/cb', location, '127.0.0.1:33418'), true);
+	assert.equal(followRedirect('http://127.0.0.1:9999/cb', location, '127.0.0.1:33418'), false);
+	assert.equal(followRedirect('https://Claude.AI/cb', location, 'claude.ai'), true);
+	assert.deepEqual(went, ['https://claude.ai/api/mcp/callback?code=x', 'http://127.0.0.1:33418/cb', 'https://Claude.AI/cb']);
 });

@@ -84,6 +84,11 @@ export function attachPortalBridge(iframe, realm, opts = {}) {
 				await handover.request(msg.payload);
 				break;
 			case 'auth:logout': {
+				// A realm may ask to sign the visitor out of the portal; the visitor decides.
+				const confirmed =
+					typeof window.confirm === 'function' &&
+					window.confirm('This realm asks to sign you out of the portal. Sign out?');
+				if (!confirmed) break;
 				handover.forget();
 				try {
 					const { logout } = await import('$lib/auth.js');

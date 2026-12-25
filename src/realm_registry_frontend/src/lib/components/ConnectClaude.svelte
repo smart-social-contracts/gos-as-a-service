@@ -205,7 +205,7 @@
     <ol class="steps">
       <li>{$_('connectClaude.oauth_step1', { default: 'In your AI agent: Settings → Connectors → add a custom MCP connector.' })}</li>
       <li>{$_('connectClaude.oauth_step2', { default: 'Paste the URL above and continue.' })}</li>
-      <li>{$_('connectClaude.oauth_step3', { default: 'Sign in with Internet Identity and choose read-only or full access.' })}</li>
+      <li>{$_('connectClaude.oauth_step3', { default: 'Sign in with Internet Identity and approve read-only access.' })}</li>
     </ol>
   </div>
 

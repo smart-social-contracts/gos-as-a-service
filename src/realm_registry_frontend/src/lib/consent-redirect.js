@@ -25,13 +25,32 @@ export function isFollowableRedirect(address) {
 }
 
 /**
- * Sends the browser to `address` if it may go there.
+ * Whether `address` goes to the host the consent page showed the member (`redirect_uri_host`): its host, with or
+ * without the port, compared without case. True when the page showed none.
+ * @param {string} address
+ * @param {unknown} shownHost
+ */
+export function goesToShownHost(address, shownHost) {
+	if (typeof shownHost !== 'string' || !shownHost.trim()) return true;
+	const want = shownHost.trim().toLowerCase();
+	try {
+		const url = new URL(address);
+		return url.host.toLowerCase() === want || url.hostname.toLowerCase() === want;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Sends the browser to `address` if it may go there, and only to the host the page showed when it showed one.
  * @param {unknown} address
  * @param {{ assign: (url: string) => void }} [location]
+ * @param {unknown} [shownHost] the host the page showed as where approval returns to
  * @returns {boolean} whether it went
  */
-export function followRedirect(address, location = window.location) {
+export function followRedirect(address, location = window.location, shownHost = '') {
 	if (!isFollowableRedirect(address)) return false;
+	if (!goesToShownHost(/** @type {string} */ (address), shownHost)) return false;
 	location.assign(/** @type {string} */ (address));
 	return true;
 }

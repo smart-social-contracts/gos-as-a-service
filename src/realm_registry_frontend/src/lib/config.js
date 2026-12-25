@@ -14,6 +14,7 @@
 import { getRegistryRuntimeFlagsSnapshot } from '$lib/stores/registryRuntimeFlags.js';
 import { detectNetwork, getCanisterId, runtimeCanisterIds } from './network.js';
 import { isCardBillingDisabled } from './card-billing-flag.js';
+import { iiBypassFrom } from './test-mode-bypass.js';
 import { isAssistantExperimentalNoticeEnabled } from './assistant-experimental-flag.js';
 import {
 	resolveBillingServiceUrl,
@@ -141,9 +142,7 @@ export function getTestMode() {
 export function getTestModeIIBypass() {
 	if (!__GAAS_TEST_BUILD__) return false;
 	const flags = getRegistryRuntimeFlagsSnapshot();
-	if (_runtimeFlagsReady()) return flags.testModeIIBypass;
-	if (flags.testModeIIBypass) return true;
-	return _localDevFlag('VITE_TEST_MODE_II_BYPASS', 'ii_bypass');
+	return iiBypassFrom(_runtimeFlagsReady(), flags.testModeIIBypass, viteEnv.VITE_TEST_MODE_II_BYPASS === 'true');
 }
 
 export function getTestModeUserSelfRegistration() {
