@@ -104,6 +104,9 @@ class RealmRecord(Entity, TimestampedMixin):
     # slug and its own canister still answer anyone who has its address. Set by whoever registers it (the installer,
     # from the deploy manifest's realm.unlisted) and then by the realm itself, when it publishes its listing.
     unlisted = Boolean(default=False)
+    # When the activity feed began to show the realm (unix seconds), the last time it was listed; 0 for a realm stored
+    # before this was kept (api.activity).
+    shown_since = Integer(default=0)
 
     def effective_listing_status(self) -> str:
         status = (self.listing_status or "").strip()

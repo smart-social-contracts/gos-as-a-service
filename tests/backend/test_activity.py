@@ -345,7 +345,8 @@ def test_whatever_a_realm_answers_is_kept_within_a_snapshot_row():
     assert len(json.loads(kept)["realm_numbers"]["departments"]) == activity_poll.DEPARTMENTS_MAX
 
 
-def test_a_realm_with_more_departments_than_kept_has_them_compared_no_more(berlin):
+def test_a_realm_with_more_departments_than_kept_has_them_compared_no_more(berlin, monkeypatch):
+    monkeypatch.setattr(activity, "REALM_MAX", 1000)  # every change is written, so what is compared shows
     names = [f"Dept {i:02d}" for i in range(activity_poll.DEPARTMENTS_MAX)]
     berlin.departments = names
     _tick(NOW + 6 * HOUR, {BERLIN: berlin})  # at the cap: compared
@@ -464,6 +465,7 @@ def test_realms_listed_and_removed_and_versions_released():
     activity.version_published(
         "0.9.2", "https://github.com/smart-social-contracts/realms-gos/releases/download/v0.9.2/realm_backend.wasm.gz")
     mock_ic.caller.return_value = BERLIN
+    mock_ic.time.return_value = (NOW + DAY) * 1_000_000_000  # shown for a day
     assert remove_registered_realm(BERLIN)["success"]
 
     feed = _feed()
@@ -474,6 +476,47 @@ def test_realms_listed_and_removed_and_versions_released():
     assert "realm_listed" not in _kinds()  # an entry about a realm shows while the registry lists it
     [released] = [e for e in list_activity(0, 50)["entries"] if e["kind"] == "version_released"]
     assert released["at"] == NOW  # the IC's clock: time.time() reads 0 on the canister
+
+
+def _network_realms():
+    return sum(values.get("realms", 0) for kind, _, values in _feed() if kind == "network_day")
+
+
+def test_a_realm_registered_and_removed_again_and_again_is_listed_once_and_its_removals_not_shown():
+    for i in range(50):
+        mock_ic.time.return_value = (NOW + 60 * i) * 1_000_000_000
+        _register(BERLIN, f"Berlin {i}")
+        mock_ic.caller.return_value = BERLIN
+        assert remove_registered_realm(BERLIN)["success"]
+
+    assert _stored_kinds() == ["realm_listed", "network_day"]  # its listing, hidden while it is gone
+    assert _network_realms() == 1
+
+    _register(TOKYO, "Tokyo")
+    mock_ic.time.return_value = (NOW + 60 * 50 + DAY) * 1_000_000_000
+    mock_ic.caller.return_value = TOKYO
+    assert remove_registered_realm(TOKYO)["success"]
+    assert _kinds() == ["realm_removed"]  # shown for a day, so its removal is
+
+
+def test_a_realm_unlisted_and_listed_again_and_again_is_listed_once(berlin):
+    for i in range(50):
+        assert publish_listing({"unlisted": True}, BERLIN, False, float(NOW + 2 * i))["success"]
+        assert publish_listing({"unlisted": False}, BERLIN, False, float(NOW + 2 * i + 1))["success"]
+
+    assert _kinds() == ["realm_listed"]
+    assert _network_realms() == 1
+
+
+def test_the_feed_holds_a_bounded_number_of_entries_about_one_realm(berlin):
+    _register(TOKYO, "Tokyo")
+    for hour in range(1, 31):  # a new name at every hourly status read
+        berlin.name = f"Berlin {hour}"
+        _tick(NOW + hour * HOUR, {BERLIN: berlin, TOKYO: FakeRealm("Tokyo")})
+
+    about_berlin = [name for kind, name, _ in _feed() if kind != "network_day" and name.startswith("Berlin")]
+    assert len(about_berlin) == activity.REALM_MAX
+    assert ("realm_listed", "Tokyo", {}) in _feed()
 
 
 # ── Realms the feed never shows ────────────────────────────────────────
@@ -504,7 +547,7 @@ def test_a_realm_listed_again_starts_from_a_new_baseline(berlin):
     _tick(NOW + HOUR + 15 * 60, {BERLIN: berlin})
     _tick(NOW + 8 * HOUR, {BERLIN: berlin})
 
-    assert _kinds() == ["realm_listed", "realm_listed"]
+    assert _kinds() == ["realm_listed"]  # listed once while the feed holds its listing; no department_created
 
 
 def test_a_listing_with_no_canister_is_never_watched_nor_shown():

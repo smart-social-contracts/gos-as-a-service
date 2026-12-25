@@ -112,6 +112,7 @@ def listing_changed(record, was_shown: bool, now: int) -> None:
     now on, from a new baseline. Called from the registry's updates, which the feed must never fail."""
     try:
         if activity.shows(record) and not was_shown:
+            record.shown_since = int(now)
             activity.realm_listed(record, now)
             forget(record.id)
             watch(record.id, now)
