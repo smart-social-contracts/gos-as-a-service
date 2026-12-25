@@ -468,3 +468,40 @@ def test_registration_ids_read_both_forms():
     assert registration_ids('{"backend_canister_id": "be", "unlisted": "yes"}') == ("", "be", None)
     assert registration_ids("{}") == ("", "", None)
     assert registration_ids("") == ("", "", None)
+
+
+_DUMPS = json.dumps
+
+
+def _canister_json(monkeypatch):
+    """json.dumps as the canister's Python writes it: a character past ASCII as it is, not as a \\u escape."""
+
+    def dumps(*args, **kwargs):
+        kwargs["ensure_ascii"] = False
+        return _DUMPS(*args, **kwargs)
+
+    monkeypatch.setattr(json, "dumps", dumps)
+
+
+def test_a_listings_details_are_bounded_in_utf8_bytes(monkeypatch):
+    _canister_json(monkeypatch)
+    zone = dict(ZONE, location_name="\U0001F600" * 80)
+    zones = [dict(zone, h3_index=f"8639460{n:08x}"[:15]) for n in range(listings.ZONES_MAX)]
+    details = json.dumps({"manifesto": "\U0001F600" * listings.MANIFESTO_MAX, "zones": zones})
+    assert len(details) < listings.DETAILS_BYTES_MAX < len(details.encode())  # under in characters, over in bytes
+
+    result = _publish({"id": "harbour", "name": "Harbour", "manifesto": "\U0001F600" * listings.MANIFESTO_MAX,
+                       "zones": zones})
+
+    assert not result["success"] and "bytes; a listing keeps at most" in result["error"]
+
+
+def test_a_details_reply_is_bounded_in_utf8_bytes(monkeypatch):
+    _canister_json(monkeypatch)
+    for listing_id in ("harbour", "inlet"):
+        assert _publish({"id": listing_id, "name": listing_id, "manifesto": "\U0001F600" * 2000})["success"]
+    monkeypatch.setattr(listings, "REPLY_BYTES_MAX", 10_000)  # each takes about 8,000 bytes, 2,000 characters
+
+    reply = get_listing_details(["harbour", "inlet"])
+
+    assert list(reply["listings"]) == ["harbour"] and reply["rest"] == ["inlet"]

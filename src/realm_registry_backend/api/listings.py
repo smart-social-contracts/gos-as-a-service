@@ -23,8 +23,9 @@ from core.models import RealmRecord
 STAGES = ("alpha", "beta", "production", "deprecation", "terminated")
 PAGE_MAX = 50
 DETAILS_BATCH_MAX = 10
-# The most a listing's manifesto and zones take as stored (JSON with every character past ASCII escaped, so a character
-# is a byte): the listing_details map's max_value_size (main.py).
+# The most a listing's manifesto and zones take as stored, in UTF-8 bytes: the listing_details map's max_value_size
+# (main.py). The canister's json writes a character past ASCII as it is, in up to four bytes, so its length in
+# characters is not its size.
 DETAILS_BYTES_MAX = 400_000
 # The most details one get_listing_details reply carries, well within the IC's limit on a reply (2 MiB as an update).
 REPLY_BYTES_MAX = 1_000_000
@@ -90,6 +91,10 @@ def init_details(storage) -> None:
     """Use *storage* (a StableBTreeMap[str, str] on the canister) for listing details."""
     global _details
     _details = storage
+
+
+def _utf8_bytes(text: str) -> int:
+    return len(text.encode("utf-8", "surrogatepass"))
 
 
 def looks_like_principal(value: str) -> bool:
@@ -242,8 +247,9 @@ def publish_listing(payload: dict, caller: str, is_controller: bool, now: float)
             else:
                 details["revision"] = int(stored.get("revision") or 0) + 1
                 details_json = json.dumps(details, separators=(",", ":"))
-                if len(details_json) > DETAILS_BYTES_MAX:
-                    raise ValueError(f"the manifesto and zones take {len(details_json)} bytes; a listing keeps at most "
+                details_bytes = _utf8_bytes(details_json)
+                if details_bytes > DETAILS_BYTES_MAX:
+                    raise ValueError(f"the manifesto and zones take {details_bytes} bytes; a listing keeps at most "
                                      f"{DETAILS_BYTES_MAX}")
         users_count = max(0, int(payload.get("users_count") or 0))
         if users_count > COUNT_MAX:
@@ -349,7 +355,7 @@ def get_listing_details(ids: list) -> dict:
         record = RealmRecord["id", listing_id]
         if record is None or record.unlisted:
             continue
-        stored = len(_details.get(listing_id) or "")
+        stored = _utf8_bytes(_details.get(listing_id) or "")
         if found and size + stored > REPLY_BYTES_MAX:
             rest.append(listing_id)
             continue
