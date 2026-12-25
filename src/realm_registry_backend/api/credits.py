@@ -1,5 +1,3 @@
-import uuid
-
 from _cdk import ic
 from core.models import CreditTransaction, DeploymentCreditHold, UserCredits
 from ic_python_logging import get_logger
@@ -43,9 +41,12 @@ def _append_to_history(principal_id: str, row_id: str) -> None:
     _history.insert(_HISTORY_LAST, str(row_id))
 
 
-def record_transaction(**fields) -> CreditTransaction:
-    """Create a CreditTransaction and append it to its account's history."""
+def record_transaction(prefix: str = "tx_", **fields) -> CreditTransaction:
+    """Create a CreditTransaction and append it to its account's history. Its id is ``prefix`` and its row number, a
+    number the database stores and never gives twice, so no two transactions share an id, across upgrades too. Ids
+    written before keep their form."""
     tx = CreditTransaction(**fields)
+    tx.id = f"{prefix}{tx._id}"
     _append_to_history(tx.principal_id, tx._id)
     return tx
 
@@ -108,7 +109,7 @@ def add_user_credits(principal_id: str, amount: int,
             uc = UserCredits(principal_id=principal_id, balance=amount,
                              total_purchased=amount, total_spent=0)
         record_transaction(
-            id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=principal_id,
+            principal_id=principal_id,
             amount=amount, transaction_type="topup", description=description,
             stripe_session_id=stripe_session_id, timestamp=_now(),
         )
@@ -131,7 +132,7 @@ def deduct_user_credits(principal_id: str, amount: int,
         uc.balance = bal - amount
         uc.total_spent = (uc.total_spent or 0) + amount
         record_transaction(
-            id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=principal_id,
+            principal_id=principal_id,
             amount=-amount, transaction_type="spend", description=description,
             stripe_session_id="", timestamp=_now(),
         )
@@ -362,7 +363,7 @@ def unpaid_deployments() -> list:
 def _log_hold_transaction(hold, transaction_type: str, amount: int, description: str) -> None:
     """History line for a hold that moved credits (a hold, or its release)."""
     record_transaction(
-        id=f"tx_{uuid.uuid4().hex[:16]}", principal_id=hold.principal_id,
+        principal_id=hold.principal_id,
         amount=amount, transaction_type=transaction_type,
         description=f"{description} (job={hold.job_id})",
         stripe_session_id="", timestamp=_now(),

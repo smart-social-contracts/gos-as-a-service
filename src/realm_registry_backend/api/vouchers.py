@@ -1,7 +1,6 @@
 """Single-use credit vouchers. The canister stores sha256 checksums only."""
 
 import hashlib
-import uuid
 
 from _cdk import ic
 from api.credits import record_transaction
@@ -86,7 +85,7 @@ def credit_caller(principal_id: str, amount: int, description: str) -> dict:
             total_purchased=amount, total_spent=0,
         )
     record_transaction(
-        id=f"tx_v_{uuid.uuid4().hex[:16]}",
+        prefix="tx_v_",
         principal_id=principal_id,
         amount=amount,
         transaction_type="topup",
