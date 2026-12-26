@@ -162,10 +162,6 @@
     color: #525252;
   }
 
-  .lead.error-text {
-    color: #991b1b;
-  }
-
   .title.error-title {
     color: #991b1b;
   }
@@ -268,12 +264,6 @@
     font-size: 0.8125rem;
     color: #737373;
     line-height: 1.4;
-  }
-
-  .step-detail {
-    font-size: 0.75rem;
-    color: #2563eb;
-    font-variant-numeric: tabular-nums;
   }
 
   .next-note {

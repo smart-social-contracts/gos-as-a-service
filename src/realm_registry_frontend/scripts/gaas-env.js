@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
-import { dirname, join } from 'path';
+import { join } from 'path';
 
 export const GAAS_ENV_FILENAME = 'gaas-env.json';
 
@@ -197,13 +197,4 @@ export function generateWellKnownFiles(gaasEnv, staticDir) {
 export function getGaasEnvViteDefine(gaasEnv) {
 	if (!gaasEnv) return {};
 	return { __GAAS_ENV__: JSON.stringify(gaasEnv) };
-}
-
-/**
- * Resolve runtime gaas-env global when injected at build time.
- *
- * @returns {GaasEnv | undefined}
- */
-export function getRuntimeGaasEnv() {
-	return typeof __GAAS_ENV__ !== 'undefined' ? __GAAS_ENV__ : undefined;
 }

@@ -71,8 +71,3 @@ export function realmIframeUrl(frontendCanisterId, slug, subPath = '', arrivedSe
 	// browser does not keep a cached copy of the previous document.
 	return `${base}${path}?${realmIframeQuery(slug, arrivedSearch)}`;
 }
-
-export function portalPath(slug, subPath = '') {
-	const p = subPath.startsWith('/') ? subPath : subPath ? `/${subPath}` : '';
-	return `/r/${encodeURIComponent(slug)}${p}`;
-}

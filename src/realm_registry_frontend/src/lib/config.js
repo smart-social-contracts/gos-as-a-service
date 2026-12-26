@@ -4,18 +4,16 @@
 // get_runtime_flags(), NOT baked in at build time. This matches realm frontends
 // and allows set_canister_config_json to flip flags without rebuilding assets.
 //
-// VITE_* and URL params (?testmode=1&ii_bypass=1) remain as local-dev overrides only
-// until get_runtime_flags loads; after that the backend is authoritative.
+// VITE_TEST_MODE_II_BYPASS remains as a local-dev override only until get_runtime_flags
+// loads; after that the backend is authoritative.
 //
 // All of it exists in the portal's test build only (__GAAS_TEST_BUILD__, AGENTS.md
 // "Build variants"): in a production build every test getter returns false, so the
-// overrides and the code behind them are dropped from the bundle.
+// override and the code behind it are dropped from the bundle.
 
 import { getRegistryRuntimeFlagsSnapshot } from '$lib/stores/registryRuntimeFlags.js';
 import { detectNetwork, getCanisterId, runtimeCanisterIds } from './network.js';
-import { isCardBillingDisabled } from './card-billing-flag.js';
 import { iiBypassFrom } from './test-mode-bypass.js';
-import { isAssistantExperimentalNoticeEnabled } from './assistant-experimental-flag.js';
 import {
 	resolveBillingServiceUrl,
 	resolveDeployServiceUrl,
@@ -103,40 +101,10 @@ export const CONFIG = {
 	gos_environment: (runtimeIds && runtimeIds.gos_environment) || gaasEnv?.name || ''
 };
 
-function _readFlag(envKey, urlParam) {
-	if (viteEnv[envKey] === 'true') return true;
-	if (typeof window !== 'undefined') {
-		const params = new URLSearchParams(window.location.search);
-		if (params.get(urlParam) === '1') {
-			sessionStorage.setItem(urlParam, '1');
-			return true;
-		}
-		if (sessionStorage.getItem(urlParam) === '1') return true;
-	}
-	return false;
-}
-
-function _viteTestMode() {
-	return _readFlag('VITE_TEST_MODE', 'testmode');
-}
-
 /** True once get_runtime_flags succeeded — backend flags are then authoritative. */
 function _runtimeFlagsReady() {
 	const flags = getRegistryRuntimeFlagsSnapshot();
 	return !flags.loading && !flags.error;
-}
-
-function _localDevFlag(envKey, urlParam) {
-	if (!_viteTestMode()) return false;
-	return _readFlag(envKey, urlParam);
-}
-
-export function getTestMode() {
-	if (!__GAAS_TEST_BUILD__) return false;
-	const flags = getRegistryRuntimeFlagsSnapshot();
-	if (_runtimeFlagsReady()) return flags.testMode;
-	if (flags.testMode) return true;
-	return _viteTestMode();
 }
 
 export function getTestModeIIBypass() {
@@ -144,61 +112,3 @@ export function getTestModeIIBypass() {
 	const flags = getRegistryRuntimeFlagsSnapshot();
 	return iiBypassFrom(_runtimeFlagsReady(), flags.testModeIIBypass, viteEnv.VITE_TEST_MODE_II_BYPASS === 'true');
 }
-
-export function getTestModeUserSelfRegistration() {
-	if (!__GAAS_TEST_BUILD__) return false;
-	const flags = getRegistryRuntimeFlagsSnapshot();
-	if (_runtimeFlagsReady()) return flags.testModeUserSelfRegistration;
-	if (flags.testModeUserSelfRegistration) return true;
-	return _localDevFlag('VITE_TEST_MODE_USER_SELF_REGISTRATION', 'user_self_registration');
-}
-
-export function getTestModeDemoData() {
-	if (!__GAAS_TEST_BUILD__) return false;
-	const flags = getRegistryRuntimeFlagsSnapshot();
-	if (_runtimeFlagsReady()) return flags.testModeDemoData;
-	if (flags.testModeDemoData) return true;
-	return _localDevFlag('VITE_TEST_MODE_DEMO_DATA', 'demo_data');
-}
-
-export function getTestModeSkipTerms() {
-	if (!__GAAS_TEST_BUILD__) return false;
-	const flags = getRegistryRuntimeFlagsSnapshot();
-	if (_runtimeFlagsReady()) return flags.testModeSkipTerms;
-	if (flags.testModeSkipTerms) return true;
-	return _localDevFlag('VITE_TEST_MODE_SKIP_TERMS', 'skip_terms');
-}
-
-export function getTestModeSkipPassportZkproof() {
-	if (!__GAAS_TEST_BUILD__) return false;
-	const flags = getRegistryRuntimeFlagsSnapshot();
-	if (_runtimeFlagsReady()) return flags.testModeSkipPassportZkproof;
-	if (flags.testModeSkipPassportZkproof) return true;
-	return _localDevFlag('VITE_TEST_MODE_SKIP_PASSPORT_ZKPROOF', 'skip_passport_zkproof');
-}
-
-export function getTestModeDisableCardBilling() {
-	const flags = getRegistryRuntimeFlagsSnapshot();
-	return isCardBillingDisabled({
-		disableCardBilling: flags.testModeDisableCardBilling,
-		network: flags.network || CONFIG.deploy_queue_network
-	});
-}
-
-export function getTestModeAssistantExperimentalNotice() {
-	const flags = getRegistryRuntimeFlagsSnapshot();
-	return isAssistantExperimentalNoticeEnabled({
-		assistantExperimentalNotice: flags.testModeAssistantExperimentalNotice,
-		network: flags.network || CONFIG.deploy_queue_network
-	});
-}
-
-// Legacy constant exports — always false at import time. Use getters above.
-export const TEST_MODE = false;
-export const TEST_MODE_II_BYPASS = false;
-export const TEST_MODE_USER_SELF_REGISTRATION = false;
-export const TEST_MODE_DEMO_DATA = false;
-export const TEST_MODE_SKIP_TERMS = false;
-export const TEST_MODE_SKIP_PASSPORT_ZKPROOF = false;
-export const TEST_MODE_DISABLE_CARD_BILLING = false;
-export const TEST_MODE_ASSISTANT_EXPERIMENTAL_NOTICE = false;

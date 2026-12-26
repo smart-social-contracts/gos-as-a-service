@@ -1734,11 +1734,6 @@
     color: #737373;
   }
 
-  .voucher-badge.active {
-    background: #D1FAE5;
-    color: #059669;
-  }
-
   .no-purchases-note {
     color: #737373;
     font-size: 0.875rem;
@@ -1851,15 +1846,13 @@
     animation: pulse 1.5s ease-in-out infinite;
   }
 
-  .purchase-list,
-  .realm-list {
+  .purchase-list {
     list-style: none;
     padding: 0;
     margin: 0;
   }
 
-  .purchase-item,
-  .realm-item {
+  .purchase-item {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -1867,13 +1860,11 @@
     border-bottom: 1px solid #F5F5F5;
   }
 
-  .purchase-item:last-child,
-  .realm-item:last-child {
+  .purchase-item:last-child {
     border-bottom: none;
   }
 
-  .purchase-info,
-  .realm-info {
+  .purchase-info {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
@@ -1884,54 +1875,15 @@
     color: #059669;
   }
 
-  .purchase-date,
-  .realm-id {
+  .purchase-date {
     font-size: 0.75rem;
     color: #737373;
     font-family: monospace;
   }
 
-  .realm-status-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-  }
-
-  .realm-visit-link {
-    font-size: 0.75rem;
-    color: #2563EB;
-    text-decoration: none;
-  }
-
-  .realm-visit-link:hover {
-    text-decoration: underline;
-  }
-
   .purchase-price {
     font-weight: 500;
     color: #171717;
-  }
-
-  .realm-name {
-    font-weight: 500;
-    color: #171717;
-  }
-
-  .role-badge {
-    padding: 0.25rem 0.75rem;
-    border-radius: 1rem;
-    font-size: 0.75rem;
-    font-weight: 500;
-  }
-
-  .role-badge.owner {
-    background: #DBEAFE;
-    color: #1D4ED8;
-  }
-
-  .role-badge.member {
-    background: #D1FAE5;
-    color: #059669;
   }
 
   /* Realms Section */
@@ -2115,35 +2067,10 @@
     color: #525252;
   }
 
-  .deployment-date {
-    font-size: 0.75rem;
-    color: #737373;
-  }
-
   .deployment-status-row {
     display: flex;
     align-items: center;
     gap: 0.75rem;
-  }
-
-  .deployment-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.25rem 0.75rem;
-    border-radius: 1rem;
-    font-size: 0.75rem;
-    font-weight: 500;
-    border: 1px solid;
-  }
-
-  .spinner-tiny {
-    width: 12px;
-    height: 12px;
-    border: 2px solid currentColor;
-    border-top-color: transparent;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
   }
 
   .visit-btn,
@@ -2195,20 +2122,7 @@
     color: #b91c1c;
   }
 
-  .deployment-error {
-    font-size: 0.75rem;
-    color: #EF4444;
-    cursor: help;
-  }
-
-  .credits-charged {
-    font-size: 0.75rem;
-    color: #737373;
-  }
-
-  .deployment-id,
-  .deployment-time,
-  .deployment-earlier {
+  .deployment-id {
     font-size: 0.75rem;
     color: #737373;
   }
@@ -2216,10 +2130,6 @@
   .deployment-id.subtle {
     margin-top: 0.35rem;
     font-family: ui-monospace, monospace;
-  }
-
-  .deployment-earlier.subtle {
-    margin-top: 0.35rem;
   }
 
   .deployment-history {
@@ -2308,14 +2218,6 @@
 
   .deployment-id-link:hover {
     color: #2563EB;
-  }
-
-  .empty-hint {
-    font-size: 0.875rem;
-    color: #737373;
-    margin: 0.75rem auto 0;
-    max-width: 22rem;
-    line-height: 1.4;
   }
 
   /* Responsive */

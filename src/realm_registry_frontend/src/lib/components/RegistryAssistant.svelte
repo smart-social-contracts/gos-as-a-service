@@ -1715,15 +1715,6 @@
     font-weight: 500;
   }
 
-  .history-panel {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 8px 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
   .history-loading,
   .history-empty {
     padding: 24px 8px;

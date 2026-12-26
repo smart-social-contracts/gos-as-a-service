@@ -2,7 +2,7 @@
  * Which portal build this is: production (the default) or test (AGENTS.md, "Build variants").
  *
  * The bundle gets the answer as the compile-time constant `__GAAS_TEST_BUILD__` (vite.config.js). Every test path
- * of the portal (test identities, the test-flags panel, the `?testmode=1` / `?ii_bypass=1` overrides, the
+ * of the portal (test identities, the test-flags panel, the `VITE_TEST_MODE_II_BYPASS` override, the
  * registry's test flags) checks it first, so a production build drops that code instead of switching it off.
  * scripts/check_portal_variant.py (repo root) then checks the dist both ways.
  */

@@ -18,13 +18,6 @@ export function canDestroyRealm(deployment, realmStage) {
   return realmStage === 'alpha';
 }
 
-export function isActiveDeployment(deployment) {
-  if (!deployment) return false;
-  if (deployment.progress?.isActive != null) return deployment.progress.isActive;
-  const st = (deployment?.raw_status || deployment?.status || '').toLowerCase();
-  return !FAILED_DEPLOYMENT_STATUSES.has(st) && st !== 'completed';
-}
-
 export function parseDraftJson(raw) {
   if (!raw) return {};
   if (typeof raw === 'object') return raw;

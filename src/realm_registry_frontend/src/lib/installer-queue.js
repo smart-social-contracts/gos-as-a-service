@@ -13,8 +13,6 @@ const buildingOrTesting = building || process.env.NODE_ENV === 'test';
 /** Matches realm_installer ``_LIST_JOBS_MAX`` (one query page). */
 export const LIST_JOBS_PAGE_SIZE = 50;
 
-const DELETABLE_DEPLOYMENT_STATUSES = new Set(['failed', 'failed_verification', 'cancelled']);
-
 function isLocalDevelopment() {
   if (!browser || typeof window === 'undefined') return false;
   return (
@@ -77,11 +75,6 @@ async function createAuthenticatedInstallerActor() {
 async function createInstallerActorAsCaller() {
   const { getIdentity } = await import('$lib/auth.js');
   return (await getIdentity()) ? createAuthenticatedInstallerActor() : createInstallerActor();
-}
-
-export function isDeletableDeployment(deployment) {
-  const st = (deployment?.raw_status || deployment?.status || '').toLowerCase();
-  return DELETABLE_DEPLOYMENT_STATUSES.has(st);
 }
 
 function deploymentRowPriority(row) {

@@ -22,8 +22,6 @@ export const TEST_BUILD_AUTH_SENTINEL = 'GAAS_PORTAL_TEST_BUILD_AUTH';
 export const TEST_IDENTITY_MAGIC = [0xed, 0x57];
 /** Indices 0–1 shown as fixed cards in the picker (Identity 1–2). */
 export const TEST_IDENTITY_FIXED_PICKER_MAX_INDEX = 1;
-/** @deprecated alias for fixed picker cards */
-export const TEST_IDENTITY_PICKER_MAX_INDEX = TEST_IDENTITY_FIXED_PICKER_MAX_INDEX;
 /** Highest supported identity index (human Identity number = index + 1). */
 export const TEST_IDENTITY_MAX_INDEX = 0xffffffff;
 
@@ -156,11 +154,6 @@ export function getStoredTestIdentityIndex() {
 export function setStoredTestIdentityIndex(index) {
   if (typeof sessionStorage === 'undefined') return;
   sessionStorage.setItem(TEST_IDENTITY_SESSION_KEY, String(normalizeTestIdentityIndex(index)));
-}
-
-export function clearStoredTestIdentityIndex() {
-  if (typeof sessionStorage === 'undefined') return;
-  sessionStorage.removeItem(TEST_IDENTITY_SESSION_KEY);
 }
 
 /**
