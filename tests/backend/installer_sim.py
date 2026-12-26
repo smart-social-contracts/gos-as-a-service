@@ -213,6 +213,7 @@ class SimulatedIC:
         self.refused = []  # what enqueue_deployment answered each request it refused with
         self.casals_grants = {"stand.create"}  # what the conductor lets the installer do: the sheets' created_by
         self.subnets = ["subnet-eu-1", "subnet-app-1"]  # what the conductor's subnet_list answers; None: unreadable
+        self.script = {}  # method, or a realm's operation -> the reply it gets instead, or a function of the call
 
     # -- the ic.* surface the installer uses --------------------------------
     def time(self):
@@ -239,7 +240,7 @@ class SimulatedIC:
 
     @staticmethod
     def candid_decode(value):
-        return value
+        return value.decode() if isinstance(value, bytes) else value
 
     # -- scheduler -----------------------------------------------------------
     def at(self, when, action):
@@ -283,6 +284,9 @@ class SimulatedIC:
     # -- the world the installer talks to -----------------------------------
     def _answer(self, call):
         self.calls.append(call)
+        scripted = self.script.get(call.args[0] if call.method in ("run", "read") else call.method)
+        if scripted is not None:
+            return scripted(call) if callable(scripted) else scripted
         if call.target == MANAGEMENT_ID:
             return self._management(call)
         if call.target == CASALS_ID:
@@ -398,6 +402,21 @@ class SimulatedIC:
         reply = run()
         self.settlements.setdefault(job_id, []).append(outcome if reply["success"] else f"{outcome} (refused)")
         return json.dumps(reply)
+
+
+def said(ok=True, **fields):
+    """The reply of a realm's operation: ``{"ok": ..., **fields}`` as the JSON text of an answered call."""
+    return {"Ok": json.dumps({"ok": ok, **fields})}
+
+
+def refused(error):
+    return said(ok=False, error=error)
+
+
+def in_turn(*replies):
+    """A ``script`` entry that gives these replies one after the other."""
+    left = iter(replies)
+    return lambda _call: next(left)
 
 
 def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_s=900, setup=None, kick_passes=True,

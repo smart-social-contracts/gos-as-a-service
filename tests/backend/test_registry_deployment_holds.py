@@ -38,6 +38,8 @@ def _clean_credits():
     apply_env_config({"installer_id": INSTALLER, "can_test_mode": False})
     add_user_credits(OWNER, 20)
     create_deployment_hold(OWNER, JOB, 5, "Realm deployment")
+    yield
+    apply_env_config({"can_test_mode": False})
 
 
 def balance():
