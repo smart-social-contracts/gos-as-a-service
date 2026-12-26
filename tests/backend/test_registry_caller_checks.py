@@ -243,4 +243,3 @@ def test_pending_pretty_hostnames_are_for_controllers(registry):
     _call_as(STRANGER, controller=True)
     (pending,) = json.loads(registry.list_pending_pretty_hostnames())["slugs"]
     assert (pending["slug"], pending["realm_id"]) == ("quiet-cove", REALM)
-

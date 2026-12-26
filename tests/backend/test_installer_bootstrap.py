@@ -235,7 +235,8 @@ def test_infrastructure_payload_lists_the_realms_canisters():
 def test_infrastructure_tells_the_realm_its_casals_conductor_and_stand():
     """A realm asks Casals for its next quarter (quarter_add) on the stand it runs on."""
     manifest = _bootstrap_manifest()
-    _args, payload = _infrastructure(_ext_manifest_for_job(manifest, baton="b", conductor="conductor-id", stand="agora"))
+    ext_manifest = _ext_manifest_for_job(manifest, baton="b", conductor="conductor-id", stand="agora")
+    _args, payload = _infrastructure(ext_manifest)
     assert payload["conductor_canister_id"] == "conductor-id" and payload["casals_stand"] == "agora"
 
 

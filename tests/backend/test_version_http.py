@@ -6,7 +6,6 @@ build/release time; unstamped placeholders (local/dev builds) are omitted
 honestly.
 """
 
-import importlib.util
 import json
 
 from realm_registry_backend.api import status as registry_status  # noqa: E402

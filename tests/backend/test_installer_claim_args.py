@@ -1,6 +1,5 @@
 """Unit tests for realm_installer.claim_args."""
 
-
 import pytest
 
 from claim_args import build_claim_slug_args

@@ -4,7 +4,6 @@ stands for, is read as that character, and a lone escaped half as U+FFFD, before
 other canisters' answers then keep the character."""
 
 import hashlib
-import json
 import os
 import sys
 

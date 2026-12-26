@@ -272,8 +272,8 @@ READS_THE_STORE = sorted(set(CALLS) - {
 def test_a_storage_that_fails_is_an_error_in_the_answer(world, monkeypatch, row):
     installer, names = _prepared(world, row)
     monkeypatch.setattr(Database, "get_instance", mock.Mock(side_effect=RuntimeError("the store fails")))
-    owner_only = row in ("delete_deployment_job", "destroy_realm_job")
-    assert "the store fails" in _error(_call(installer, names, "owner" if owner_only else "controller", row, CALLS[row]))
+    column = "owner" if row in ("delete_deployment_job", "destroy_realm_job") else "controller"
+    assert "the store fails" in _error(_call(installer, names, column, row, CALLS[row]))
 
 
 NO_JOB, FAILED, DONE = ({"job_id": job} for job in ("job_none", "<failed>", "<completed>"))
@@ -314,8 +314,8 @@ def test_a_call_that_cannot_be_done_says_why_and_changes_nothing(world, method, 
 def test_ending_a_job_that_has_ended_changes_nothing(world, method, args):
     installer, names = world
     before = _snapshot()
-    reply = _call(installer, names, "controller", method, [args])
-    assert reply == {"Ok": {"job_id": names["completed"], "prev_status": "completed", "status": "completed", "noop": True}}
+    reply = _call(installer, names, "controller", method, [args])["Ok"]
+    assert reply == {"job_id": names["completed"], "prev_status": "completed", "status": "completed", "noop": True}
     assert _snapshot() == before
 
 

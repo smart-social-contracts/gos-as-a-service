@@ -56,6 +56,14 @@ def test_configure_persists_casals_frontend():
 
 
 @pytest.mark.usefixtures("registry_test_build")  # a test-build test (AGENTS.md, "Build variants")
+def test_the_configuration_keeps_the_keys_an_upgraded_registry_reads():
+    names = ["portal_url", "billing_url", "billing_service_principal", "installer_id"]
+    apply_env_config({**{name: name for name in names}, "casals_frontend_canister_id": "c", "can_test_mode": True})
+    stored = {row.key for row in RegistryConfig.instances()}
+    assert stored == {f"env:{name}" for name in [*names, "casals_frontend", "can_test_mode"]}
+
+
+@pytest.mark.usefixtures("registry_test_build")  # a test-build test (AGENTS.md, "Build variants")
 def test_configure_accepts_deprecated_open_mode_alias():
     RegistryConfig(key="env:open_mode", value="false")
     apply_env_config({"open_mode": True})

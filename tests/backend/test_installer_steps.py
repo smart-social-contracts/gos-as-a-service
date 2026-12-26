@@ -209,7 +209,8 @@ def test_a_realm_that_predates_the_casals_fields_gets_its_infrastructure_without
 def test_a_realm_that_is_not_told_its_registry_is_still_installed(installer, registry, reply):
     sim, step = executed(installer, "setup_install", {**INSTALL, "registry": registry}, {"host_registry": reply})
     assert step.status == "completed"
-    assert [json.loads(args) for _name, args in asked(sim, "host_registry")] == [{"registry": registry}] * bool(registry)
+    told = [json.loads(args) for _name, args in asked(sim, "host_registry")]
+    assert told == ([{"registry": registry}] if registry else [])
 
 
 # -- the task ----------------------------------------------------------------------------------------------------------

@@ -7,7 +7,6 @@ a precise failure when nobody made it — it never claims to have made it, and i
 never turns an authorization refusal into something a retry could fix.
 """
 
-
 from asset_permissions import (  # noqa: E402
     PINNED_PREFIXES,
     grant_frontend_access_outcome,

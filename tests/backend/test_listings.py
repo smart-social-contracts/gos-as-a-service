@@ -379,7 +379,6 @@ def test_a_realm_in_setup_cannot_publish_a_stage_the_registry_does_not_have():
     assert not _publish({"stage": "setup", "users_count": 1}, caller=REALM)["success"]
 
 
-
 # ── Unlisted realms ────────────────────────────────────────────────────
 
 OTHER_REALM = "ryjl3-tyaaa-aaaaa-aaaba-cai"

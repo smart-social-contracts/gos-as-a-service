@@ -13,7 +13,7 @@ import pytest
 
 import installer_sim
 from access_tables import drive
-from installer_sim import CASALS_ID, FILE_REGISTRY_ID, REGISTRY_ID, simulate
+from installer_sim import CASALS_ID, REGISTRY_ID, simulate
 
 BACKEND, FRONTEND, FOUNDER = "realm-w-backend", "realm-w-frontend", "founder-principal-0"
 READY = {"backend_canister_id": BACKEND, "frontend_canister_id": FRONTEND}
@@ -71,7 +71,8 @@ def test_a_realm_a_worker_builds_is_compared_bootstrapped_and_registered(install
 
     verified = worker.says("report_frontend_verified", assets_hash="A55E", frontend_wasm_hash=RIGHT)
     assert verified["frontend_wasm_verified"] is True and verified["actual_frontend_wasm_hash"] == RIGHT
-    assert (verified["status"], verified["assets_verified"], verified["actual_assets_hash"]) == ("extensions", 1, "a55e")
+    assert (verified["status"], verified["assets_verified"]) == ("extensions", 1)
+    assert verified["actual_assets_hash"] == "a55e"
 
     worker.settle()
     job = worker.job
@@ -89,8 +90,8 @@ def test_a_backend_that_is_not_the_expected_module_fails_verification(installer)
 
 
 @pytest.mark.parametrize("expected,said,error,verified", [
-    ({}, {"frontend_wasm_hash": RIGHT}, f"frontend WASM mismatch: expected {RIGHT}, got {WRONG}", (-1, 0)),
-    ({"expected_assets_hash": RIGHT}, {"assets_hash": WRONG}, f"assets mismatch: expected {RIGHT}, got {WRONG}", (1, -1)),
+    ({}, {"frontend_wasm_hash": RIGHT}, "frontend WASM mismatch", (-1, 0)),
+    ({"expected_assets_hash": RIGHT}, {"assets_hash": WRONG}, "assets mismatch", (1, -1)),
 ])
 def test_a_frontend_that_is_not_the_expected_one_fails_verification(installer, expected, said, error, verified):
     worker = Worker(installer)
@@ -102,7 +103,7 @@ def test_a_frontend_that_is_not_the_expected_one_fails_verification(installer, e
     assert reply["failed_verification"] is True
     job = worker.job
     assert (job.status, job.error, (job.frontend_wasm_verified, job.assets_verified)) == (
-        "failed_verification", error, verified)
+        "failed_verification", f"{error}: expected {RIGHT}, got {WRONG}", verified)
     worker.settle()
     assert installer.DeployTask["name", installer.deploy_task_id(job.name)] is None  # nothing was run on the realm
 
@@ -243,5 +244,6 @@ def test_the_references_of_jobs_kept_from_before_are_made_in_batches(installer, 
         first, second = (json.loads(installer.backfill_job_refs_batch()) for _ in range(2))
         assert first == {"ok": True, "done": False, "resume": jobs[24].name}
         assert second == {"ok": True, "done": True, "resume": ""}
-    assert {r.name: r.created_at for r in installer.DeploymentJobRef.instances()} == {j.name: j.created_at for j in jobs}
+    references = {ref.name: ref.created_at for ref in installer.DeploymentJobRef.instances()}
+    assert references == {job.name: job.created_at for job in jobs}
     assert [j.realm_name for j in jobs] == [f"Realm {n}" for n in range(30)]

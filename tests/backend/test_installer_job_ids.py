@@ -3,10 +3,8 @@
 Unit tests of the id helpers, and runs of the installer's real main.py on a simulated IC (``installer_sim``).
 """
 
-
 from ic_python_logging import clear_logs, get_logs
 
-import installer_sim
 from installer_sim import REGISTRY_ID, simulate
 
 from deploy_resume import deploy_task_id  # noqa: E402
