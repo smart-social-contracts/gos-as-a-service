@@ -151,4 +151,3 @@ export function rememberJobAttempt(jobId, job, nowMs = Date.now()) {
 
 	return prev.lastError || prev.autoRetrying ? prev : null;
 }
-

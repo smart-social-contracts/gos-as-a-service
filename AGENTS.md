@@ -450,8 +450,8 @@ python3 scripts/check_portal_variant.py src/realm_registry_frontend/dist product
 `GAAS_BUILD_VARIANT` unset or empty is production; only the exact value `test` opts in, and
 any other value fails the build (`scripts/build-variant.js`). It becomes the compile-time
 constant `__GAAS_TEST_BUILD__`. The test identities (`auth.js`, `test-identities.js`), the
-test-flags panel, the test-mode banner, the `?testmode=1` / `?ii_bypass=1` / `VITE_TEST_MODE_*`
-overrides (`config.js`) and the registry's test flags (`stores/registryRuntimeFlags.js`)
+test-flags panel, the test-mode banner, the `VITE_TEST_MODE_II_BYPASS`
+override (`config.js`) and the registry's test flags (`stores/registryRuntimeFlags.js`)
 all check it first, **as a literal**: the bundler drops a branch behind `false`, but it
 cannot see that a call such as `getTestModeIIBypass()` returns false. A production bundle
 therefore holds none of that code, and reads every test flag as off whatever the registry
@@ -469,8 +469,8 @@ production and staging, which demo.gos.earth then shared, were all off on 3 Dec 
 were not read). A local stack, whose sign-in uses the test identities, builds the test one:
 `realms mundus up` and realms-gos's `scripts/e2e_gaas.sh` set `GAAS_BUILD_VARIANT=test`.
 The same rule holds for the dev server: `GAAS_BUILD_VARIANT=test npm start
---workspace=realm_registry_frontend` for `?testmode=1` and the `VITE_TEST_MODE_*` overrides;
-without it they are ignored.
+--workspace=realm_registry_frontend` for the `VITE_TEST_MODE_II_BYPASS` override;
+without it that is ignored.
 
 ## Tests
 

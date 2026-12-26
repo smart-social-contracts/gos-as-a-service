@@ -4,12 +4,12 @@
 // get_runtime_flags(), NOT baked in at build time. This matches realm frontends
 // and allows set_canister_config_json to flip flags without rebuilding assets.
 //
-// VITE_* and URL params (?testmode=1&ii_bypass=1) remain as local-dev overrides only
-// until get_runtime_flags loads; after that the backend is authoritative.
+// VITE_TEST_MODE_II_BYPASS remains as a local-dev override only until get_runtime_flags
+// loads; after that the backend is authoritative.
 //
 // All of it exists in the portal's test build only (__GAAS_TEST_BUILD__, AGENTS.md
 // "Build variants"): in a production build every test getter returns false, so the
-// overrides and the code behind them are dropped from the bundle.
+// override and the code behind it are dropped from the bundle.
 
 import { getRegistryRuntimeFlagsSnapshot } from '$lib/stores/registryRuntimeFlags.js';
 import { detectNetwork, getCanisterId, runtimeCanisterIds } from './network.js';
@@ -112,4 +112,3 @@ export function getTestModeIIBypass() {
 	const flags = getRegistryRuntimeFlagsSnapshot();
 	return iiBypassFrom(_runtimeFlagsReady(), flags.testModeIIBypass, viteEnv.VITE_TEST_MODE_II_BYPASS === 'true');
 }
-

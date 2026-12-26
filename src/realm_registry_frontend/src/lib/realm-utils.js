@@ -532,4 +532,3 @@ export function filterAndSortRealms(realms, searchQuery, filterStage, sortBy) {
 
   return result;
 }
-

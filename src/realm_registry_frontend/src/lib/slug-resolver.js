@@ -41,4 +41,3 @@ export async function resolveSlug(slug, { force = false } = {}) {
 	_cache.set(key, parsed.data);
 	return parsed.data;
 }
-

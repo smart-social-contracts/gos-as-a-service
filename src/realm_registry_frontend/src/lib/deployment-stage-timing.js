@@ -61,4 +61,3 @@ export function getObservedStageStarts(jobId, createdAtMs) {
   if (createdAtMs && !starts[0]) starts[0] = createdAtMs;
   return Object.keys(starts).length ? starts : null;
 }
-

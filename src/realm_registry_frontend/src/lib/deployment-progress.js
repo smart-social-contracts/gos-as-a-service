@@ -787,4 +787,3 @@ export function withLiveProgressTiming(progress, nowMs, observedStageStarts = nu
       totalDurationMs != null ? formatDuration(totalDurationMs) : progress.totalDurationLabel,
   };
 }
-

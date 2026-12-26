@@ -198,4 +198,3 @@ export function getGaasEnvViteDefine(gaasEnv) {
 	if (!gaasEnv) return {};
 	return { __GAAS_ENV__: JSON.stringify(gaasEnv) };
 }
-
