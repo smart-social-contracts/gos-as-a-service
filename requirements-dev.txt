@@ -3,4 +3,5 @@ ic-basilisk-toolkit==0.5.3
 ic-python-db==0.12.0
 ic-python-logging==0.3.4
 pytest==8.4.0
+pytest-cov==7.1.0
 pyyaml==6.0.3  # tests/backend/test_icp_init_args.py reads icp.yaml
