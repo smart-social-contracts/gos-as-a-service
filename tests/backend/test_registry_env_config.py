@@ -57,6 +57,7 @@ def test_configure_persists_casals_frontend():
 
 @pytest.mark.usefixtures("registry_test_build")  # a test-build test (AGENTS.md, "Build variants")
 def test_configure_accepts_deprecated_open_mode_alias():
+    RegistryConfig(key="env:open_mode", value="false")
     apply_env_config({"open_mode": True})
     assert is_can_test_mode() is True
     payload = get_env_config_payload()
@@ -99,6 +100,8 @@ def test_portal_url_resolution_prefers_configured():
 def test_portal_url_is_never_guessed_from_a_network_name():
     RegistryConfig(key="portal_network", value="test")
     assert _portal_base_url() == ""
+    RegistryConfig(key="portal_base_url", value="https://stored.example/")  # as an older release stored it
+    assert _portal_base_url() == "https://stored.example"
 
 
 def test_claim_slug_refuses_without_a_configured_portal():

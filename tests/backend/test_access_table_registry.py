@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from unittest import mock
 
 import basilisk
 import pytest
@@ -27,6 +28,7 @@ from api.invitations import hash_code
 from api.vouchers import checksum_for_code
 from core import models
 from core.env_config import apply_env_config
+from core.runtime_flags import get_flag
 from installer_sim import MemoryMap, empty
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -376,3 +378,118 @@ def test_every_public_method_has_a_row_and_every_row_a_method():
 def test_every_row_has_a_cell_for_every_caller_and_every_open_cell_a_question():
     assert COLUMNS == list(PRINCIPALS)
     tables.check_cells(COLUMNS, ROWS, QUESTIONS)
+
+
+STORE_FAILS, CALLER_FAILS = "the stable map cannot be read", "the caller cannot be read"
+# The methods that answer without asking who calls, and those the next test leaves out: they read no row, answer no
+# error, or are tested apart (request_upgrade in test_registry_upgrades.py, set_test_flags_json below).
+OPEN_TO_ALL = {
+    "list_realms", "get_realm", "list_listings", "get_listings", "list_activity", "resolve_slug",
+    "get_latest_version", "list_versions", "get_invitation_mode", "is_principal_activated [invitation mode off]",
+    "get_env_config", "get_runtime_flags",
+}
+LEFT_OUT = {"status", "http_request", "http_request_update", "realm_count", "request_upgrade", "set_test_flags_json"}
+
+
+@pytest.mark.parametrize("row", [row for row in CALLS if row not in LEFT_OUT])
+def test_a_method_that_fails_answers_with_the_error(world, monkeypatch, row):
+    if row in SETUP:
+        SETUP[row](world, "controller")
+    method, args = tables.method_of(row), CALLS[row]
+    column = "realm" if row == "register_realm [itself]" else "controller"
+
+    if row not in OPEN_TO_ALL:
+        _act_as(world, column)
+        with monkeypatch.context() as patched:
+            patched.setattr(world.ic.caller, "side_effect", RuntimeError(CALLER_FAILS))
+            assert _error(tables.drive(getattr(world, method)(*args), _answer)) == CALLER_FAILS
+
+    monkeypatch.setattr(Database, "get_instance", mock.Mock(side_effect=RuntimeError(STORE_FAILS)))
+    reply = _as(world, column, method, *args)
+    if row == "list_realms":
+        assert reply == []
+    else:
+        assert STORE_FAILS in (_error(reply) or ""), reply
+
+
+@pytest.mark.parametrize("method,args,reads,reply", [
+    ("status", (), "get_status", {"Err": STORE_FAILS}),
+    ("list_realms", (), "list_registered_realms", []),
+    ("get_realm", (REALM,), "get_registered_realm", {"Err": STORE_FAILS}),
+    ("remove_realm", (REALM,), "remove_registered_realm", {"Err": STORE_FAILS}),
+])
+def test_what_cannot_be_read_is_an_error_whatever_reads_it(world, monkeypatch, method, args, reads, reply):
+    monkeypatch.setattr(world, reads, mock.Mock(side_effect=RuntimeError(STORE_FAILS)))
+    assert _as(world, "controller", method, *args) == reply
+
+
+@pytest.mark.parametrize("args,error", [
+    ('{"test_flags": {"demo_data": true, "skip_authentication": true}}', None),
+    ('{"demo_data": true}', None),
+    ("", "No test_flags provided"),
+    ("not json", "Expecting value"),
+])
+def test_anyone_edits_the_test_flags_while_test_mode_is_on_but_never_skips_authentication(
+    world, registry_test_build, args, error
+):
+    _ok(world, "controller", "set_canister_config_json",
+        json.dumps({"network": "test", "test_flags": {"test_mode": True}}))
+    reply = _as(world, "stranger", "set_test_flags_json", args)
+    flags = json.loads(world.get_runtime_flags())
+    if error:
+        assert error in _error(reply)
+    else:
+        assert _outcome(reply) == "allowed", reply
+    assert flags["test_mode_demo_data"] is (error is None)
+    assert get_flag("test_mode_skip_authentication", False) is False
+
+
+ERRORS = [
+    ("configure_activity", ("[1]",), "Expected a JSON object"),
+    ("listing_publish", ("[1]",), "Expected a JSON object"),
+    ("issue_voucher", ("[1]",), "expected a JSON object"),
+    ("configure", ("[1]",), "Expected JSON object"),
+    ("get_realm", ("nobody",), "Realm 'nobody' not found"),
+    ("publish_version", ("{}",), "version is required"),
+    ("revoke_invitation_code", ("00",), "Invitation code not found"),
+    ("deactivate_principal", ("nobody",), "Principal not found in activated list"),
+    ("create_invitation_codes", ("[1]",), "each invitation must be an object"),
+    ("realm_setup_completed", ("{}",), "realm_backend_canister_id is required"),
+    ("add_credits", (USER, 0), "Amount must be positive"),
+    ("add_credits", (USER, 1001), "Amount cannot exceed 1000"),
+    ("deduct_credits", (USER, 0), "Amount must be positive"),
+    ("deduct_credits", (PRINCIPALS["stranger"], 1), "User has no credits"),
+    ("deduct_credits", (USER, 1000), "Insufficient credits: 15 < 1000"),
+    ("redeem_voucher", ("  ",), "invalid voucher code"),
+    ("claim_slug", _slug_args("--", REALM_FRONTEND, REALM), "Slug cannot be empty"),
+    ("claim_slug", _slug_args("admin", REALM_FRONTEND, REALM), "Slug 'admin' is reserved"),
+    ("claim_slug", _slug_args("fresh", REALM_FRONTEND, _canister(13)), "not registered"),
+    ("claim_slug", _slug_args("other-slug", REALM_FRONTEND, REALM), "Slug 'other-slug' already claimed"),
+    ("set_pretty_hostname_status", ("realm-slug", "gone"), "Invalid status 'gone'"),
+    ("set_pretty_hostname_status", ("nothing", "live"), "Unknown slug 'nothing'"),
+    ("register_realm", _realm_args("Atlas", backend_canister_id=LISTING), "is a listing without a canister"),
+]
+
+
+@pytest.mark.parametrize("method,args,error", ERRORS, ids=[f"{m}-{e}" for m, _a, e in ERRORS])
+def test_a_call_that_cannot_be_done_says_why_and_changes_nothing(world, method, args, error):
+    before = _snapshot()
+    column = "billing service" if method in ("add_credits", "deduct_credits") else "controller"
+    assert error in _error(_as(world, column, method, *args))
+    assert _snapshot() == before
+
+
+def test_an_unknown_slug_and_an_empty_catalog_are_said_to_be_so(world):
+    assert json.loads(world.resolve_slug("nothing")["Ok"]) == {"success": False, "error": "Unknown slug 'nothing'"}
+    empty(models.VersionInfo)
+    assert world.get_latest_version() == {"Err": "No versions published yet"}
+
+
+def test_invitation_mode_can_be_turned_off_again(world):
+    assert world.redeem_invitation_code("INVITE1") == {"Ok": "Invitation mode is not active"}
+    _invitation_mode(world, None)
+    assert _as(world, "controller", "is_principal_activated", "nobody") == {"Err": "not_activated"}
+    refused = _as(world, "stranger", "request_deployment", json.dumps(DEPLOYMENT))
+    assert "Please redeem an invitation code first" in _error(refused)
+    assert _as(world, "controller", "set_invitation_mode", "off") == {"Ok": "false"}
+    assert world.get_invitation_mode() == {"Ok": "disabled"}

@@ -1,10 +1,12 @@
 """The registry's basic operations on its rows: realms, their slugs, the status and the credits."""
 
 import time
+from unittest import mock
 
 import _cdk as basilisk
 import pytest
 
+from core import models
 from installer_sim import empty
 from realm_registry_backend.api.credits import (
     add_user_credits,
@@ -44,6 +46,9 @@ def test_register_realm():
     result = add_test_realm("test-realm-1", "Test Realm 1 Updated", "https://test1-updated.com")
     assert result["success"], "Should allow updating existing realm"
     assert "updated" in result.get("message", "").lower()
+    assert register_realm_by_caller("Test Realm 1", "", " https://test1.com/logo.png ", " https://api.test1.com ")["success"]
+    realm = RealmRecord["id", "test-realm-1"]
+    assert (realm.logo, realm.backend_url) == ("https://test1.com/logo.png", "https://api.test1.com")
 
     result = add_test_realm("test-realm-2", "")
     assert not result["success"], "Should not allow empty realm name"
@@ -63,7 +68,7 @@ def test_get_realm():
     assert "not found" in result["error"]
 
 
-def test_list_and_count_realms():
+def test_list_and_count_realms(monkeypatch):
     assert len(list_registered_realms()) == count_registered_realms() == 0
     for n in (1, 2, 3):
         add_test_realm(f"test-realm-{n}")
@@ -72,6 +77,8 @@ def test_list_and_count_realms():
     mock_ic.caller.return_value = "test-realm-1"
     remove_registered_realm("test-realm-1")
     assert count_registered_realms() == 2
+    monkeypatch.setattr(models.RealmRecord, "count", mock.Mock(side_effect=RuntimeError("the store is gone")))
+    assert count_registered_realms() == 0
 
 
 def test_remove_realm():

@@ -77,3 +77,13 @@ def test_issuing_and_redeeming_log_the_voucher_row_not_its_checksum_or_redeemer(
     assert messages == [f"issued voucher #{row} credits=25", f"redeemed voucher #{row} credits=25"]
     hex_digest = checksum.split(":", 1)[1]
     assert not [m for m in messages if CALLER[:8] in m or hex_digest[:8] in m]
+
+
+def test_a_voucher_that_is_not_one_is_refused():
+    refused = {"success": False, "error": "credits must be an integer"}
+    assert issue_voucher("a" * 64, None, is_controller=True) == refused
+    refused = issue_voucher("sha256:" + "g" * 64, 50, is_controller=True)
+    assert refused == {"success": False, "error": "checksum must be sha256: and 64 hex characters"}
+    Voucher(checksum=checksum_for_code("EMPTY"), credits=0, redeemer="", redeemed_at=0.0)
+    assert redeem_voucher("EMPTY", CALLER) == {"success": False, "error": "invalid voucher code"}
+    assert UserCredits[CALLER] is None

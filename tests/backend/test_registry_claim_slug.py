@@ -11,6 +11,7 @@ from realm_registry_backend.api.slugs import (
     DEFAULT_GGG_CONFORMANCE,
     DEFAULT_GOS_IMPLEMENTATION,
     DEFAULT_LOADER_PROFILE,
+    _validate_slug,
     claim_slug_by_caller,
     resolve_slug_json,
 )
@@ -129,3 +130,26 @@ def test_a_row_stored_before_with_another_address_still_reads():
     assert RealmRecord["id", "backend-url-old"].url == "javascript:alert(1)"
     mock_ic.caller.return_value = "backend-url-old"
     assert register_realm_by_caller("Renamed")["success"]  # an update without a url keeps the row as it is
+
+
+def test_a_claim_may_name_its_portal_and_hostname_and_takes_the_registered_frontend():
+    mock_ic.caller.return_value = "backend-named"
+    assert register_realm_by_caller("Test Realm")["success"]
+    mock_ic.caller.return_value = INSTALLER
+    refused = claim_slug_by_caller("named", "", "backend-named")
+    assert refused == {"success": False, "error": "frontend_canister_id required"}
+    _register("backend-named", "bkyz2-fmaaa-aaaaa-qaaaq-cai")
+    mock_ic.caller.return_value = INSTALLER
+    claimed = claim_slug_by_caller("named", "", "backend-named", " https://other.example/ ", " named.example ")
+    assert claimed["success"], claimed
+    assert (claimed["portal_url"], claimed["pretty_hostname"]) == ("https://other.example/r/named", "named.example")
+    assert SlugRecord["slug", "named"].frontend_canister_id == "bkyz2-fmaaa-aaaaa-qaaaq-cai"
+
+
+@pytest.mark.parametrize("slug,error", [
+    ("quiet-cove", None), ("a" * 48, None), ("a" * 49, "too long"), ("-cove", "lowercase alphanumeric"),
+    ("cove-", "lowercase alphanumeric"), ("quiet_cove", "lowercase alphanumeric"),
+])
+def test_a_slug_is_at_most_48_lowercase_letters_digits_and_inner_hyphens(slug, error):
+    found = _validate_slug(slug)
+    assert found is None if error is None else error in found
