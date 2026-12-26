@@ -24,16 +24,16 @@ def placement(sim):
     return json.loads(args).get("subnet", "")
 
 
-@pytest.mark.parametrize(
-    "casals, asked",
-    [
-        ({"section": "Deployments", "subnet_type": "european"}, "type:european"),
-        ({"section": "Deployments", "subnet": "subnet-eu-1"}, "subnet-eu-1"),
-        ({"section": "Deployments"}, ""),
-    ],
-)
-def test_a_placement_the_platform_offers_is_kept(installer, casals, asked):
-    sim = simulate(installer, realms=1, manifest_fields={"casals": casals})
+@pytest.mark.parametrize("casals, asked, subnets", [
+    ({"subnet_type": "european"}, "type:european", None),
+    ({"subnet": "subnet-eu-1"}, "subnet-eu-1", ["subnet-app-1", " subnet-eu-1 "]),
+    # A conductor that lists its subnets as records, and an entry that names none.
+    ({"subnet": "subnet-eu-1"}, "subnet-eu-1", [7, {"id": 7, "name": "?"}, {"id": 7, "principal": " subnet-eu-1 "}]),
+    ({}, "", None),
+])
+def test_a_placement_the_platform_offers_is_kept(installer, casals, asked, subnets):
+    sim = simulate(installer, realms=1, manifest_fields={"casals": {"section": "Deployments", **casals}},
+                   before=lambda sim: setattr(sim, "subnets", subnets))
 
     (job,) = installer.DeploymentJob.instances()
     assert job.status == "completed"
@@ -57,6 +57,11 @@ def test_a_placement_the_platform_offers_is_kept(installer, casals, asked):
         (
             {"subnet": "subnet-eu-1"},
             {"subnets": None},
+            "the list of subnets could not be read; try again in a minute",
+        ),
+        (
+            {"subnet": "subnet-eu-1"},
+            {"script": {"subnet_list": {"Err": "IC0504: out of cycles"}}},
             "the list of subnets could not be read; try again in a minute",
         ),
     ],

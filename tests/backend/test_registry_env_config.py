@@ -5,6 +5,7 @@ import json
 
 import _cdk as basilisk
 
+from installer_sim import empty
 from realm_registry_backend.api.registry import register_realm_by_caller
 from realm_registry_backend.api.slugs import _portal_base_url, claim_slug_by_caller
 from realm_registry_backend.core.env_config import (
@@ -19,26 +20,13 @@ from realm_registry_backend.core.models import RegistryConfig, RealmRecord, Slug
 mock_ic = basilisk.ic
 
 
+@pytest.fixture(autouse=True)
 def _clear_env_config():
-    for key in (
-        "env:portal_url",
-        "env:billing_url",
-        "env:billing_service_principal",
-        "env:can_test_mode",
-        "env:open_mode",
-        "env:installer_id",
-        "env:casals_frontend",
-        "portal_base_url",
-        "portal_network",
-    ):
-        cfg = RegistryConfig[key]
-        if cfg:
-            cfg.delete()
+    empty(RegistryConfig, SlugRecord, RealmRecord)
 
 
 @pytest.mark.usefixtures("registry_test_build")  # a test-build test (AGENTS.md, "Build variants")
 def test_configure_persists_fields():
-    _clear_env_config()
     result = apply_env_config_from_json(
         json.dumps(
             {
@@ -59,7 +47,6 @@ def test_configure_persists_fields():
 
 
 def test_configure_persists_casals_frontend():
-    _clear_env_config()
     result = apply_env_config_from_json(
         json.dumps({"casals_frontend_canister_id": "nfs6d-saaaa-aaaae-qkjya-cai"})
     )
@@ -69,8 +56,16 @@ def test_configure_persists_casals_frontend():
 
 
 @pytest.mark.usefixtures("registry_test_build")  # a test-build test (AGENTS.md, "Build variants")
+def test_the_configuration_keeps_the_keys_an_upgraded_registry_reads():
+    names = ["portal_url", "billing_url", "billing_service_principal", "installer_id"]
+    apply_env_config({**{name: name for name in names}, "casals_frontend_canister_id": "c", "can_test_mode": True})
+    stored = {row.key for row in RegistryConfig.instances()}
+    assert stored == {f"env:{name}" for name in [*names, "casals_frontend", "can_test_mode"]}
+
+
+@pytest.mark.usefixtures("registry_test_build")  # a test-build test (AGENTS.md, "Build variants")
 def test_configure_accepts_deprecated_open_mode_alias():
-    _clear_env_config()
+    RegistryConfig(key="env:open_mode", value="false")
     apply_env_config({"open_mode": True})
     assert is_can_test_mode() is True
     payload = get_env_config_payload()
@@ -82,7 +77,6 @@ def test_configure_accepts_deprecated_open_mode_alias():
 def test_add_credits_enforces_billing_service_principal():
     from realm_registry_backend.core.env_config import check_billing_service_caller
 
-    _clear_env_config()
     billing_principal = "aaaaa-aaaaa-aaaaa-aaaaa-aaaaa-aaa"
     apply_env_config({"billing_service_principal": billing_principal})
 
@@ -94,7 +88,6 @@ def test_add_credits_enforces_billing_service_principal():
 
 
 def test_can_test_mode_defaults_closed():
-    _clear_env_config()
     assert is_can_test_mode() is False
     apply_env_config({"can_test_mode": False})
     assert is_can_test_mode() is False
@@ -102,30 +95,24 @@ def test_can_test_mode_defaults_closed():
 
 @pytest.mark.usefixtures("registry_test_build")  # a test-build test (AGENTS.md, "Build variants")
 def test_can_test_mode_reads_legacy_stable_key():
-    _clear_env_config()
     RegistryConfig(key="env:open_mode", value="true")
     assert is_can_test_mode() is True
 
 
 def test_portal_url_resolution_prefers_configured():
-    _clear_env_config()
     apply_env_config({"portal_url": "https://configured.example"})
     assert _portal_base_url() == "https://configured.example"
     assert get_portal_url() == "https://configured.example"
 
 
 def test_portal_url_is_never_guessed_from_a_network_name():
-    _clear_env_config()
     RegistryConfig(key="portal_network", value="test")
     assert _portal_base_url() == ""
+    RegistryConfig(key="portal_base_url", value="https://stored.example/")  # as an older release stored it
+    assert _portal_base_url() == "https://stored.example"
 
 
 def test_claim_slug_refuses_without_a_configured_portal():
-    _clear_env_config()
-    for slug in list(SlugRecord.instances()):
-        slug.delete()
-    for realm in list(RealmRecord.instances()):
-        realm.delete()
     backend_id = "backend-portal-0"
     mock_ic.caller.return_value = backend_id
     assert register_realm_by_caller(
@@ -139,12 +126,6 @@ def test_claim_slug_refuses_without_a_configured_portal():
 
 
 def test_claim_slug_uses_configured_portal_base():
-    _clear_env_config()
-    for slug in list(SlugRecord.instances()):
-        slug.delete()
-    for realm in list(RealmRecord.instances()):
-        realm.delete()
-
     apply_env_config({"portal_url": "https://configured.example", "installer_id": "installer-portal"})
     backend_id = "backend-portal-1"
     frontend_id = "qjdve-lqaaa-aaaaa-aaaeq-cai"

@@ -2,8 +2,10 @@
 
 import hashlib
 
+import pytest
 from ic_python_logging import clear_logs, get_logs
 
+from installer_sim import empty
 from realm_registry_backend.api.vouchers import (
     checksum_for_code,
     issue_voucher,
@@ -15,15 +17,12 @@ from realm_registry_backend.core.models import UserCredits, Voucher
 CALLER = "kpbof-gom7k-b4gsj-sfmka-fvbac-y72nv-sb7f2-b4v4e-4557j-erlzq-2qe"
 
 
+@pytest.fixture(autouse=True)
 def _clear():
-    for row in list(Voucher.instances()):
-        row.delete()
-    for row in list(UserCredits.instances()):
-        row.delete()
+    empty(Voucher, UserCredits)
 
 
 def test_issue_and_redeem_once():
-    _clear()
     code = "beta50"
     checksum = checksum_for_code(code)
     assert checksum == "sha256:" + hashlib.sha256(b"BETA50").hexdigest()
@@ -59,7 +58,6 @@ def test_issue_and_redeem_once():
 
 
 def test_credits_bounds():
-    _clear()
     checksum = checksum_for_code("ONE")
     assert issue_voucher(checksum, 0, is_controller=True)["success"] is False
     assert issue_voucher(checksum, 10001, is_controller=True)["success"] is False
@@ -68,7 +66,6 @@ def test_credits_bounds():
 
 
 def test_issuing_and_redeeming_log_the_voucher_row_not_its_checksum_or_redeemer():
-    _clear()
     checksum = checksum_for_code("LOGGED7")
     clear_logs()
 
@@ -80,3 +77,13 @@ def test_issuing_and_redeeming_log_the_voucher_row_not_its_checksum_or_redeemer(
     assert messages == [f"issued voucher #{row} credits=25", f"redeemed voucher #{row} credits=25"]
     hex_digest = checksum.split(":", 1)[1]
     assert not [m for m in messages if CALLER[:8] in m or hex_digest[:8] in m]
+
+
+def test_a_voucher_that_is_not_one_is_refused():
+    refused = {"success": False, "error": "credits must be an integer"}
+    assert issue_voucher("a" * 64, None, is_controller=True) == refused
+    refused = issue_voucher("sha256:" + "g" * 64, 50, is_controller=True)
+    assert refused == {"success": False, "error": "checksum must be sha256: and 64 hex characters"}
+    Voucher(checksum=checksum_for_code("EMPTY"), credits=0, redeemer="", redeemed_at=0.0)
+    assert redeem_voucher("EMPTY", CALLER) == {"success": False, "error": "invalid voucher code"}
+    assert UserCredits[CALLER] is None

@@ -5,7 +5,7 @@ calls, so a race in it cannot be seen by calling one function. This module
 loads ``src/realm_installer/main.py`` unchanged, replaces the IC (timers,
 ``yield``-ed calls, the clock) with a virtual-time scheduler, and answers the
 calls the installer makes from a fake Casals conductor, realm backend and
-registry. Nothing in the installer is stubbed except the cycles preflight.
+registry. Nothing in the installer is stubbed except the cycles preflight (``cycles_checked`` runs it too).
 
 The registry is the real one: settlement calls reach ``core.env_config`` and
 its credit holds, so a test can follow a realm's credits from request to
@@ -49,6 +49,8 @@ def load_installer():
     global _installer
     if _installer is None:
         _installer = _import_installer()
+        _installer._real_schedule_provision_kick = _installer._schedule_provision_kick
+        _installer._real_cycles_preflight_gen = _installer._cycles_preflight_gen
     return _installer
 
 
@@ -68,17 +70,59 @@ def real_principals():
     _check_principals_with(principal_text.is_canonical_principal)
 
 
+def installer_source(start="", end="") -> str:
+    """The text of the installer's main.py, or its part from ``start`` up to ``end``."""
+    with open(os.path.join(_SRC, "main.py"), encoding="utf-8") as fh:
+        source = fh.read()
+    if start:
+        source = source.split(start, 1)[1]
+    return source.split(end, 1)[0] if end else source
+
+
+def in_order(text, *parts) -> bool:
+    """Each part is in ``text``, and first appears there after the one before it."""
+    places = [text.index(part) for part in parts]
+    return places == sorted(set(places))
+
+
+class MemoryMap:
+    """A stable map's interface, in memory: what the listing details and the activity poller read and write."""
+
+    def __init__(self):
+        self.data = {}
+
+    def get(self, key):
+        return self.data.get(key)
+
+    def insert(self, key, value):
+        self.data[key] = value
+
+    def remove(self, key):
+        self.data.pop(key, None)
+
+    def items(self):
+        return list(self.data.items())
+
+    def len(self):
+        return len(self.data)
+
+
+def empty(*models):
+    """Remove every row of these models."""
+    for model in models:
+        for row in list(model.instances()):
+            row.delete()
+
+
 def empty_databases(installer):
     """Remove every installer and registry row, so a test starts from nothing."""
     from realm_registry_backend.core import models
 
-    for entity in (
+    empty(
         installer.DeploymentJob, installer.DeploymentJobRef, installer.DeployTask, installer.DeployStep,
         installer.DeletedJob, installer.InstallerConfig, models.UserCredits, models.DeploymentCreditHold,
         models.CreditTransaction, models.RegistryConfig,
-    ):
-        for row in list(entity.instances()):
-            row.delete()
+    )
 
 
 def _import_installer():
@@ -171,6 +215,7 @@ class SimulatedIC:
         self.refused = []  # what enqueue_deployment answered each request it refused with
         self.casals_grants = {"stand.create"}  # what the conductor lets the installer do: the sheets' created_by
         self.subnets = ["subnet-eu-1", "subnet-app-1"]  # what the conductor's subnet_list answers; None: unreadable
+        self.script = {}  # method, or a realm's operation -> the reply it gets instead, or a function of the call
 
     # -- the ic.* surface the installer uses --------------------------------
     def time(self):
@@ -197,7 +242,7 @@ class SimulatedIC:
 
     @staticmethod
     def candid_decode(value):
-        return value
+        return value.decode() if isinstance(value, bytes) else value
 
     # -- scheduler -----------------------------------------------------------
     def at(self, when, action):
@@ -241,6 +286,9 @@ class SimulatedIC:
     # -- the world the installer talks to -----------------------------------
     def _answer(self, call):
         self.calls.append(call)
+        scripted = self.script.get(call.args[0] if call.method in ("run", "read") else call.method)
+        if scripted is not None:
+            return scripted(call) if callable(scripted) else scripted
         if call.target == MANAGEMENT_ID:
             return self._management(call)
         if call.target == CASALS_ID:
@@ -358,8 +406,23 @@ class SimulatedIC:
         return json.dumps(reply)
 
 
+def said(ok=True, **fields):
+    """The reply of a realm's operation: ``{"ok": ..., **fields}`` as the JSON text of an answered call."""
+    return {"Ok": json.dumps({"ok": ok, **fields})}
+
+
+def refused(error):
+    return said(ok=False, error=error)
+
+
+def in_turn(*replies):
+    """A ``script`` entry that gives these replies one after the other."""
+    left = iter(replies)
+    return lambda _call: next(left)
+
+
 def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_s=900, setup=None, kick_passes=True,
-             realm_fields=None, realm_refuses=None, manifest_fields=None, before=None):
+             realm_fields=None, realm_refuses=None, manifest_fields=None, before=None, cycles_checked=False):
     """Request ``realms`` a few seconds apart and let the installer run; return the simulated IC.
 
     ``heartbeat_phase_s`` places the installer's first provision heartbeat
@@ -370,7 +433,8 @@ def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_
     without running the passes, to look at the heartbeat alone. ``realm_fields`` go into each
     manifest's ``realm``, ``manifest_fields`` into the manifest itself; ``realm_refuses(call)`` gives the error a
     realm backend answers a call with, or None to accept it. ``before(sim)`` sets up the simulated world (the file
-    registry's files, the realms' version) before the first request.
+    registry's files, the realms' version) before the first request. ``cycles_checked`` runs the installer's own cycles
+    preflight, on the report ``sim.script["cycles_get"]`` answers.
     """
     sim = SimulatedIC(installer)
     sim.realm_fields = dict(realm_fields or {})
@@ -386,11 +450,8 @@ def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_
     installer.CasalsService = installer.RealmRegistryService = installer.RealmTargetService = _FakeService
     installer.FileRegistryService = _FakeService
     installer.management_canister = _FakeService(MANAGEMENT_ID)
-    installer._cycles_preflight_gen = lambda manifest, cfg: iter(())  # not under test: no Casals cycles report
-    installer.check_cycles_preflight = lambda *args, **kwargs: None
-    installer.parse_cycles_report = lambda raw: raw
-    if not hasattr(installer, "_real_schedule_provision_kick"):
-        installer._real_schedule_provision_kick = installer._schedule_provision_kick
+    installer._cycles_preflight_gen = (
+        installer._real_cycles_preflight_gen if cycles_checked else lambda manifest, cfg: iter(()))
     real_kick = installer._real_schedule_provision_kick  # never the wrapper of an earlier simulation
     def schedule_kick(job_id, delay_s=0):
         sim.provision_kicks.append(job_id)

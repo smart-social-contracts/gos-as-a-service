@@ -1,10 +1,14 @@
 """An account's transactions are read through its own history, newest first, never by loading every account's."""
 
+import uuid
+
 import basilisk
 import pytest
+from ic_python_db import Database
 from ic_python_db.storage import MemoryStorage
 
-from api import credits
+from installer_sim import empty
+from api import credits, vouchers
 from api.credits import (
     add_user_credits,
     deduct_user_credits,
@@ -33,14 +37,10 @@ class _CanisterSizedMap(MemoryStorage):
 def fresh_history():
     """A history map of the test's own, and no stored transactions; the suite's map is put back afterwards."""
     shared = credits._history
-    for model in (CreditTransaction, UserCredits):
-        for row in list(model.instances()):
-            row.delete()
+    empty(CreditTransaction, UserCredits)
     credits.init_history(_CanisterSizedMap())
     yield
-    for model in (CreditTransaction, UserCredits):
-        for row in list(model.instances()):
-            row.delete()
+    empty(CreditTransaction, UserCredits)
     credits.init_history(shared)
 
 
@@ -145,3 +145,29 @@ def test_credits_go_only_to_a_principal_that_can_sign_in(registry, fresh_history
         assert "Ok" in registry.add_credits(account, 5, "", "Credit top-up")
     finally:
         apply_env_config({"billing_service_principal": ""})
+
+
+OLD_ID = "tx_0123456789abcdef"  # the form of an id written before
+
+
+def test_transactions_made_after_two_upgrades_have_ids_of_their_own(fresh_history, monkeypatch):
+    """A credit transaction's id is never given twice, across upgrades too, and an id written before keeps its form.
+
+    The canister's random source starts from the same state after every install and upgrade until it is seeded, so the
+    test makes ``uuid4`` answer one value throughout, and stands for an upgrade by emptying the database's in-memory
+    registry, as a fresh heap would, over the same stored rows."""
+    monkeypatch.setattr(uuid, "uuid4", lambda: uuid.UUID(int=7))
+    old = CreditTransaction(id=OLD_ID, principal_id="account-1", amount=1)
+
+    assert credits.add_user_credits("account-1", 5)["success"]
+    Database.get_instance().clear_registry()  # an upgrade: the same rows, a fresh heap
+    assert credits.add_user_credits("account-2", 7)["success"]
+    vouchers.credit_caller("account-3", 3, "Voucher")
+
+    transactions = list(CreditTransaction.instances())
+    ids = [tx.id for tx in transactions]
+    assert len(ids) == 4 and len(set(ids)) == 4, ids
+    for tx in transactions:
+        assert CreditTransaction["id", tx.id]._id == tx._id
+    assert CreditTransaction["id", OLD_ID]._id == old._id
+    assert [tx.id for tx in transactions if tx.principal_id == "account-3"] == [f"tx_v_{transactions[-1]._id}"]

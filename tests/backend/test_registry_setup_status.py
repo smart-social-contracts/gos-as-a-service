@@ -2,8 +2,10 @@
 
 import time
 
+import pytest
 import _cdk as basilisk
 
+from installer_sim import empty
 from realm_registry_backend.api.registry import (
     complete_realm_setup,
     get_registered_realm,
@@ -15,9 +17,9 @@ from realm_registry_backend.core.models import RealmRecord
 mock_ic = basilisk.ic
 
 
+@pytest.fixture(autouse=True)
 def _clear_realms():
-    for realm in list(RealmRecord.instances()):
-        realm.delete()
+    empty(RealmRecord)
 
 
 def _register(backend_id: str, name: str = "Setup Realm", url: str = "https://setup.example"):
@@ -28,7 +30,6 @@ def _register(backend_id: str, name: str = "Setup Realm", url: str = "https://se
 
 
 def test_new_realm_registers_as_setup():
-    _clear_realms()
     backend_id = "backend-setup-1"
     _register(backend_id)
 
@@ -38,7 +39,6 @@ def test_new_realm_registers_as_setup():
 
 
 def test_setup_completion_flips_to_live_when_caller_matches():
-    _clear_realms()
     backend_id = "backend-setup-2"
     _register(backend_id)
 
@@ -52,7 +52,6 @@ def test_setup_completion_flips_to_live_when_caller_matches():
 
 
 def test_setup_completion_allows_controller():
-    _clear_realms()
     backend_id = "backend-setup-controller"
     _register(backend_id)
 
@@ -67,7 +66,6 @@ def test_setup_completion_allows_controller():
 
 
 def test_setup_completion_rejects_wrong_caller():
-    _clear_realms()
     backend_id = "backend-setup-3"
     _register(backend_id)
 
@@ -82,7 +80,6 @@ def test_setup_completion_rejects_wrong_caller():
 
 
 def test_setup_completion_rejects_unknown_realm():
-    _clear_realms()
     backend_id = "backend-missing"
     mock_ic.caller.return_value = backend_id
 
@@ -92,7 +89,6 @@ def test_setup_completion_rejects_unknown_realm():
 
 
 def test_existing_records_default_to_live():
-    _clear_realms()
     backend_id = "backend-legacy-1"
     # Simulate a pre-migration record without listing_status persisted.
     RealmRecord(
@@ -109,7 +105,6 @@ def test_existing_records_default_to_live():
 
 
 def test_listing_responses_include_status():
-    _clear_realms()
     setup_id = "backend-setup-list-1"
     live_id = "backend-setup-list-2"
     _register(setup_id, name="In Setup")

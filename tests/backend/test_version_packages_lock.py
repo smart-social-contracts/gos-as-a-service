@@ -10,6 +10,7 @@ import json
 import pytest
 from ic_python_db import Database
 
+from installer_sim import empty
 from realm_registry_backend.core.models import VersionInfo
 
 LOCK = "3f" * 32
@@ -19,11 +20,9 @@ OTHER_LOCK = "a0" * 32
 @pytest.fixture(autouse=True)
 def no_versions(registry):
     registry.ic.is_controller.return_value = True
-    for row in list(VersionInfo.instances()):
-        row.delete()
+    empty(VersionInfo)
     yield
-    for row in list(VersionInfo.instances()):
-        row.delete()
+    empty(VersionInfo)
 
 
 def publish(registry, **fields):

@@ -11,6 +11,7 @@ permission error, or the empty list get_canister_logs gives, and nothing stored 
 import json
 import re
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from ic_python_db import Database
@@ -57,17 +58,6 @@ def _answer(sim, request):
     if request.method == "orchestra_get" and "stand" not in json.loads(request.args[0]):
         return {"Ok": json.dumps({"ok": True, "canisters": [], "stands": []})}
     return sim._answer(request)
-
-
-def _run(sim, result):
-    if not hasattr(result, "send"):
-        return result
-    reply = None
-    try:
-        while True:
-            reply = _answer(sim, result.send(reply))
-    except StopIteration as stop:
-        return stop.value
 
 
 def _act_as(installer, column, row):
@@ -164,20 +154,6 @@ def _pending(installer, names, **manifest):
     names["pending"] = job.name
 
 
-def _new_manifest():
-    return json.dumps(
-        {
-            "network": "local",
-            "realm": {"name": "realm 9"},
-            "casals": {"section": "Deployments"},
-            "registry_canister_id": installer_sim.REGISTRY_ID,
-            "file_registry_canister_id": installer_sim.FILE_REGISTRY_ID,
-            "requesting_principal": "founder-principal-9",
-            "founder": "founder-principal-9",
-        }
-    )
-
-
 SETUP = {
     "take_pre_upgrade_snapshot": lambda i, n: _pending(i, n, skip_snapshot=True),
     "cancel_deployment": _pending,
@@ -188,104 +164,212 @@ SETUP = {
 }
 
 HTTP_VERSION = {"method": "GET", "url": "/version", "headers": [], "body": b""}
+NEW_MANIFEST = {
+    "network": "local",
+    "realm": {"name": "realm 9"},
+    "casals": {"section": "Deployments"},
+    "registry_canister_id": installer_sim.REGISTRY_ID,
+    "file_registry_canister_id": installer_sim.FILE_REGISTRY_ID,
+    "requesting_principal": "founder-principal-9",
+    "founder": "founder-principal-9",
+}
+REALM_CANISTERS = {"backend_canister_id": "realm-backend", "frontend_canister_id": "realm-frontend"}
+# A dictionary goes in as JSON; "<completed>", "<failed>" and "<pending>" stand for the name of that job.
 CALLS = {
-    "backfill_job_refs_batch": lambda i, n: i.backfill_job_refs_batch(),
-    "status": lambda i, n: i.status(),
-    "http_request": lambda i, n: i.http_request(HTTP_VERSION),
-    "http_request_update": lambda i, n: i.http_request_update(HTTP_VERSION),
-    "health": lambda i, n: i.health(),
-    "enqueue_deployment": lambda i, n: i.enqueue_deployment(_new_manifest()),
-    "take_pre_upgrade_snapshot": lambda i, n: i.take_pre_upgrade_snapshot(
-        json.dumps({"job_id": n["pending"], "backend_canister_id": "realm-backend"})
-    ),
-    "get_pending_deployments": lambda i, n: i.get_pending_deployments(),
-    "get_deployment_job_status": lambda i, n: i.get_deployment_job_status(
-        n["completed"]
-    ),
-    "get_deploy_task_status": lambda i, n: i.get_deploy_task_status(n["completed"]),
-    "get_deployment_manifest": lambda i, n: i.get_deployment_manifest(n["completed"]),
-    "list_deployment_jobs": lambda i, n: i.list_deployment_jobs(None, None),
-    "cancel_deployment": lambda i, n: i.cancel_deployment(n["pending"]),
-    "finalize_deployment": lambda i, n: i.finalize_deployment(n["completed"]),
-    "delete_deployment_job": lambda i, n: i.delete_deployment_job(n["failed"]),
-    "list_abandoned_stands": lambda i, n: i.list_abandoned_stands(),
-    "destroy_realm_job": lambda i, n: i.destroy_realm_job(n["completed"]),
-    "report_deployment_failure": lambda i, n: i.report_deployment_failure(
-        json.dumps({"job_id": n["pending"], "error": "the stand did not build"})
-    ),
-    "configure": lambda i, n: i.configure(json.dumps({"provision_via_casals": True})),
-    "get_installer_config": lambda i, n: i.get_installer_config(),
-    "set_casals_config": lambda i, n: i.set_casals_config(
-        json.dumps({"casals_section": "Deployments"})
-    ),
-    "get_casals_config": lambda i, n: i.get_casals_config(),
-    "retry_deployment": lambda i, n: i.retry_deployment(n["failed"]),
-    "provision_via_casals": lambda i, n: i.provision_via_casals(n["pending"]),
-    "report_canister_ready": lambda i, n: i.report_canister_ready(
-        json.dumps(
-            {
-                "job_id": n["pending"],
-                "backend_canister_id": "realm-backend",
-                "frontend_canister_id": "realm-frontend",
-            }
-        )
-    ),
-    "report_frontend_verified": lambda i, n: i.report_frontend_verified(
-        json.dumps(
-            {"job_id": n["pending"], "assets_hash": "", "frontend_wasm_hash": ""}
-        )
-    ),
-    "get_canister_logs": lambda i, n: i.get_canister_logs(None, None, None, None),
+    "backfill_job_refs_batch": (),
+    "status": (),
+    "http_request": (HTTP_VERSION,),
+    "http_request_update": (HTTP_VERSION,),
+    "health": (),
+    "enqueue_deployment": (NEW_MANIFEST,),
+    "take_pre_upgrade_snapshot": ({"job_id": "<pending>", "backend_canister_id": "realm-backend"},),
+    "get_pending_deployments": (),
+    "get_deployment_job_status": ("<completed>",),
+    "get_deploy_task_status": ("<completed>",),
+    "get_deployment_manifest": ("<completed>",),
+    "list_deployment_jobs": (None, None),
+    "cancel_deployment": ("<pending>",),
+    "finalize_deployment": ("<completed>",),
+    "delete_deployment_job": ("<failed>",),
+    "list_abandoned_stands": (),
+    "destroy_realm_job": ("<completed>",),
+    "report_deployment_failure": ({"job_id": "<pending>", "error": "the stand did not build"},),
+    "configure": ({"provision_via_casals": True},),
+    "get_installer_config": (),
+    "set_casals_config": ({"casals_section": "Deployments"},),
+    "get_casals_config": (),
+    "retry_deployment": ("<failed>",),
+    "provision_via_casals": ("<pending>",),
+    "report_canister_ready": ({"job_id": "<pending>", **REALM_CANISTERS},),
+    "report_frontend_verified": ({"job_id": "<pending>", "assets_hash": "", "frontend_wasm_hash": ""},),
+    "get_canister_logs": (None, None, None, None),
 }
 
-CELLS = [
-    (row, column)
-    for row in ROWS
-    if tables.method_of(row) not in tables.BUILT_INS
-    for column in COLUMNS
-]
+
+def _argument(value, names):
+    if value is None or value is HTTP_VERSION:
+        return value
+    text = value if isinstance(value, str) else json.dumps(value)
+    for status, name in names.items():
+        text = text.replace(f"<{status}>", name)
+    return text
 
 
-@pytest.mark.parametrize("row,column", CELLS, ids=[f"{r}-{c}" for r, c in CELLS])
-def test_the_method_answers_the_caller_as_the_table_says(world, row, column):
+def _prepared(world, row):
     installer, names = world
     names = dict(names)
     if row in SETUP:
         SETUP[row](installer, names)
+    return installer, names
+
+
+def _call(installer, names, column, row, args):
+    sim = _act_as(installer, column, row)
+    args = [_argument(value, names) for value in args]
+    return tables.drive(getattr(installer, tables.method_of(row))(*args), lambda call: _answer(sim, call))
+
+
+@tables.every_cell(COLUMNS, ROWS)
+def test_the_method_answers_the_caller_as_the_table_says(world, row, column):
+    installer, names = _prepared(world, row)
     before = _snapshot()
 
-    sim = _act_as(installer, column, row)
-    reply = _run(sim, CALLS[row](installer, names))
+    reply = _call(installer, names, column, row, CALLS[row])
 
     outcome = _outcome(reply)
     assert outcome == tables.expected(ROWS[row][column]), f"{row} as {column}: {reply}"
     if outcome != "allowed":
-        assert (
-            _snapshot() == before
-        ), f"{row} as {column} was refused but changed what is stored"
+        assert _snapshot() == before, f"{row} as {column} was refused but changed what is stored"
 
 
 def test_every_public_method_has_a_row_and_every_row_a_method():
-    did = tables.did_methods(DID)
-    rows = {tables.method_of(row) for row in ROWS}
-    assert did - rows == set(), "methods without a row"
-    assert rows - did == set(), "rows without a method"
-    assert (
-        tables.decorated_methods(MAIN) | (did & tables.BUILT_INS) == did
-    ), "main.py and the .did name different methods"
-    assert set(CALLS) == {
-        row for row in ROWS if tables.method_of(row) not in tables.BUILT_INS
-    }
+    tables.check_methods(ROWS, CALLS, DID, MAIN)
 
 
 def test_every_row_has_a_cell_for_every_caller_and_every_open_cell_a_question():
-    assert COLUMNS == [
-        "anonymous",
-        "stranger",
-        "owner",
-        "other owner",
-        "registry",
-        "casals",
-        "controller",
-    ]
+    assert COLUMNS == ["anonymous", "stranger", "owner", "other owner", "registry", "casals", "controller"]
     tables.check_cells(COLUMNS, ROWS, QUESTIONS)
+
+
+# -- calls that cannot be done -----------------------------------------------------------------------------------------
+
+
+def _error(reply):
+    reply = json.loads(reply) if isinstance(reply, str) else reply
+    error = reply.get("Err") or reply.get("error")
+    return error["message"] if isinstance(error, dict) else error
+
+
+# What a method answers when the installer's storage fails under it. The ones left out read nothing stored, or have no
+# error to answer with: the call traps.
+READS_THE_STORE = sorted(set(CALLS) - {
+    "status", "health", "http_request", "http_request_update", "get_canister_logs", "backfill_job_refs_batch",
+    "list_abandoned_stands",
+})
+
+
+@pytest.mark.parametrize("row", READS_THE_STORE)
+def test_a_storage_that_fails_is_an_error_in_the_answer(world, monkeypatch, row):
+    installer, names = _prepared(world, row)
+    monkeypatch.setattr(Database, "get_instance", mock.Mock(side_effect=RuntimeError("the store fails")))
+    column = "owner" if row in ("delete_deployment_job", "destroy_realm_job") else "controller"
+    assert "the store fails" in _error(_call(installer, names, column, row, CALLS[row]))
+
+
+NO_JOB, FAILED, DONE = ({"job_id": job} for job in ("job_none", "<failed>", "<completed>"))
+ERRORS = [
+    ("enqueue_deployment", {**NEW_MANIFEST, "canister_ids": {"backend": "realm-of-another"}}, "canisters of your own"),
+    ("take_pre_upgrade_snapshot", {}, "job_id required"),
+    ("take_pre_upgrade_snapshot", FAILED, "backend_canister_id required"),
+    ("take_pre_upgrade_snapshot", {**NO_JOB, **REALM_CANISTERS}, "unknown job_id: job_none"),
+    ("take_pre_upgrade_snapshot", {**FAILED, **REALM_CANISTERS}, "job in 'failed', expected 'pending'"),
+    ("cancel_deployment", "job_none", "unknown job_id: job_none"),
+    ("finalize_deployment", "job_none", "unknown job_id: job_none"),
+    ("destroy_realm_job", "<failed>", "cannot destroy job with status 'failed'"),
+    ("report_deployment_failure", {}, "job_id required"),
+    ("report_deployment_failure", NO_JOB, "unknown: job_none"),
+    ("configure", "not json", "Expecting value"),
+    ("set_casals_config", "not json", "Expecting value"),
+    ("provision_via_casals", "job_none", "unknown job_id: job_none"),
+    ("provision_via_casals", "<completed>", "job in 'completed', expected 'pending' or 'provisioning'"),
+    ("report_canister_ready", {}, "job_id required"),
+    ("report_canister_ready", NO_JOB, "unknown: job_none"),
+    ("report_canister_ready", DONE, "job in 'completed', expected 'pending'"),
+    ("report_frontend_verified", {}, "job_id required"),
+    ("report_frontend_verified", NO_JOB, "unknown: job_none"),
+    ("report_frontend_verified", DONE, "job terminal: completed"),
+]
+
+
+@pytest.mark.parametrize("method,args,error", ERRORS, ids=[f"{m}-{e}" for m, _a, e in ERRORS])
+def test_a_call_that_cannot_be_done_says_why_and_changes_nothing(world, method, args, error):
+    installer, names = world
+    before = _snapshot()
+    column = {"enqueue_deployment": "registry", "destroy_realm_job": "other owner"}.get(method, "controller")
+    assert error in _error(_call(installer, names, column, method, [args]))
+    assert _snapshot() == before
+
+
+@pytest.mark.parametrize("method,args", [("cancel_deployment", "<completed>"), ("report_deployment_failure", DONE)])
+def test_ending_a_job_that_has_ended_changes_nothing(world, method, args):
+    installer, names = world
+    before = _snapshot()
+    reply = _call(installer, names, "controller", method, [args])["Ok"]
+    assert reply == {"job_id": names["completed"], "prev_status": "completed", "status": "completed", "noop": True}
+    assert _snapshot() == before
+
+
+def test_a_job_whose_realm_is_being_set_up_is_not_cancelled(world):
+    installer, names = _prepared(world, "cancel_deployment")
+    installer.DeploymentJob["name", names["pending"]].status = "extensions"
+    reply = _call(installer, names, "controller", "cancel_deployment", ["<pending>"])
+    assert _error(reply) == "cannot cancel 'extensions' job"
+
+
+@pytest.mark.parametrize("config,error", [
+    ({"provision_via_casals": False}, "on-chain Casals provisioning is disabled"),
+    ({"casals_canister_id": ""}, "casals_canister_id not configured"),
+])
+def test_a_job_that_cannot_be_provisioned_fails(world, config, error):
+    installer, names = _prepared(world, "provision_via_casals")
+    installer.apply_installer_config(config)
+    assert _error(_call(installer, names, "controller", "provision_via_casals", ["<pending>"])) == error
+    job = installer.DeploymentJob["name", names["pending"]]
+    assert (job.status, job.error) == ("failed", error)
+
+
+@pytest.mark.parametrize("change,status", [
+    ({"ext_deploy_task_id": ""}, "none"), ({"ext_deploy_task_id": "deploy_gone"}, "missing"),
+    ({"backend_canister_id": "realm-another"}, "foreign"),
+])
+def test_a_job_without_a_task_of_its_own_shows_no_steps(world, change, status):
+    installer, names = world
+    job = installer.DeploymentJob["name", names["completed"]]
+    for field, value in change.items():
+        setattr(job, field, value)
+    view = _call(installer, names, "owner", "get_deploy_task_status", ["<completed>"])["Ok"]
+    assert (view["task_id"], view["status"]) == (job.ext_deploy_task_id, status)
+    assert (view["steps"], view["completed_count"], view["total_count"]) == ([], 0, job.expected_step_count)
+
+
+def test_the_jobs_are_listed_newest_first_a_page_at_a_time(world):
+    installer, names = world
+    newest_first = [names["failed"], names["completed"]]  # realm 1 was requested after realm 0
+
+    _act_as(installer, "controller", "list_deployment_jobs")
+
+    def listed(*page):
+        reply = installer.list_deployment_jobs(*page)["Ok"]
+        assert reply["count"] == 2
+        return [job["job_id"] for job in reply["jobs"]]
+
+    assert listed() == listed(-1, 500) == newest_first
+    assert listed(1, 1) == newest_first[1:]
+
+
+def test_a_pending_job_is_given_with_its_manifest(world):
+    installer, names = _prepared(world, "cancel_deployment")
+    reply = _call(installer, names, "controller", "get_pending_deployments", [])["Ok"]
+    (entry,) = reply["jobs"]
+    job = installer.DeploymentJob["name", names["pending"]]
+    assert (reply["count"], entry["job"]["job_id"], entry["manifest"]) == (1, job.name, job.manifest_json)

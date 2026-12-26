@@ -87,7 +87,7 @@ jobs:
       - name: Backend unit tests
         env:
           FILE_REGISTRY_DIR: ${{ github.workspace }}/file-registry
-        run: python3 -m pytest tests/backend/ -q
+        run: python3 -m pytest tests/backend/ -q --cov=src --cov-fail-under=95
 
   frontend:
     runs-on: ubuntu-latest

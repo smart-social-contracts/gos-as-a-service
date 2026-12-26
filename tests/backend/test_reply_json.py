@@ -4,7 +4,6 @@ stands for, is read as that character, and a lone escaped half as U+FFFD, before
 other canisters' answers then keep the character."""
 
 import hashlib
-import json
 import os
 import sys
 
@@ -14,6 +13,9 @@ _SRC = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "src"
 sys.path.insert(0, os.path.join(_SRC, "realm_installer"))
 
 import reply_json  # noqa: E402  (the installer's copy)
+from core import reply_json as registry_reply_json  # noqa: E402
+
+both_copies = pytest.mark.parametrize("reader", [reply_json, registry_reply_json])
 
 EMOJI = "\U0001F600"
 PAIR = '{"ok": true, "name": "x\\ud83d\\ude00y"}'  # as Python's json.dumps writes {"name": "x😀y"}
@@ -26,6 +28,7 @@ def test_the_two_canisters_carry_the_same_module():
         assert a.read() == b.read()
 
 
+@both_copies
 @pytest.mark.parametrize(
     "text, read",
     [
@@ -41,14 +44,15 @@ def test_the_two_canisters_carry_the_same_module():
         ('"' + EMOJI + '"', EMOJI),
     ],
 )
-def test_text_reads_as_the_characters_it_stands_for(text, read):
-    assert reply_json.loads(text) == read
-    assert reply_json.loads(text.encode()) == read
-    reply_json.loads(text).__repr__().encode("utf-8")  # nothing a stable map or a reply cannot carry
+def test_text_reads_as_the_characters_it_stands_for(reader, text, read):
+    assert reader.loads(text) == read
+    assert reader.loads(text.encode()) == read
+    reader.loads(text).__repr__().encode("utf-8")  # nothing a stable map or a reply cannot carry
 
 
-def test_a_lone_surrogate_as_it_is_reads_as_the_replacement_character():
-    assert reply_json.loads('"a\ud800b"') == "a\ufffdb"
+@both_copies
+def test_a_lone_surrogate_as_it_is_reads_as_the_replacement_character(reader):
+    assert reader.loads('"a\ud800b"') == "a\ufffdb"
 
 
 def test_a_realm_answer_keeps_the_character():

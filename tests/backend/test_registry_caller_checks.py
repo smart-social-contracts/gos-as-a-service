@@ -6,6 +6,7 @@ import pytest
 
 import _cdk as basilisk
 
+from installer_sim import empty
 from realm_registry_backend.api.registry import register_realm_by_caller
 from realm_registry_backend.api.slugs import claim_slug_by_caller, mark_pretty_hostname_status
 from realm_registry_backend.core.env_config import (
@@ -30,10 +31,7 @@ ATTACKER_FRONTEND = "bd3sg-teaaa-aaaaa-qaaba-cai"
 
 @pytest.fixture(autouse=True)
 def _fresh():
-    for slug in list(SlugRecord.instances()):
-        slug.delete()
-    for realm in list(RealmRecord.instances()):
-        realm.delete()
+    empty(SlugRecord, RealmRecord)
     apply_env_config({
         "portal_url": "https://portal.example",
         "installer_id": INSTALLER,
@@ -245,4 +243,3 @@ def test_pending_pretty_hostnames_are_for_controllers(registry):
     _call_as(STRANGER, controller=True)
     (pending,) = json.loads(registry.list_pending_pretty_hostnames())["slugs"]
     assert (pending["slug"], pending["realm_id"]) == ("quiet-cove", REALM)
-

@@ -6,6 +6,7 @@ import pytest
 from ic_python_db.schema import build_schema, diff_schemas
 from ic_python_logging import clear_logs, get_logs
 
+from installer_sim import empty
 from realm_registry_backend.api import invitations
 from realm_registry_backend.api.invitations import (
     create_invitations,
@@ -23,10 +24,9 @@ OTHER = "rrkah-fqaaa-aaaaa-aaaaq-cai"
 NOW = 1_800_000_000.0
 
 
+@pytest.fixture(autouse=True)
 def _clear():
-    for model in (InvitationCode, ActivatedPrincipal, UserCredits):
-        for row in list(model.instances()):
-            row.delete()
+    empty(InvitationCode, ActivatedPrincipal, UserCredits)
 
 
 def _invite(code, credits=50, expires_at=0):
@@ -35,7 +35,6 @@ def _invite(code, credits=50, expires_at=0):
 
 
 def test_redeem_activates_and_credits_once():
-    _clear()
     assert _invite("ALPHA1") == {"Ok": {"created": 1, "total_submitted": 1}}
 
     first = redeem_invitation("  ALPHA1 ", CALLER, NOW)
@@ -50,7 +49,6 @@ def test_redeem_activates_and_credits_once():
 
 
 def test_redeeming_logs_the_invitation_row_not_its_hash_or_the_caller():
-    _clear()
     _invite("LOGGED1", credits=30)
     clear_logs()
 
@@ -63,7 +61,6 @@ def test_redeeming_logs_the_invitation_row_not_its_hash_or_the_caller():
 
 
 def test_code_is_spent_before_credits_are_added(monkeypatch):
-    _clear()
     _invite("ALPHA2")
 
     def failing_credit(*args):
@@ -78,7 +75,6 @@ def test_code_is_spent_before_credits_are_added(monkeypatch):
 
 
 def test_unknown_and_revoked_codes_are_invalid():
-    _clear()
     assert redeem_invitation("NOPE", CALLER, NOW) == {"Err": "Invalid invitation code"}
 
     _invite("REVOKED")
@@ -90,7 +86,6 @@ def test_unknown_and_revoked_codes_are_invalid():
 
 
 def test_expired_code_is_refused_and_stays_unused():
-    _clear()
     _invite("OLD", expires_at=NOW - 1)
     assert redeem_invitation("OLD", CALLER, NOW) == {
         "Err": "This invitation code has expired"
@@ -103,7 +98,6 @@ def test_expired_code_is_refused_and_stays_unused():
 
 
 def test_activated_principal_keeps_the_second_code():
-    _clear()
     _invite("ONE")
     _invite("TWO")
     redeem_invitation("ONE", CALLER, NOW)
@@ -114,14 +108,12 @@ def test_activated_principal_keeps_the_second_code():
 
 
 def test_anonymous_caller_cannot_redeem():
-    _clear()
     _invite("ANON")
     assert "Err" in redeem_invitation("ANON", "2vxsx-fae", NOW)
     assert InvitationCode[hash_code("ANON")].redeemed_by == ""
 
 
 def test_access_only_code_adds_no_credits():
-    _clear()
     _invite("ACCESS", credits=0)
     assert redeem_invitation("ACCESS", CALLER, NOW) == {
         "Ok": "Account activated, 0 credits added"
@@ -130,7 +122,6 @@ def test_access_only_code_adds_no_credits():
 
 
 def test_create_skips_existing_hashes_and_validates_all_first():
-    _clear()
     _invite("DUP")
     again = create_invitations(
         [
@@ -153,7 +144,6 @@ def test_create_skips_existing_hashes_and_validates_all_first():
 
 
 def test_create_rejects_bad_credits_and_expiry():
-    _clear()
     digest = hash_code("X")
     for credits, expires_at in [
         (-1, 0),

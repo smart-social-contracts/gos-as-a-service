@@ -3,16 +3,19 @@ api.activity); what an unlisted realm does is kept without its name. A tick is d
 each call it yields is answered by a fake realm."""
 
 import json
+from unittest import mock
 
 import pytest
 
 import _cdk as basilisk
+from ic_python_logging import clear_logs, get_logs
 
+from installer_sim import MemoryMap, empty
 from api import activity, activity_poll
 from api.activity import DAY, KEEP_DAYS, KEEP_MAX, list_activity
 from api.listings import publish_listing
 from api.registry import register_realm_by_caller, remove_registered_realm
-from core.env_config import apply_env_config
+from core.env_config import apply_env_config, get_portal_url
 from core.models import ActivityEntry, RealmRecord, RegistryConfig, VersionInfo
 
 mock_ic = basilisk.ic
@@ -23,26 +26,6 @@ PUBLISHER = "62e75-t5hl5-jtm6x-nkw6a-jcykv-zr4pr-eohoq-mg53n-7meud-v7op3-fqe"
 BERLIN = "q5b2e-vqaaa-aaaas-qhbrq-cai"
 TOKYO = "rrkah-fqaaa-aaaaa-aaaaq-cai"
 NAIROBI = "ryjl3-tyaaa-aaaaa-aaaba-cai"
-
-
-class _Storage:
-    def __init__(self):
-        self.data = {}
-
-    def get(self, key):
-        return self.data.get(key)
-
-    def insert(self, key, value):
-        self.data[key] = value
-
-    def remove(self, key):
-        self.data.pop(key, None)
-
-    def items(self):
-        return list(self.data.items())
-
-    def len(self):  # StableBTreeMap.len
-        return len(self.data)
 
 
 class FakeRealm:
@@ -82,16 +65,11 @@ class FakeRealm:
 
 @pytest.fixture(autouse=True)
 def _fresh():
-    for realm in list(RealmRecord.instances()):
-        realm.delete()
-    for entry in list(ActivityEntry.instances()):
-        entry.delete()
-    for version in list(VersionInfo.instances()):
-        version.delete()
+    empty(RealmRecord, ActivityEntry, VersionInfo)
     for row in list(RegistryConfig.instances()):
         if row.key.startswith("activity:"):
             row.delete()
-    activity_poll.init_poll(_Storage(), _Storage())
+    activity_poll.init_poll(MemoryMap(), MemoryMap())
     activity_poll._in_flight.clear()
     apply_env_config({"listing_publishers": [PUBLISHER], "installer_id": ""})
     mock_ic.is_controller.return_value = False
@@ -322,7 +300,7 @@ def test_an_entry_that_fails_is_lost_once_and_the_others_are_written(berlin, mon
 
 
 def test_an_answer_that_cannot_be_kept_writes_no_entry(berlin):
-    class Full(_Storage):
+    class Full(MemoryMap):
         def insert(self, key, value):
             raise ValueError("value too large")
 
@@ -941,3 +919,45 @@ def test_settings_are_checked():
     result = activity_poll.set_config({"batch": 20, "status_every": 600})
     assert result["success"]
     assert result["config"] == {"tick_seconds": 60, "batch": 20, "status_every": 600, "numbers_every": 6 * 3600}
+
+
+def test_a_reply_that_is_no_json_is_logged_and_the_next_realm_is_read(berlin):
+    berlin.reply = lambda name: "not an object"
+    assert _tick(NOW + 6 * HOUR, {BERLIN: berlin})
+    assert activity_poll.parse_answer("status", {"Err": "IC0503: canister trapped"}) is None
+    assert _stored_kinds() == ["realm_listed", "network_day"]
+
+
+def test_a_realm_removed_while_its_call_is_out_writes_nothing(berlin):
+    berlin.stage = "beta"
+    tick, call = _start(NOW + HOUR)
+    remove_registered_realm(BERLIN)
+    before = _stored_kinds()
+    _finish(tick, call, {BERLIN: berlin})
+    assert _stored_kinds() == before
+
+
+def test_the_canister_polls_from_its_init_on_at_the_interval_it_is_configured_with(registry, monkeypatch):
+    ic, asked = registry.ic, []
+    monkeypatch.setattr(ic, "set_timer_interval", mock.Mock(side_effect=["first timer", "second timer"]))
+    monkeypatch.setattr(ic, "clear_timer", mock.Mock())
+    monkeypatch.setattr(registry, "_activity_timer", None)
+    monkeypatch.setattr(registry, "RealmReadService", lambda realm: mock.Mock(
+        read=lambda name, args: asked.append((str(realm), name, args)) or "a call"))
+    registry.init_canister('{"portal_url": "https://init.example"}')
+    assert get_portal_url() == "https://init.example"
+    ic.clear_timer.assert_not_called()
+
+    monkeypatch.setattr(ic.is_controller, "return_value", True)
+    assert json.loads(registry.configure_activity('{"tick_seconds": 90}'))["success"]
+    ic.clear_timer.assert_called_once_with("first timer")
+    interval, tick = ic.set_timer_interval.call_args.args
+    assert int(interval) == 90
+
+    _register(BERLIN, "Berlin")
+    assert next(tick()) == "a call"
+    assert asked == [(BERLIN, "status", "{}")]
+    monkeypatch.setattr(activity_poll, "poll_tick", mock.Mock(side_effect=RuntimeError("no store")))
+    clear_logs()
+    assert list(tick()) == []  # a failed tick is logged, and the timer goes on
+    assert "activity tick: no store" in get_logs()[-1]["message"]

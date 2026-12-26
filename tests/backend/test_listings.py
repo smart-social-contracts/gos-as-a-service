@@ -6,6 +6,7 @@ import pytest
 
 import _cdk as basilisk
 
+from installer_sim import MemoryMap, empty
 from api import listings
 from api.listings import (
     get_listing_details,
@@ -33,25 +34,10 @@ NOW = 1_792_000_000.0
 ZONE = {"h3_index": "86394600fffffff", "user_count": 40, "location_name": "Centre"}
 
 
-class _Storage:
-    def __init__(self):
-        self.data = {}
-
-    def get(self, key):
-        return self.data.get(key)
-
-    def insert(self, key, value):
-        self.data[key] = value
-
-    def remove(self, key):
-        self.data.pop(key, None)
-
-
 @pytest.fixture(autouse=True)
 def _fresh():
-    for realm in list(RealmRecord.instances()):
-        realm.delete()
-    listings.init_details(_Storage())
+    empty(RealmRecord)
+    listings.init_details(MemoryMap())
     apply_env_config({"listing_publishers": [PUBLISHER], "installer_id": ""})
     mock_ic.is_controller.return_value = False
     yield
@@ -73,6 +59,7 @@ def test_principal_text_is_recognised_by_its_checksum():
     assert looks_like_principal(PUBLISHER)
     assert looks_like_principal(STRANGER)
     assert looks_like_principal("aaaaa-aa")
+    assert not looks_like_principal(REALM.replace("q", "1"))
     assert not looks_like_principal("harbour")
     assert not looks_like_principal("san-francisco")
     assert not looks_like_principal("cape-town-commons")
@@ -228,11 +215,30 @@ def test_rejected_publish_writes_nothing():
     assert RealmRecord["porto"] is None
 
 
-def test_bad_values_are_rejected():
-    assert not _publish({"id": "porto", "name": "Porto", "stage": "live"})["success"]
-    assert not _publish({"id": "porto", "name": "Porto", "logo": "http://x/logo.png"})["success"]
-    assert not _publish({"id": "porto", "name": "Porto", "manifesto": "x" * 8001})["success"]
-    assert not _publish({"id": "porto"})["success"]
+@pytest.mark.parametrize("fields,error", [
+    ({"stage": "live"}, "stage"),
+    ({"logo": "http://x/logo.png"}, "logo"),
+    ({"logo": "ftp://x/logo.png"}, "logo"),
+    ({"manifesto": "x" * 8001}, "manifesto"),
+    ({"name": ""}, "name"),
+    ({"name": "x" * 1000}, "name is longer than"),
+    ({"zones": "everywhere"}, "zones must be a list"),
+    ({"zones": ["here"]}, "each zone must be an object"),
+    ({"zones": [{**ZONE, "user_count": -1}]}, "user_count must not be negative"),
+])
+@pytest.mark.usefixtures("registry_test_build")
+def test_bad_values_are_rejected(fields, error):
+    apply_env_config({"can_test_mode": True})  # which takes local http images, and no other address that is not https
+    refused = _publish({"id": "porto", "name": "Porto", **fields})
+    apply_env_config({"can_test_mode": False})
+    assert not refused["success"] and error in refused["error"]
+    assert RealmRecord["porto"] is None
+
+
+def test_an_update_with_an_empty_name_keeps_the_name():
+    _publish({"id": "porto", "name": "Porto"})
+    assert _publish({"id": "porto", "name": " ", "users_count": 3})["success"]
+    assert (RealmRecord["porto"].name, RealmRecord["porto"].users_count) == ("Porto", 3)
 
 
 def test_counts_and_times_beyond_their_bounds_are_refused_and_change_nothing():
@@ -371,7 +377,6 @@ def test_a_realm_in_setup_cannot_publish_a_stage_the_registry_does_not_have():
     """So the realm publishes nothing until it has launched: ``setup`` is no stage."""
     _register_realm()
     assert not _publish({"stage": "setup", "users_count": 1}, caller=REALM)["success"]
-
 
 
 # ── Unlisted realms ────────────────────────────────────────────────────

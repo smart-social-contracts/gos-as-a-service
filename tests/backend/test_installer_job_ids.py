@@ -3,16 +3,9 @@
 Unit tests of the id helpers, and runs of the installer's real main.py on a simulated IC (``installer_sim``).
 """
 
-import os
-import sys
-
 from ic_python_logging import clear_logs, get_logs
 
-import installer_sim
 from installer_sim import REGISTRY_ID, simulate
-
-_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
 
 from deploy_resume import deploy_task_id  # noqa: E402
 from stand_create_args import (

@@ -7,12 +7,6 @@ a precise failure when nobody made it — it never claims to have made it, and i
 never turns an authorization refusal into something a retry could fix.
 """
 
-import os
-import sys
-
-_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
-
 from asset_permissions import (  # noqa: E402
     PINNED_PREFIXES,
     grant_frontend_access_outcome,

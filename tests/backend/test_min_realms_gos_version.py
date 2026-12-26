@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from installer_sim import empty
 from realm_registry_backend.api.credits import add_user_credits
 from realm_registry_backend.core.env_config import apply_env_config, get_installer_id
 from realm_registry_backend.core.models import (
@@ -39,9 +40,7 @@ def registry_with_catalog(registry):
 
 
 def _clear_rows():
-    for entity in (VersionInfo, CreditTransaction, DeploymentCreditHold, UserCredits):
-        for row in list(entity.instances()):
-            row.delete()
+    empty(VersionInfo, CreditTransaction, DeploymentCreditHold, UserCredits)
     for key in (SETTING, "invitation_code_mode", "env:enabled_gos"):
         if RegistryConfig[key]:
             RegistryConfig[key].delete()
