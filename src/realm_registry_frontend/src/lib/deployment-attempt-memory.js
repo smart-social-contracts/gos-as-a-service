@@ -152,7 +152,3 @@ export function rememberJobAttempt(jobId, job, nowMs = Date.now()) {
 	return prev.lastError || prev.autoRetrying ? prev : null;
 }
 
-export function getJobAttemptMemory(jobId) {
-	if (!jobId) return null;
-	return loadStore()[jobId] || null;
-}

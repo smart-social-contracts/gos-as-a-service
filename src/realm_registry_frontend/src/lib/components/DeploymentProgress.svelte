@@ -640,13 +640,4 @@
       transform: rotate(360deg);
     }
   }
-
-  .spinner {
-    width: 0.75rem;
-    height: 0.75rem;
-    border: 2px solid #2563eb;
-    border-top-color: transparent;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
 </style>

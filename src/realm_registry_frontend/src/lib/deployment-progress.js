@@ -736,14 +736,6 @@ export function getDeploymentProgress(job, options = {}) {
   };
 }
 
-export function getDeploymentStatusLabel(status) {
-  const progress = getDeploymentProgress({ status, raw_status: status });
-  if (progress.isComplete) return 'Completed';
-  if (progress.isFailed) return 'Failed';
-  if (progress.isActive) return progress.currentLabel;
-  return status || 'Unknown';
-}
-
 /**
  * Recompute duration labels using a live clock (for ticking UI while polling).
  *
@@ -796,17 +788,3 @@ export function withLiveProgressTiming(progress, nowMs, observedStageStarts = nu
   };
 }
 
-export function getDeploymentStatusColor(status) {
-  switch ((status || '').toLowerCase()) {
-    case 'completed':
-      return '#22c55e';
-    case 'failed':
-    case 'failed_verification':
-    case 'cancelled':
-      return '#ef4444';
-    case 'pending':
-      return '#f59e0b';
-    default:
-      return '#3b82f6';
-  }
-}

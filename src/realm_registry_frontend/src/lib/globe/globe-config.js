@@ -49,11 +49,6 @@ export function hexDisplayZoomKey(zoom) {
   return `${coarse}:${maxFine}`;
 }
 
-/** Influence rings only at full zone resolution (res 6). */
-export function influenceRingsForResolution(resolution) {
-  return resolution >= ZONE_DATA_RESOLUTION ? 1 : 0;
-}
-
 /** Max hex polygons to render at each resolution (performance). */
 export function hexCapForResolution(resolution) {
   if (resolution <= 2) return 80;
@@ -106,11 +101,6 @@ export const STAGE_OUTLINE_DASH = {
   terminated: [1, 3],
 };
 
-/** @param {string | null | undefined} stage */
-export function stageOutlineDash(stage) {
-  return STAGE_OUTLINE_DASH[stage || 'alpha'] || STAGE_OUTLINE_DASH.alpha;
-}
-
 /**
  * Hex fill styling. Territory cells are shaded by user density relative to the
  * realm's busiest cell; influence-ring cells are a faint halo. Cell borders are
@@ -138,11 +128,6 @@ export function hexStyle(distance, { color = REALM_ZONE_PALETTE[0], density = 0.
     opacity: distance === 1 ? (fine ? 0.07 : 0.05) : 0.03,
     weight: 0,
   };
-}
-
-/** @deprecated use hexStyle */
-export function grayHexStyle(distance, opts = {}) {
-  return hexStyle(distance, opts);
 }
 
 /** @param {string} color */

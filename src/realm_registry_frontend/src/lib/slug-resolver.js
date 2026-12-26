@@ -42,6 +42,3 @@ export async function resolveSlug(slug, { force = false } = {}) {
 	return parsed.data;
 }
 
-export function clearSlugCache() {
-	_cache.clear();
-}

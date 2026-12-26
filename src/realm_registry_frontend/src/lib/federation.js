@@ -72,7 +72,3 @@ export function realmIframeUrl(frontendCanisterId, slug, subPath = '', arrivedSe
 	return `${base}${path}?${realmIframeQuery(slug, arrivedSearch)}`;
 }
 
-export function portalPath(slug, subPath = '') {
-	const p = subPath.startsWith('/') ? subPath : subPath ? `/${subPath}` : '';
-	return `/r/${encodeURIComponent(slug)}${p}`;
-}

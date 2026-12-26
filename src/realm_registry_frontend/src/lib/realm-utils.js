@@ -533,8 +533,3 @@ export function filterAndSortRealms(realms, searchQuery, filterStage, sortBy) {
   return result;
 }
 
-export function getPrimaryZone(realm, realmZoneData) {
-  const zones = realmZoneData[realm.id]?.zones;
-  if (!zones?.length) return null;
-  return [...zones].sort((a, b) => b.user_count - a.user_count)[0];
-}

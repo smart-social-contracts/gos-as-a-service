@@ -11,10 +11,6 @@ const INITIAL = {
 
 export const deployProgress = writable({ ...INITIAL });
 
-export function resetDeployProgress() {
-  deployProgress.set({ ...INITIAL });
-}
-
 export function openDeployProgress() {
   deployProgress.set({
     ...INITIAL,
