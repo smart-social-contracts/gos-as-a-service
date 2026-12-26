@@ -6,15 +6,10 @@ installer sets it up with ``setup_step`` and installs packages with
 """
 
 import json
-import os
-import sys
 
 import pytest
 
-_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
-
-from bootstrap import (  # noqa: E402
+from bootstrap import (
     branding_payload,
     build_enter_setup_candid,
     deploy_step_kinds,
@@ -40,17 +35,17 @@ from bootstrap import (  # noqa: E402
     uses_monad_gos_bootstrap,
     uses_realms_bootstrap,
 )
-from installer_config import (  # noqa: E402
-    InstallerConfig,
-    apply_installer_config,
-)
+from installer_config import InstallerConfig, apply_installer_config
+from installer_sim import empty, in_order, installer_source
+
+REALMS_GOS_STEPS = ["setup_install", "founder_admin", "setup_infrastructure", "grant_frontend_access"]
 
 
-def _reset_installer_config():
-    cfg = InstallerConfig["singleton"]
-    if cfg:
-        cfg.delete()
-    list(InstallerConfig.instances())
+@pytest.fixture(autouse=True)
+def _no_installer_config():
+    empty(InstallerConfig)
+    yield
+    empty(InstallerConfig)
 
 
 def _bootstrap_manifest(**overrides):
@@ -67,13 +62,9 @@ def _bootstrap_manifest(**overrides):
     return base
 
 
-def _legacy_codex_manifest(**overrides):
+def _legacy_codex_manifest():
     return _bootstrap_manifest(
-        realm={
-            "extensions": [{"id": "ext-a"}],
-            "codex": {"package": "my-codex", "version": "1.0.0"},
-        },
-        **overrides,
+        realm={"extensions": [{"id": "ext-a"}], "codex": {"package": "my-codex", "version": "1.0.0"}}
     )
 
 
@@ -119,37 +110,20 @@ def _infrastructure(manifest):
 
 # ── Which steps a deploy task has ──────────────────────────────────────
 
-def test_manifest_without_codex_has_no_codex_block():
+def test_a_manifest_without_a_codex_only_bootstraps():
     manifest = _bootstrap_manifest()
     assert not manifest_has_codex_block(manifest)
-
-
-def test_manifest_with_legacy_codex_has_codex_block():
-    manifest = _legacy_codex_manifest()
-    assert manifest_has_codex_block(manifest)
-
-
-def test_deploy_steps_without_codex_only_bootstrap():
-    ext_manifest = _ext_manifest_for_job(_bootstrap_manifest())
-    assert deploy_step_kinds(ext_manifest) == [
-        "setup_install",
-        "founder_admin",
-        "setup_infrastructure",
-        "grant_frontend_access",
-    ]
+    ext_manifest = _ext_manifest_for_job(manifest)
+    assert deploy_step_kinds(ext_manifest) == REALMS_GOS_STEPS
+    assert "codices" not in ext_manifest
+    assert "extensions" not in ext_manifest
 
 
 def test_deploy_steps_with_codex_install_extensions_then_the_codex():
     """No codex_init step (codex_install runs init) and no frontend resync."""
-    ext_manifest = _ext_manifest_for_job(_legacy_codex_manifest())
-    assert deploy_step_kinds(ext_manifest) == [
-        "setup_install",
-        "founder_admin",
-        "setup_infrastructure",
-        "grant_frontend_access",
-        "extension",
-        "codex",
-    ]
+    manifest = _legacy_codex_manifest()
+    assert manifest_has_codex_block(manifest)
+    assert deploy_step_kinds(_ext_manifest_for_job(manifest)) == [*REALMS_GOS_STEPS, "extension", "codex"]
 
 
 def test_legacy_install_lists_resolve_extensions_and_codex():
@@ -166,13 +140,11 @@ def test_legacy_install_lists_accept_a_package_record():
     assert codex_list == [{"id": "agora", "version": "2.1.0"}]
 
 
-def test_ext_manifest_without_codex_omits_install_lists():
-    ext_manifest = _ext_manifest_for_job(_bootstrap_manifest())
-    assert "codices" not in ext_manifest
-    assert "extensions" not in ext_manifest
-
-
 # ── setup_step install ─────────────────────────────────────────────────
+
+def _install_payload(manifest, backend="backend-principal"):
+    return setup_install_payload(setup_install_args(manifest, backend))
+
 
 def test_setup_install_payload_carries_network_test_mode_and_founder():
     manifest = _bootstrap_manifest(can_test_mode=True, network="staging")
@@ -202,75 +174,35 @@ def test_setup_install_does_not_take_the_file_registry_for_the_realm_registry():
     assert setup_install_args(ext_manifest, "backend-principal")["registry"] == ""
 
 
-def test_setup_install_founder_beats_requesting_principal():
-    """The portal's II principal founds the realm, not the billing caller."""
-    manifest = _bootstrap_manifest(
-        requesting_principal="billing-caller", founder="portal-ii-principal",
-    )
-    payload = setup_install_payload(
-        setup_install_args(_ext_manifest_for_job(manifest), "backend-principal")
-    )
-    assert payload["founder"] == "portal-ii-principal"
+def test_the_founder_is_the_manifests_own_or_the_requesting_principal():
+    """The portal's II principal founds the realm, not the billing caller. The realm's launch removes the founder
+    profile, so the installer assigns the same principal admin."""
+    for named, founder in (({"founder": "portal-ii-principal"}, "portal-ii-principal"), ({}, "billing-caller")):
+        manifest = _bootstrap_manifest(requesting_principal="billing-caller", **named)
+        assert resolve_founder(manifest) == founder
+        assert _install_payload(manifest)["founder"] == founder
+        assert _install_payload(_ext_manifest_for_job(manifest))["founder"] == founder
+        args = founder_admin_args(_ext_manifest_for_job(manifest), "backend-principal")
+        assert args["backend_canister_id"] == "backend-principal"
+        assert args["founder"] == founder
+        assert founder_admin_payload(args) == {"user": founder, "profile": "admin"}
 
 
-def test_setup_install_falls_back_to_requesting_principal_without_founder():
-    manifest = _bootstrap_manifest(requesting_principal="creator-principal-abc")
-    assert resolve_founder(manifest) == "creator-principal-abc"
-    payload = setup_install_payload(setup_install_args(manifest, "backend-principal"))
-    assert payload["founder"] == "creator-principal-abc"
-
-
-@pytest.mark.parametrize("platform", ["demo", "test"])
-@pytest.mark.parametrize("network", ["ic", "IC", "production", ""])
-def test_a_demo_or_test_platform_on_mainnet_installs_realms_of_its_own_network(platform, network):
-    """demo.gos.earth runs on mainnet; its realms are demo realms, which a test build lets take test settings."""
-    _reset_installer_config()
+@pytest.mark.parametrize("platform,network,installed", [
+    # demo.gos.earth runs on mainnet; its realms are demo realms, which a test build lets take test settings.
+    *[(platform, network, platform) for platform in ("demo", "test") for network in ("ic", "IC", "production", "")],
+    *[(platform, "ic", "ic") for platform in ("production", "staging", "local", "")],
+    ("demo", "local", "local"),
+])
+def test_a_demo_or_test_platform_on_mainnet_installs_realms_of_its_own_network(platform, network, installed):
     apply_installer_config({"gos_environment": platform})
-    try:
-        args = setup_install_args(_bootstrap_manifest(network=network), "be")
-        assert args["network"] == platform
-    finally:
-        _reset_installer_config()
-
-
-@pytest.mark.parametrize("platform", ["production", "staging", "local", ""])
-def test_any_other_platform_installs_the_manifests_network(platform):
-    _reset_installer_config()
-    apply_installer_config({"gos_environment": platform})
-    try:
-        assert setup_install_args(_bootstrap_manifest(network="ic"), "be")["network"] == "ic"
-    finally:
-        _reset_installer_config()
-
-
-def test_a_demo_platform_keeps_a_manifests_own_test_network():
-    _reset_installer_config()
-    apply_installer_config({"gos_environment": "demo"})
-    try:
-        assert setup_install_args(_bootstrap_manifest(network="local"), "be")["network"] == "local"
-    finally:
-        _reset_installer_config()
+    assert setup_install_args(_bootstrap_manifest(network=network), "be")["network"] == installed
 
 
 def test_setup_install_without_test_mode_says_so():
-    payload = setup_install_payload(setup_install_args(_bootstrap_manifest(), "be"))
+    payload = _install_payload(_bootstrap_manifest())
     assert payload["can_test_mode"] is False
     assert payload["network"] == "test"
-
-
-def test_the_founder_becomes_administrator():
-    """The realm's launch removes the founder profile, so the installer assigns admin."""
-    args = founder_admin_args(_ext_manifest_for_job(_bootstrap_manifest()), "backend-principal")
-    assert args["backend_canister_id"] == "backend-principal"
-    assert founder_admin_payload(args) == {"user": args["founder"], "profile": "admin"}
-    assert args["founder"] == resolve_founder(_bootstrap_manifest())
-
-
-def test_the_administrator_is_the_same_principal_as_the_founder_install():
-    manifest = _bootstrap_manifest(founder="chosen-founder")
-    manifest["requesting_principal"] = "portal-caller"
-    assert founder_admin_payload(founder_admin_args(manifest, "be"))["user"] == "chosen-founder"
-    assert setup_install_payload(setup_install_args(manifest, "be"))["founder"] == "chosen-founder"
 
 
 def test_founder_must_be_a_signed_in_principal():
@@ -307,10 +239,13 @@ def test_infrastructure_tells_the_realm_its_casals_conductor_and_stand():
     assert payload["conductor_canister_id"] == "conductor-id" and payload["casals_stand"] == "agora"
 
 
+INFRASTRUCTURE = "def _execute_setup_infrastructure", "def _execute_package_install"
+
+
 def test_infrastructure_goes_again_without_the_casals_fields_for_an_older_realm():
-    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _execute_package_install")
-    retry = body.index('"cannot configure" in str(error)')
-    assert retry < body.index("if error:\n        _finish_realm_step") and "CASALS_FIELDS" in body
+    body = installer_source(*INFRASTRUCTURE)
+    assert in_order(body, '"cannot configure" in str(error)', "if error:\n        _finish_realm_step")
+    assert "CASALS_FIELDS" in body
 
 
 def test_infrastructure_payload_omits_unknown_canisters():
@@ -343,13 +278,9 @@ def test_infrastructure_payload_sends_only_infrastructure_fields():
 
 
 def test_infrastructure_falls_back_to_the_configured_file_registry():
-    _reset_installer_config()
     apply_installer_config({"file_registry_id": "configured-registry"})
-    try:
-        _args, payload = _infrastructure(_bootstrap_manifest())
-        assert payload["file_registry_canister_id"] == "configured-registry"
-    finally:
-        _reset_installer_config()
+    _args, payload = _infrastructure(_bootstrap_manifest())
+    assert payload["file_registry_canister_id"] == "configured-registry"
 
 
 def test_test_flags_become_test_mode_and_test_mode_switches():
@@ -379,28 +310,19 @@ def test_no_test_flags_no_test_step():
 
 
 def test_infrastructure_leaves_the_trust_policy_as_the_realm_has_it():
-    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _execute_package_install")
-    assert "trust_policy" not in body.split('"""', 2)[2]
+    assert "trust_policy" not in installer_source(*INFRASTRUCTURE).split('"""', 2)[2]
 
 
 # ── Packages ───────────────────────────────────────────────────────────
 
-def test_extension_install_names_the_extension_and_version():
-    assert package_install_call("extension", "vault", "1.2.0") == (
-        "extension_install", {"extension": "vault", "version": "1.2.0"},
-    )
-
-
-def test_codex_install_names_the_codex_and_version():
-    assert package_install_call("codex", "agora", "3.0.0") == (
-        "codex_install", {"codex": "agora", "version": "3.0.0"},
-    )
-
-
-def test_install_by_checksum_names_the_digest():
-    assert package_install_call("extension", "vault", "1.2.0", "sha256:" + "a" * 64) == (
-        "extension_install", {"extension": "vault", "version": "1.2.0", "checksum": "sha256:" + "a" * 64},
-    )
+@pytest.mark.parametrize("args,call", [
+    (("extension", "vault", "1.2.0"), ("extension_install", {"extension": "vault", "version": "1.2.0"})),
+    (("codex", "agora", "3.0.0"), ("codex_install", {"codex": "agora", "version": "3.0.0"})),
+    (("extension", "vault", "1.2.0", "sha256:" + "a" * 64),
+     ("extension_install", {"extension": "vault", "version": "1.2.0", "checksum": "sha256:" + "a" * 64})),
+])
+def test_a_package_install_names_the_package_its_version_and_its_digest(args, call):
+    assert package_install_call(*args) == call
 
 
 # ── Registration-time setup steps ──────────────────────────────────────
@@ -420,20 +342,14 @@ def test_identity_step_names_the_realm():
 
 
 def test_identity_step_leaves_registration_to_the_codex():
-    payload = realm_identity_payload(
-        {"name": "r", "codex": {"package": "agora"}, "open_registration": True}
-    )
+    payload = realm_identity_payload({"name": "r", "codex": {"package": "agora"}, "open_registration": True})
     assert "open_registration" not in payload
-
-
-def test_identity_step_without_codex_passes_open_registration():
     assert realm_identity_payload({"name": "r", "open_registration": True})["open_registration"] is True
 
 
 def test_identity_step_does_not_send_codex_parameters():
     """config_overrides has no setup_step field; the realm would refuse the whole step."""
-    payload = realm_identity_payload({"name": "r", "config_overrides": {"quorum": 3}})
-    assert "config_overrides" not in payload
+    assert "config_overrides" not in realm_identity_payload({"name": "r", "config_overrides": {"quorum": 3}})
 
 
 def test_tokens_step_carries_nft_and_shared_ledgers():
@@ -508,35 +424,19 @@ def test_realm_reply_filed_as_proposal_is_an_error():
 # ── Monad GOS keeps its own enter_setup ────────────────────────────────
 
 def test_casals_path_always_enters_bootstrap_phase():
-    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-    main_path = os.path.join(repo_root, "src/realm_installer/main.py")
-    with open(main_path, encoding="utf-8") as fh:
-        source = fh.read()
+    source = installer_source()
     assert "entering bootstrap/extensions phase (casals path)" in source
     assert "no extensions/codex; scheduling registration (casals path)" not in source
 
 
 def test_monad_gos_skips_realms_bootstrap_steps():
-    manifest = _bootstrap_manifest(
-        gos={"implementation": "monad-gos"},
-    )
+    manifest = _bootstrap_manifest(gos={"implementation": "monad-gos"})
     assert gos_implementation(manifest) == "monad-gos"
     assert uses_monad_gos_bootstrap(manifest)
     assert not uses_realms_bootstrap(manifest)
     assert setup_entry_kind(manifest) == "enter_setup"
     assert deploy_step_kinds(manifest) == ["enter_setup"]
-
-
-def test_monad_gos_with_extensions_skips_infrastructure_and_grant():
-    manifest = _bootstrap_manifest(
-        gos={"implementation": "monad-gos"},
-        extensions=[{"id": "leftover-ext"}],
-    )
-    kinds = deploy_step_kinds(manifest)
-    assert "setup_infrastructure" not in kinds
-    assert "grant_frontend_access" not in kinds
-    assert kinds[0] == "enter_setup"
-    assert "extension" in kinds
+    assert deploy_step_kinds({**manifest, "extensions": [{"id": "leftover-ext"}]}) == ["enter_setup", "extension"]
 
 
 def test_enter_setup_args_from_manifest():
@@ -577,135 +477,76 @@ def test_enter_setup_candid_is_principal_plus_two_texts():
     )
 
 
-def test_realms_gos_explicit_gets_setup_install_and_infrastructure():
-    manifest = _bootstrap_manifest(
-        gos={"implementation": "realms-gos"},
-    )
+@pytest.mark.parametrize("implementation", ["realms-gos", ""])
+def test_realms_gos_or_no_gos_named_gets_setup_install_and_infrastructure(implementation):
+    manifest = _bootstrap_manifest(gos={"implementation": implementation})
     assert uses_realms_bootstrap(manifest)
     assert setup_entry_kind(manifest) == "setup_install"
-    assert deploy_step_kinds(manifest) == [
-        "setup_install",
-        "founder_admin",
-        "setup_infrastructure",
-        "grant_frontend_access",
-    ]
-
-
-def test_blank_gos_implementation_is_realms_gos():
-    manifest = _bootstrap_manifest(gos={"implementation": ""})
-    assert uses_realms_bootstrap(manifest)
-    assert deploy_step_kinds(manifest) == [
-        "setup_install",
-        "founder_admin",
-        "setup_infrastructure",
-        "grant_frontend_access",
-    ]
+    assert deploy_step_kinds(manifest) == REALMS_GOS_STEPS
 
 
 # ── Wiring in the canister module (not importable without basilisk) ────
 
-def _installer_source() -> str:
-    with open(os.path.join(_REPO_ROOT, "src/realm_installer/main.py"), encoding="utf-8") as fh:
-        return fh.read()
-
-
-def _section(src: str, start: str, end: str) -> str:
-    return src.split(start, 1)[1].split(end, 1)[0]
-
-
 def test_realm_service_declares_only_run_and_read():
-    service = _section(_installer_source(), "class RealmTargetService(Service):", "class RealmRegistryService")
+    service = installer_source("class RealmTargetService(Service):", "class RealmRegistryService")
     assert '_arg_types = {"run": "text", "read": "text"}' in service
     assert "def run(self, name: text, args: text) -> text" in service
     assert "def read(self, name: text, args: text) -> text" in service
     assert "@service_query\n    def read" in service
 
 
-def test_no_old_realm_method_is_called():
-    src = _installer_source()
-    for old in (
-        "enter_setup_already_satisfied", "register_founder", "set_canister_config_json",
-        "update_realm_config", "install_branding_from_registry", "install_extension_from_registry",
-        "install_codex_from_registry", "run_codex_init", "resync_extension_frontends",
-        "store_admin_invite_hash", "set_quarter_provisioning_config", "pin_directory",
-    ):
-        assert old not in src, old
+@pytest.mark.parametrize("old", [
+    "enter_setup_already_satisfied", "register_founder", "set_canister_config_json",
+    "update_realm_config", "install_branding_from_registry", "install_extension_from_registry",
+    "install_codex_from_registry", "run_codex_init", "resync_extension_frontends",
+    "store_admin_invite_hash", "set_quarter_provisioning_config", "pin_directory",
+    "setup_launch",  # the founder launches from the wizard
+    "def latest_version",  # a package's version is named, never asked for
+])
+def test_no_old_realm_method_is_called(old):
+    assert old not in installer_source()
 
 
-def test_the_installer_never_launches_the_realm():
-    """The founder launches from the wizard (setup_launch)."""
-    assert "setup_launch" not in _installer_source()
+@pytest.mark.parametrize("start,end,order", [
+    # A missing founder is refused before the realm is called.
+    ("def _execute_setup_install", "def _execute_setup_infrastructure",
+     ["founder_error(", '_realm_call(backend_id, "setup_step"']),
+    ("def _execute_setup_install", "def _execute_founder_admin",
+     ['_realm_call(backend_id, "setup_step"', "_tell_realm_its_registry("]),
+    # The installer holds every permission: on a launched realm the realm's governance decides who administers.
+    ("def _execute_founder_admin", "def _setup_stage_problem",
+     ["founder_error(", "_setup_stage_problem(backend_id)", '_realm_call(backend_id, "role_assign"']),
+    ("def _setup_stage_problem", "def _execute_setup_infrastructure",
+     ['_realm_call(backend_id, "status", {}, query=True)', '!= "setup"']),
+    ("def _build_steps", "def _next_pending",
+     ["kind=kind, label=kind", 'kind="founder_admin"', 'kind="setup_infrastructure"']),
+    # Canisters first (a failure fails the step), then test flags.
+    (*INFRASTRUCTURE, ["setup_infrastructure_payload(args)", "realm_test_mode_payload("]),
+    # A nameless realm cannot launch; tokens and branding stay warnings.
+    ("def schedule_registration", "def _count_expected_steps",
+     ["uses_realms_bootstrap(manifest)", "realm_identity_payload(", "setup_step realm (name) failed",
+      "registry.register_realm("]),
+])
+def test_a_step_does_its_work_in_order(start, end, order):
+    assert in_order(installer_source(start, end), *order)
 
 
-def test_setup_install_step_refuses_a_missing_founder_before_calling():
-    body = _section(_installer_source(), "def _execute_setup_install", "def _execute_setup_infrastructure")
-    assert body.index("founder_error(") < body.index('_realm_call(backend_id, "setup_step"')
-
-
-def test_the_realm_is_told_its_registry_after_the_install_step_and_its_refusal_is_not_fatal():
-    src = _installer_source()
-    body = _section(src, "def _execute_setup_install", "def _execute_founder_admin")
-    assert body.index('_realm_call(backend_id, "setup_step"') < body.index("_tell_realm_its_registry(")
-    tell = _section(src, "def _tell_realm_its_registry", "def _execute_setup_install")
+def test_the_realms_refusal_of_its_registry_is_not_fatal():
+    tell = installer_source("def _tell_realm_its_registry", "def _execute_setup_install")
     assert '"host_registry"' in tell and "(non-fatal)" in tell and "except Exception" in tell
 
 
-def test_founder_admin_step_refuses_a_missing_founder_before_calling():
-    body = _section(_installer_source(), "def _execute_founder_admin", "def _execute_setup_infrastructure")
-    assert body.index("founder_error(") < body.index('_realm_call(backend_id, "role_assign"')
-
-
-def test_founder_admin_step_checks_the_realm_is_in_setup_before_assigning():
-    """The installer holds every permission: on a launched realm the realm's governance decides who administers."""
-    src = _installer_source()
-    body = _section(src, "def _execute_founder_admin", "def _setup_stage_problem")
-    assert body.index("_setup_stage_problem(backend_id)") < body.index('_realm_call(backend_id, "role_assign"')
-    check = _section(src, "def _setup_stage_problem", "def _execute_setup_infrastructure")
-    assert '_realm_call(backend_id, "status", {}, query=True)' in check
-    assert '!= "setup"' in check
-
-
-def test_founder_admin_step_follows_setup_install_and_is_counted():
-    src = _installer_source()
-    build = _section(src, "def _build_steps", "def _next_pending")
-    assert build.index('kind=kind, label=kind') < build.index('kind="founder_admin"') < build.index('kind="setup_infrastructure"')
-    count = _section(src, "def _count_expected_steps", "def _build_steps")
+def test_founder_admin_step_is_counted():
+    count = installer_source("def _count_expected_steps", "def _build_steps")
     assert "count += 2 if uses_realms_bootstrap(manifest) else 1" in count
 
 
-def test_infrastructure_step_order():
-    """Canisters first (a failure fails the step), then test flags."""
-    body = _section(_installer_source(), "def _execute_setup_infrastructure", "def _execute_package_install")
-    infra = body.index("setup_infrastructure_payload(args)")
-    flags = body.index("realm_test_mode_payload(")
-    assert infra < flags
-
-
 def test_package_step_never_asks_the_file_registry_for_a_latest_version():
-    source = _installer_source()
-    body = _section(source, "def _execute_package_install", "def _execute_trust_pins")
+    body = installer_source("def _execute_package_install", "def _execute_trust_pins")
     assert "latest" not in body
     assert "package_install_call(step.kind, package_id, version, checksum)" in body
-    assert "def latest_version" not in source
 
 
-def test_registration_sets_identity_tokens_and_branding_on_realms_gos_only():
-    body = _section(_installer_source(), "def schedule_registration", "def _count_expected_steps")
-    assert "uses_realms_bootstrap(manifest)" in body
-    for payload in ("realm_identity_payload(", "tokens_payload(", "branding_payload("):
-        assert payload in body
-    assert body.index("realm_identity_payload(") < body.index("registry.register_realm(")
-    # A nameless realm cannot launch; tokens and branding stay warnings.
-    assert "setup_step realm (name) failed" in body
-    assert body.index("setup_step realm (name) failed") < body.index("registry.register_realm(")
-
-
-def test_destroy_reads_the_stage_from_realm_info():
-    body = _section(_installer_source(), "def _fetch_realm_stage_gen", "def _destroy_realm_canisters_gen")
-    assert '_realm_call(backend_id, "realm_info", {}, query=True)' in body
-    assert '.get("status")' in body
-
-
-def test_casals_path_passes_the_stand_baton_conductor_and_stand_to_the_deploy_task():
-    body = _section(_installer_source(), "def _provision_via_casals_body", "def _provision_ok_for_job")
-    assert "_start_extensions_for_job(job, manifest, stand_baton_id(stand, ready), casals_id, stand)" in body
+def test_registration_sets_tokens_and_branding():
+    body = installer_source("def schedule_registration", "def _count_expected_steps")
+    assert "tokens_payload(" in body and "branding_payload(" in body

@@ -9,6 +9,8 @@ import ast
 import re
 from pathlib import Path
 
+import pytest
+
 OPEN = re.compile(r"^open (Q\d+): code (allows|refuses|fails)$")
 # Methods basilisk adds to a canister: they have a row, but main.py does not define them.
 BUILT_INS = {"__shell__", "__get_candid_interface_tmp_hack"}
@@ -72,3 +74,34 @@ def decorated_methods(main: Path) -> set:
             getattr(d, "id", None) in ("query", "update") for d in node.decorator_list
         )
     }
+
+
+def _called_rows(rows) -> list:
+    return [row for row in rows if method_of(row) not in BUILT_INS]
+
+
+def every_cell(columns, rows):
+    """Parametrize a test over ``row,column``: every method the tests can call, as every kind of caller."""
+    cells = [(row, column) for row in _called_rows(rows) for column in columns]
+    return pytest.mark.parametrize("row,column", cells, ids=[f"{r}-{c}" for r, c in cells])
+
+
+def check_methods(rows, calls, did: Path, main: Path):
+    """The table, the .did and main.py name the same methods, and the test has a call for each row."""
+    methods, named = did_methods(did), {method_of(row) for row in rows}
+    assert methods - named == set(), "methods without a row"
+    assert named - methods == set(), "rows without a method"
+    assert decorated_methods(main) | (methods & BUILT_INS) == methods, "main.py and the .did name different methods"
+    assert set(calls) == set(_called_rows(rows))
+
+
+def drive(result, answer):
+    """The reply of a method; an async one is driven through its calls, each answered by ``answer(call)``."""
+    if not hasattr(result, "send"):
+        return result
+    reply = None
+    try:
+        while True:
+            reply = answer(result.send(reply))
+    except StopIteration as stop:
+        return stop.value

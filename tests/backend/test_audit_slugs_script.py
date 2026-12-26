@@ -7,6 +7,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from installer_sim import empty
 from realm_registry_backend.core.models import SlugRecord
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "audit_slugs.py"
@@ -47,8 +48,7 @@ def _run_like_shell(code: str) -> dict:
 
 
 def test_entities_pages_through_every_row_of_the_type_with_only_the_asked_fields(monkeypatch):
-    for slug in list(SlugRecord.instances()):
-        slug.delete()
+    empty(SlugRecord)
     for name in ("one", "two", "three"):
         SlugRecord(slug=name, realm_id=f"backend-{name}", frontend_canister_id="f", claimed_by="c", portal_url="p")
     calls = []
@@ -62,8 +62,7 @@ def test_entities_pages_through_every_row_of_the_type_with_only_the_asked_fields
     try:
         found = audit_slugs.entities("registry", "SlugRecord", ("slug", "realm_id"), "ic", "controller")
     finally:
-        for slug in list(SlugRecord.instances()):
-            slug.delete()
+        empty(SlugRecord)
     assert found == [
         {"slug": "one", "realm_id": "backend-one"},
         {"slug": "two", "realm_id": "backend-two"},

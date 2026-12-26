@@ -8,15 +8,9 @@ honestly.
 
 import importlib.util
 import json
-import os
-import sys
-
-_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
 
 from realm_registry_backend.api import status as registry_status  # noqa: E402
 import version_http as installer_version_http  # noqa: E402
-
 
 
 _REQ = {"method": "GET", "url": "/version", "headers": [], "body": b""}

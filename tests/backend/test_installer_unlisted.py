@@ -6,13 +6,8 @@ Unit tests of the payloads, and runs of the installer's real main.py on a simula
 """
 
 import json
-import os
-import sys
 
 import pytest
-
-_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
 
 from bootstrap import is_unlisted, realm_unlisted_payload, registration_ids_json  # noqa: E402
 from core.env_config import apply_env_config, get_installer_id  # noqa: E402

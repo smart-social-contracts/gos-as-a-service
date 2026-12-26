@@ -8,6 +8,7 @@ import json
 
 import pytest
 
+from installer_sim import empty
 from realm_registry_backend.api.credits import add_user_credits
 from realm_registry_backend.core.env_config import apply_env_config, get_installer_id
 from realm_registry_backend.core.models import (
@@ -66,9 +67,7 @@ def registry_sending(registry, monkeypatch):
 
 
 def _clear():
-    for entity in (VersionInfo, CreditTransaction, DeploymentCreditHold, UserCredits):
-        for row in list(entity.instances()):
-            row.delete()
+    empty(VersionInfo, CreditTransaction, DeploymentCreditHold, UserCredits)
 
 
 def _manifest(version, **fields):

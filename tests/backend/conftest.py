@@ -8,6 +8,7 @@ from unittest import mock
 import pytest
 
 import installer_sim
+from installer_sim import MemoryMap
 from ic_python_db import Database
 
 _REGISTRY_MAIN = os.path.join(os.path.dirname(__file__), "..", "..", "src", "realm_registry_backend", "main.py")
@@ -30,28 +31,6 @@ def registry():
     return module
 
 
-class _MemoryMap:
-    """A stable map's interface, in memory: what the listing details and the activity poller read and write."""
-
-    def __init__(self):
-        self.data = {}
-
-    def get(self, key):
-        return self.data.get(key)
-
-    def insert(self, key, value):
-        self.data[key] = value
-
-    def remove(self, key):
-        self.data.pop(key, None)
-
-    def items(self):
-        return list(self.data.items())
-
-    def len(self):
-        return len(self.data)
-
-
 @pytest.fixture(autouse=True)
 def _registry_maps():
     """Every test starts with the listing details and the activity poller on empty maps of their own. Once
@@ -60,8 +39,8 @@ def _registry_maps():
     does so after this."""
     from api import activity_poll, listings
 
-    listings.init_details(_MemoryMap())
-    activity_poll.init_poll(_MemoryMap(), _MemoryMap())
+    listings.init_details(MemoryMap())
+    activity_poll.init_poll(MemoryMap(), MemoryMap())
     activity_poll._in_flight.clear()
     yield
 

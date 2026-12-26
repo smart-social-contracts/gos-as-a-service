@@ -13,6 +13,7 @@ from pathlib import Path
 import _cdk as basilisk
 import pytest
 
+from installer_sim import empty
 from realm_registry_backend.api.credits import (
     add_user_credits,
     capture_deployment_hold,
@@ -44,15 +45,7 @@ def canister_clock(monkeypatch):
     monkeypatch.setattr(basilisk.ic.time, "return_value", NOW * 1_000_000_000)
     monkeypatch.setattr(time, "time", lambda: 0.0)
     monkeypatch.setattr(time, "time_ns", lambda: 0)
-    for entity in (
-        CreditTransaction,
-        DeploymentCreditHold,
-        UserCredits,
-        Voucher,
-        VersionInfo,
-    ):
-        for row in list(entity.instances()):
-            row.delete()
+    empty(CreditTransaction, DeploymentCreditHold, UserCredits, Voucher, VersionInfo)
 
 
 def stamps():

@@ -10,26 +10,27 @@ and all three bootstrap steps failed on replay — with the task id colliding
 with another realm's task on top.
 """
 
-import os
-import sys
+import json
+from types import SimpleNamespace
 
-_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
+import pytest
 
-from deploy_resume import (  # noqa: E402
+from deploy_resume import (
     BOOTSTRAP_STEP_KINDS,
     EXTENSIONS_STALL_S,
     STALE_RUNNING_S,
     best_owned_task,
     bootstrap_already_started,
+    coerce_realm_json,
     completed_step_kinds,
     completed_step_signatures,
     deploy_task_id,
     describe_resume,
     extensions_stall_reason,
-    realm_json_response_failed,
     failed_bootstrap_step_kinds,
+    failed_listed_installs,
     plan_resume,
+    realm_json_response_failed,
     step_already_satisfied,
     steps_satisfied_by_prior_task,
     steps_to_reset,
@@ -37,6 +38,7 @@ from deploy_resume import (  # noqa: E402
     task_has_progress,
     task_owner_job,
 )
+from installer_sim import installer_source
 
 NOW = 1_787_932_000
 
@@ -46,40 +48,33 @@ REALMTEST2_BACKEND = "xzc4e-4aaaa-aaaae-agzza-cai"
 COLLIDED_TASK = "deploy_1787932135117151676"
 
 
-class _FakeStep:
-    def __init__(self, idx, kind, status, started_at=0, label=None):
-        self.idx = idx
-        self.kind = kind
-        self.status = status
-        self.started_at = started_at
-        self.label = label if label is not None else kind
+def _steps(*steps, **fields):
+    """Steps in order, each a ``(kind, status)`` or, for one named by a package, ``(kind, status, label)``."""
+    return [
+        SimpleNamespace(idx=idx, kind=kind, status=status, label=label[0] if label else kind, started_at=0, **fields)
+        for idx, (kind, status, *label) in enumerate(steps)
+    ]
 
 
-class _FakeTask:
-    def __init__(self, name, target, status="queued", steps=None, started_at=0):
-        self.name = name
-        self.target_canister_id = target
-        self.status = status
-        self.steps = steps or []
-        self.started_at = started_at
+def _task(name, target, status, steps, started_at=0):
+    return SimpleNamespace(name=name, target_canister_id=target, status=status, steps=steps, started_at=started_at)
 
 
-class _FakeJob:
-    def __init__(self, name, backend, task_id="", created_at=0, status="extensions"):
-        self.name = name
-        self.backend_canister_id = backend
-        self.ext_deploy_task_id = task_id
-        self.created_at = created_at
-        self.status = status
+def _job(name, backend, created_at):
+    return SimpleNamespace(
+        name=name, backend_canister_id=backend, ext_deploy_task_id=COLLIDED_TASK, created_at=created_at
+    )
+
+
+def _bootstrap_steps(install, infrastructure, grant):
+    return _steps(
+        ("setup_install", install), ("setup_infrastructure", infrastructure), ("grant_frontend_access", grant)
+    )
 
 
 def _live_failure_steps():
     """The three bootstrap steps as job_20260828152332_870e left them."""
-    return [
-        _FakeStep(0, "setup_install", "completed"),
-        _FakeStep(1, "setup_infrastructure", "completed"),
-        _FakeStep(2, "grant_frontend_access", "failed"),
-    ]
+    return _bootstrap_steps("completed", "completed", "failed")
 
 
 # ── Task ids must be unique per job ────────────────────────────────────
@@ -126,25 +121,19 @@ def test_completed_bootstrap_steps_are_not_reset():
 
 
 def test_steps_to_reset_covers_failed_only():
-    steps = _live_failure_steps() + [_FakeStep(3, "extension", "pending")]
-    assert steps_to_reset(steps, now_s=NOW) == [2]
+    steps = _steps(("setup_install", "completed"), ("grant_frontend_access", "failed"), ("extension", "pending"))
+    assert steps_to_reset(steps, now_s=NOW) == [1]
 
 
-def test_running_step_is_left_alone_until_its_runner_is_provably_gone():
-    steps = [_FakeStep(0, "setup_install", "running", started_at=NOW - 60)]
-    assert steps_to_reset(steps, now_s=NOW) == []
-
-    stale = [_FakeStep(0, "setup_install", "running", started_at=NOW - STALE_RUNNING_S - 1)]
-    assert steps_to_reset(stale, now_s=NOW) == [0]
+@pytest.mark.parametrize("age,reset", [(60, []), (STALE_RUNNING_S + 1, [0])])
+def test_running_step_is_left_alone_until_its_runner_is_provably_gone(age, reset):
+    steps = _steps(("setup_install", "running"))
+    steps[0].started_at = NOW - age
+    assert steps_to_reset(steps, now_s=NOW) == reset
 
 
 def test_resume_of_a_finished_task_resets_nothing():
-    steps = [
-        _FakeStep(0, "setup_install", "completed"),
-        _FakeStep(1, "setup_infrastructure", "completed"),
-        _FakeStep(2, "grant_frontend_access", "completed"),
-    ]
-    plan = plan_resume(steps, now_s=NOW)
+    plan = plan_resume(_bootstrap_steps("completed", "completed", "completed"), now_s=NOW)
     assert plan["resume"] is True
     assert plan["reset_idx"] == []
     assert plan["has_progress"] is True
@@ -189,16 +178,28 @@ def test_a_collided_task_from_another_realm_is_never_resumed():
 
 # ── A broken bootstrap is a failure, not a partial success ─────────────
 
-def test_failed_grant_frontend_access_is_a_bootstrap_failure():
-    assert failed_bootstrap_step_kinds(_live_failure_steps()) == ["grant_frontend_access"]
+@pytest.mark.parametrize("steps,failed", [
+    (_live_failure_steps(), ["grant_frontend_access"]),
+    (_steps(("setup_install", "completed"), ("extension", "failed")), []),
+    (_steps(("setup_install", "completed"), ("founder_admin", "failed")), ["founder_admin"]),
+    (
+        _bootstrap_steps("completed", "completed", "completed")
+        + _steps(("codex", "failed"), ("extension", "completed")),
+        ["codex"],
+    ),
+    (_steps(("setup_install", "failed"), ("setup_infrastructure", "failed"), ("extension", "failed")),
+     ["setup_install", "setup_infrastructure"]),
+])
+def test_a_failed_step_fails_the_bootstrap_unless_it_is_an_extension(steps, failed):
+    assert failed_bootstrap_step_kinds(steps) == failed
 
 
-def test_a_failed_extension_is_not_a_bootstrap_failure():
-    steps = [
-        _FakeStep(0, "setup_install", "completed"),
-        _FakeStep(1, "extension", "failed"),
-    ]
-    assert failed_bootstrap_step_kinds(steps) == []
+@pytest.mark.parametrize("args_json,failed", [
+    ('{"checksum": "sha256:aa"}', ["vault"]), ('{"not_listed": true}', ["vault"]), ("{}", []), ("not json", []),
+])
+def test_a_failed_package_step_is_a_founding_install_only_when_a_list_names_or_refuses_it(args_json, failed):
+    steps = _steps(("extension", "failed", " vault "), ("codex", "completed"), args_json=args_json)
+    assert failed_listed_installs(steps) == failed
 
 
 def test_bootstrap_kinds_cover_one_shot_and_requested_codex_steps():
@@ -215,105 +216,72 @@ def test_bootstrap_kinds_cover_one_shot_and_requested_codex_steps():
 
 # ── Idempotence when the step record was lost ──────────────────────────
 
-def test_install_facts_already_set_counts_as_satisfied():
-    """realm_backend setup_step: "the install facts are set once, by the installer"."""
-    assert step_already_satisfied(
-        "setup_install", "the install facts are set once, by the installer"
-    ) is True
-
-
-def test_other_setup_install_rejections_stay_failures():
-    assert step_already_satisfied("setup_install", "") is False
-    assert step_already_satisfied("setup_install", "setup_step needs realm.configure") is False
-    assert step_already_satisfied(
-        "setup_install", "the realm has launched: configuration is governed now"
-    ) is False
-    assert step_already_satisfied("setup_install", "Couldn't send message") is False
-
-
-def test_a_founder_who_is_already_administrator_counts_as_satisfied():
-    """A retry whose first pass assigned admin but lost the step record."""
-    assert step_already_satisfied("founder_admin", "ojzmw-37yik already has admin") is True
-    assert step_already_satisfied("founder_admin", "ojzmw-37yik already has founder") is False
-    assert step_already_satisfied("founder_admin", "role.assign needs a permission you do not hold") is False
-    assert step_already_satisfied("setup_install", "ojzmw-37yik already has admin") is False
+@pytest.mark.parametrize("kind,error,satisfied", [
+    # realm_backend setup_step: "the install facts are set once, by the installer".
+    ("setup_install", "the install facts are set once, by the installer", True),
+    ("setup_install", "", False),
+    ("setup_install", "setup_step needs realm.configure", False),
+    ("setup_install", "the realm has launched: configuration is governed now", False),
+    ("setup_install", "Couldn't send message", False),
+    # A retry whose first pass assigned admin but lost the step record.
+    ("founder_admin", "ojzmw-37yik already has admin", True),
+    ("founder_admin", "ojzmw-37yik already has founder", False),
+    ("founder_admin", "role.assign needs a permission you do not hold", False),
+    ("codex", "agora@3.0.0 is already active", True),
+    ("codex", "this realm runs codex API 2, not 1", False),
+    # A marker belongs to its step kind.
+    ("setup_install", "ojzmw-37yik already has admin", False),
+    ("extension", "agora@3.0.0 is already active", False),
+    ("setup_infrastructure", "the install facts are set once", False),
+    ("codex", "the install facts are set once", False),
+    # Monad GOS.
+    ("enter_setup", "Realm already in setup", True),
+    ("enter_setup", "realm already_in_setup", True),
+    ("enter_setup", "founder already registered", True),
+    ("enter_setup", "", False),
+    ("enter_setup", "unauthorized", False),
+    ("enter_setup", "Rejection code 4, caller is not permitted", False),
+    ("enter_setup", "Couldn't send message", False),
+])
+def test_a_rejection_counts_as_done_only_when_the_realm_already_is_where_the_step_wanted_it(kind, error, satisfied):
+    assert step_already_satisfied(kind, error) is satisfied
 
 
 def test_a_resume_keeps_a_completed_founder_admin_step():
-    steps = [
-        _FakeStep(0, "setup_install", "completed"),
-        _FakeStep(1, "founder_admin", "completed"),
-        _FakeStep(2, "setup_infrastructure", "failed"),
-    ]
+    steps = _steps(
+        ("setup_install", "completed"), ("founder_admin", "completed"), ("setup_infrastructure", "failed")
+    )
     plan = plan_resume(steps, now_s=NOW)
     assert plan["keep_completed"] == ["setup_install", "founder_admin"]
     assert plan["reset_idx"] == [2]
 
 
-def test_a_failed_founder_admin_step_fails_the_bootstrap():
-    steps = [_FakeStep(0, "setup_install", "completed"), _FakeStep(1, "founder_admin", "failed")]
-    assert failed_bootstrap_step_kinds(steps) == ["founder_admin"]
+@pytest.mark.parametrize("reply,failure", [
+    ({"ok": False, "error": "unauthorized"}, (True, "unauthorized")),
+    (json.dumps({"ok": False, "error": "unauthorized"}), (True, "unauthorized")),
+    ({"success": False}, (True, "realm call rejected")),
+    ({"Err": "no such method"}, (True, "no such method")),
+    ({"ok": True}, (False, "")),
+    ('({"ok": true})', (False, "")),
+    ("not-json", (False, "")),
+])
+def test_realm_json_response_fails_on_an_explicit_rejection_only(reply, failure):
+    assert realm_json_response_failed(reply) == failure
 
 
-def test_codex_already_active_counts_as_satisfied():
-    assert step_already_satisfied("codex", "agora@3.0.0 is already active") is True
-    assert step_already_satisfied("codex", "this realm runs codex API 2, not 1") is False
-
-
-def test_markers_belong_to_their_step_kind():
-    assert step_already_satisfied("extension", "agora@3.0.0 is already active") is False
-    assert step_already_satisfied("setup_infrastructure", "the install facts are set once") is False
-    assert step_already_satisfied("codex", "the install facts are set once") is False
-
-
-def test_monad_already_in_setup_rejection_counts_as_satisfied():
-    assert step_already_satisfied("enter_setup", "Realm already in setup") is True
-    assert step_already_satisfied("enter_setup", "realm already_in_setup") is True
-    assert step_already_satisfied("enter_setup", "founder already registered") is True
-
-
-def test_other_monad_enter_setup_rejections_stay_failures():
-    assert step_already_satisfied("enter_setup", "") is False
-    assert step_already_satisfied("enter_setup", "Rejection code 4, caller is not permitted") is False
-    assert step_already_satisfied("enter_setup", "Couldn't send message") is False
-
-
-def test_realm_json_response_failed_on_unauthorized_text():
-    failed, message = realm_json_response_failed({"ok": False, "error": "unauthorized"})
-    assert failed is True
-    assert message == "unauthorized"
-    assert step_already_satisfied("enter_setup", message) is False
-
-
-def test_realm_json_response_failed_accepts_ok_true():
-    failed, message = realm_json_response_failed({"ok": True})
-    assert failed is False
-    assert message == ""
-
-
-def test_realm_json_response_failed_parses_json_string_shape():
-    import json
-
-    raw = json.dumps({"ok": False, "error": "unauthorized"})
-    failed, message = realm_json_response_failed(json.loads(raw))
-    assert failed is True
-    assert message == "unauthorized"
-
-
-def test_realm_json_response_failed_unwraps_candid_text_wrapper():
-    from deploy_resume import coerce_realm_json
-
-    parsed = coerce_realm_json('({"ok": true})')
-    assert parsed == {"ok": True}
-    failed, message = realm_json_response_failed('({"ok": true})')
-    assert failed is False
-    assert message == ""
-
-
-def test_realm_json_response_failed_ignores_unparseable():
-    failed, message = realm_json_response_failed("not-json")
-    assert failed is False
-    assert message == ""
+@pytest.mark.parametrize("raw,parsed", [
+    ('({"ok": true})', {"ok": True}),
+    (['{"ok": true}'], {"ok": True}),
+    (b'{"ok": true}', {"ok": True}),
+    (b"\xff", b"\xff"),
+    (None, None),
+    ("  ", None),
+    (7, 7),
+    ("{broken", "{broken"),
+    ("({broken})", "({broken})"),
+])
+def test_coerce_realm_json_unwraps_what_it_can_and_leaves_the_rest(raw, parsed):
+    assert coerce_realm_json(raw) == parsed
 
 
 # ── One task name, two realms (the live collision) ────────────────────
@@ -325,48 +293,29 @@ def test_realm_json_response_failed_ignores_unparseable():
 # RealmsTest8's card, and RealmsTest8's job sat in `extensions` for hours.
 
 def _collided_rows():
-    test8_own = _FakeTask(
-        COLLIDED_TASK, TEST8_BACKEND, status="queued", started_at=100,
-        steps=[
-            _FakeStep(0, "setup_install", "pending"),
-            _FakeStep(1, "setup_infrastructure", "pending"),
-            _FakeStep(2, "grant_frontend_access", "pending"),
-        ],
+    test8_own = _task(
+        COLLIDED_TASK, TEST8_BACKEND, "queued", _bootstrap_steps("pending", "pending", "pending"), started_at=100
     )
-    test8_first_pass = _FakeTask(
-        "deploy_1787931723064146992", TEST8_BACKEND, status="partial", started_at=50,
-        steps=[
-            _FakeStep(0, "setup_install", "completed"),
-            _FakeStep(1, "setup_infrastructure", "completed"),
-            _FakeStep(2, "grant_frontend_access", "failed"),
-        ],
+    test8_first_pass = _task(
+        "deploy_1787931723064146992", TEST8_BACKEND, "partial", _live_failure_steps(), started_at=50
     )
-    realmtest2 = _FakeTask(
-        COLLIDED_TASK, REALMTEST2_BACKEND, status="failed", started_at=110,
-        steps=[
-            _FakeStep(0, "setup_install", "failed"),
-            _FakeStep(1, "setup_infrastructure", "failed"),
-            _FakeStep(2, "grant_frontend_access", "failed"),
-        ],
+    realmtest2 = _task(
+        COLLIDED_TASK, REALMTEST2_BACKEND, "failed", _bootstrap_steps("failed", "failed", "failed"), started_at=110
     )
     return test8_own, test8_first_pass, realmtest2
 
 
 def test_a_finished_task_settles_the_job_that_owns_it():
     _own, _first, realmtest2 = _collided_rows()
-    test8_job = _FakeJob("job_20260828152332_870e", TEST8_BACKEND, COLLIDED_TASK, 200)
-    realmtest2_job = _FakeJob("job_20260810100322_57c3", REALMTEST2_BACKEND, COLLIDED_TASK, 100)
+    test8_job = _job("job_20260828152332_870e", TEST8_BACKEND, 200)
+    realmtest2_job = _job("job_20260810100322_57c3", REALMTEST2_BACKEND, 100)
+    later_job = _job("job_20260811100322_57c3", REALMTEST2_BACKEND, 150)
+    task = realmtest2.name, realmtest2.target_canister_id
 
-    owner = task_owner_job(
-        [test8_job, realmtest2_job], realmtest2.name, realmtest2.target_canister_id,
-    )
+    owner = task_owner_job([test8_job, realmtest2_job], *task)
     assert owner is realmtest2_job, "RealmTest2's failure must not land on the Test8 job"
-
-
-def test_a_task_no_job_owns_touches_nothing():
-    _own, _first, realmtest2 = _collided_rows()
-    test8_job = _FakeJob("job_20260828152332_870e", TEST8_BACKEND, COLLIDED_TASK, 200)
-    assert task_owner_job([test8_job], realmtest2.name, realmtest2.target_canister_id) is None
+    assert task_owner_job([later_job, test8_job, realmtest2_job], *task) is later_job
+    assert task_owner_job([test8_job], *task) is None, "a task no job owns touches nothing"
 
 
 def test_a_realm_finds_its_own_task_among_the_collided_rows():
@@ -385,199 +334,79 @@ def test_a_rebuild_carries_over_what_this_realm_already_completed():
         ("setup_infrastructure", "setup_infrastructure"),
     ]
 
-    rebuilt = [
-        _FakeStep(0, "setup_install", "pending"),
-        _FakeStep(1, "setup_infrastructure", "pending"),
-        _FakeStep(2, "grant_frontend_access", "pending"),
-    ]
+    rebuilt = _bootstrap_steps("pending", "pending", "pending")
     assert steps_satisfied_by_prior_task(rebuilt, signatures) == [0, 1]
 
 
 def test_carry_over_matches_extensions_by_label_not_just_kind():
-    prior = [
-        _FakeStep(0, "extension", "completed", label="ext-a"),
-        _FakeStep(1, "extension", "failed", label="ext-b"),
-    ]
-    rebuilt = [
-        _FakeStep(0, "extension", "pending", label="ext-a"),
-        _FakeStep(1, "extension", "pending", label="ext-b"),
-    ]
+    prior = _steps(("extension", "completed", "ext-a"), ("extension", "failed", "ext-b"))
+    rebuilt = _steps(("extension", "pending", "ext-a"), ("extension", "pending", "ext-b"))
     assert steps_satisfied_by_prior_task(rebuilt, completed_step_signatures(prior)) == [0]
 
 
 # ── Jobs stranded in `extensions` are reported, never re-driven ────────
 
-def test_a_foreign_task_strands_the_job_and_says_so():
-    _own, _first, realmtest2 = _collided_rows()
-    reason = extensions_stall_reason(
-        task=realmtest2,
+def _stall_reason(task, recorded=None, idle_s=EXTENSIONS_STALL_S + 1):
+    return extensions_stall_reason(
+        task=task,
         backend_canister_id=TEST8_BACKEND,
-        recorded_task_id=COLLIDED_TASK,
-        now_s=NOW + EXTENSIONS_STALL_S + 1,
+        recorded_task_id=task.name if recorded is None else recorded,
+        now_s=NOW + idle_s,
         last_activity_s=NOW,
     )
+
+
+def test_a_foreign_task_strands_the_job_and_says_so():
+    reason = _stall_reason(_collided_rows()[2])
     assert "belongs to another realm" in reason
     assert REALMTEST2_BACKEND in reason and TEST8_BACKEND in reason
 
 
-def test_a_missing_task_strands_the_job():
-    reason = extensions_stall_reason(
-        task=None,
-        backend_canister_id=TEST8_BACKEND,
-        recorded_task_id=COLLIDED_TASK,
-        now_s=NOW + EXTENSIONS_STALL_S + 1,
-        last_activity_s=NOW,
-    )
-    assert "no longer exists" in reason
-
-
-def test_a_task_that_finished_without_settling_the_job_strands_it():
-    _own, first, _realmtest2 = _collided_rows()
-    reason = extensions_stall_reason(
-        task=first,
-        backend_canister_id=TEST8_BACKEND,
-        recorded_task_id=first.name,
-        now_s=NOW + EXTENSIONS_STALL_S + 1,
-        last_activity_s=NOW,
-    )
-    assert "finished as 'partial'" in reason
-
-
-def test_a_job_whose_task_never_started_is_stranded():
-    own, _first, _realmtest2 = _collided_rows()
-    reason = extensions_stall_reason(
-        task=own,
-        backend_canister_id=TEST8_BACKEND,
-        recorded_task_id=own.name,
-        now_s=NOW + EXTENSIONS_STALL_S + 1,
-        last_activity_s=NOW,
-    )
-    assert "never started" in reason
+def test_a_job_whose_task_is_gone_finished_or_never_started_is_stranded():
+    own, first, _realmtest2 = _collided_rows()
+    assert "no longer exists" in _stall_reason(None, COLLIDED_TASK)
+    assert "no deploy task recorded" in _stall_reason(None, "")
+    assert "finished as 'partial'" in _stall_reason(first)
+    assert "never started" in _stall_reason(own)
 
 
 def test_a_recent_or_running_extensions_job_is_left_alone():
-    own, _first, _realmtest2 = _collided_rows()
-    assert extensions_stall_reason(
-        task=own,
-        backend_canister_id=TEST8_BACKEND,
-        recorded_task_id=own.name,
-        now_s=NOW + 60,
-        last_activity_s=NOW,
-    ) == ""
-
-    running = _FakeTask(
-        "deploy_job_x", TEST8_BACKEND, status="running",
-        steps=[_FakeStep(0, "setup_install", "running", started_at=NOW)],
-    )
-    assert extensions_stall_reason(
-        task=running,
-        backend_canister_id=TEST8_BACKEND,
-        recorded_task_id=running.name,
-        now_s=NOW + EXTENSIONS_STALL_S + 1,
-        last_activity_s=NOW,
-    ) == ""
+    assert _stall_reason(_collided_rows()[0], idle_s=60) == ""
+    running = _task("deploy_job_x", TEST8_BACKEND, "running", _steps(("setup_install", "running")))
+    assert _stall_reason(running) == ""
 
 
 # ── Wiring in the canister module (not importable without basilisk) ────
 
-def _installer_source() -> str:
-    src_path = os.path.join(_REPO_ROOT, "src/realm_installer/main.py")
-    with open(src_path, encoding="utf-8") as fh:
-        return fh.read()
-
-
-def test_resume_refuses_a_task_that_targets_another_realm():
-    resume = _installer_source().split("def _resume_deploy_task", 1)[1].split(
-        "def _start_extensions_for_job", 1
-    )[0]
-    assert "task_belongs_to_job" in resume
-    # Completed steps are only ever reset through the plan's reset list.
-    assert 'step.status = "pending"' in resume
-    assert "plan_resume" in resume
-
-
-def test_a_broken_bootstrap_fails_the_job_instead_of_registering_it():
-    check = _installer_source().split("def _check_job_after_extensions", 1)[1].split(
-        "def _schedule_step_runner", 1
-    )[0]
-    assert "failed_bootstrap_step_kinds" in check
-    assert "and not broken_bootstrap" in check
-    # By owner, not by "first job that records this task id".
-    assert "task_owner_job(" in check
-    assert "for job in DeploymentJob.instances():" not in check
-
-
-def test_the_status_query_never_serves_another_realms_steps():
-    src = _installer_source()
-    query = src.split("def get_deploy_task_status", 1)[1].split(
-        "def get_deployment_manifest", 1
-    )[0]
-    assert "task_belongs_to_job" in query
-    assert '"foreign"' in query
-    # Operators paste the task id they see on the card; resolve it, don't
-    # answer "unknown job_id" as if the record were gone.
-    assert 'DeployTask["name", job_id]' in query
-
-
-def test_stranded_extension_jobs_are_reported_not_re_driven():
-    src = _installer_source()
-    reconcile = src.split("def _reconcile_stranded_extension_jobs", 1)[1].split(
-        "def _arm_provision_heartbeat", 1
-    )[0]
-    assert "extensions_stall_reason" in reconcile
-    assert "_mark_provision_failed" in reconcile
-    assert "_schedule_provision_kick" not in reconcile
-    assert "_resume_deploy_task" not in reconcile
-
-    heartbeat = src.split("def _arm_provision_heartbeat", 1)[1].split(
-        "def _provision_via_casals_gen", 1
-    )[0]
-    assert "_reconcile_stranded_extension_jobs()" in heartbeat
-
-
-def test_a_rebuild_carries_prior_completed_steps_over():
-    start = _installer_source().split("def _start_extensions_for_job", 1)[1]
-    assert "_carry_over_completed_steps(job, task)" in start
-
-
-def test_grant_step_verifies_before_it_grants():
-    grant = _installer_source().split("def _execute_grant_frontend_access", 1)[1].split(
-        "def _finalize_task", 1
-    )[0]
-    assert "_frontend_commit_permitted" in grant
-    assert "grant_frontend_access_outcome" in grant
+@pytest.mark.parametrize("start,end,present,absent", [
+    # Resume refuses a task that targets another realm; completed steps are only ever reset through the plan's list.
+    ("def _resume_deploy_task", "def _start_extensions_for_job",
+     ["task_belongs_to_job", 'step.status = "pending"', "plan_resume"], []),
+    # A broken bootstrap fails the job; its job is found by owner, not by "first job that records this task id".
+    ("def _check_job_after_extensions", "def _schedule_step_runner",
+     ["failed_bootstrap_step_kinds", "and not broken_bootstrap", "task_owner_job("],
+     ["for job in DeploymentJob.instances():"]),
+    # The status query never serves another realm's steps. Operators paste the task id they see on the card; resolve
+    # it, don't answer "unknown job_id" as if the record were gone.
+    ("def get_deploy_task_status", "def get_deployment_manifest",
+     ["task_belongs_to_job", '"foreign"', 'DeployTask["name", job_id]'], []),
+    ("def _reconcile_stranded_extension_jobs", "def _arm_provision_heartbeat",
+     ["extensions_stall_reason", "_mark_provision_failed"], ["_schedule_provision_kick", "_resume_deploy_task"]),
+    ("def _arm_provision_heartbeat", "def _provision_via_casals_gen", ["_reconcile_stranded_extension_jobs()"], []),
+    ("def _start_extensions_for_job", "", ["_carry_over_completed_steps(job, task)"], []),
+    ("def _execute_grant_frontend_access", "def _finalize_task",
+     ["_frontend_commit_permitted", "grant_frontend_access_outcome"], []),
+    # Every step kind has an executor.
+    ("def _execute_step", "def _fail_step",
+     ['step.kind == "setup_install"', 'step.kind == "setup_infrastructure"', 'step.kind == "enter_setup"',
+      'step.kind == "grant_frontend_access"', 'step.kind in ("extension", "codex")', "unknown kind"], []),
+])
+def test_the_canister_uses_the_resume_rules(start, end, present, absent):
+    source = installer_source(start, end)
+    assert [part for part in present if part not in source] == []
+    assert [part for part in absent if part in source] == []
 
 
 def test_codex_steps_are_bootstrap_fatal_kinds():
     assert "codex" in BOOTSTRAP_STEP_KINDS
     assert "codex_init" not in BOOTSTRAP_STEP_KINDS  # codex_install runs init itself
-
-
-def test_failed_codex_is_bootstrap_fatal():
-    steps = [
-        _FakeStep(0, "setup_install", "completed"),
-        _FakeStep(1, "setup_infrastructure", "completed"),
-        _FakeStep(2, "grant_frontend_access", "completed"),
-        _FakeStep(3, "codex", "failed"),
-        _FakeStep(4, "extension", "completed"),
-    ]
-    assert failed_bootstrap_step_kinds(steps) == ["codex"]
-
-
-def test_failed_setup_steps_are_bootstrap_fatal():
-    steps = [
-        _FakeStep(0, "setup_install", "failed"),
-        _FakeStep(1, "setup_infrastructure", "failed"),
-        _FakeStep(2, "extension", "failed"),
-    ]
-    assert failed_bootstrap_step_kinds(steps) == ["setup_install", "setup_infrastructure"]
-
-
-def test_every_step_kind_has_an_executor():
-    execute = _installer_source().split("def _execute_step", 1)[1].split(
-        "def _fail_step", 1
-    )[0]
-    for kind in ("setup_install", "setup_infrastructure", "enter_setup", "grant_frontend_access"):
-        assert f'step.kind == "{kind}"' in execute
-    assert 'step.kind in ("extension", "codex")' in execute
-    assert "unknown kind" in execute

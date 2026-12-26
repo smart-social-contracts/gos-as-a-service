@@ -68,17 +68,59 @@ def real_principals():
     _check_principals_with(principal_text.is_canonical_principal)
 
 
+def installer_source(start="", end="") -> str:
+    """The text of the installer's main.py, or its part from ``start`` up to ``end``."""
+    with open(os.path.join(_SRC, "main.py"), encoding="utf-8") as fh:
+        source = fh.read()
+    if start:
+        source = source.split(start, 1)[1]
+    return source.split(end, 1)[0] if end else source
+
+
+def in_order(text, *parts) -> bool:
+    """Each part is in ``text``, and first appears there after the one before it."""
+    places = [text.index(part) for part in parts]
+    return places == sorted(set(places))
+
+
+class MemoryMap:
+    """A stable map's interface, in memory: what the listing details and the activity poller read and write."""
+
+    def __init__(self):
+        self.data = {}
+
+    def get(self, key):
+        return self.data.get(key)
+
+    def insert(self, key, value):
+        self.data[key] = value
+
+    def remove(self, key):
+        self.data.pop(key, None)
+
+    def items(self):
+        return list(self.data.items())
+
+    def len(self):
+        return len(self.data)
+
+
+def empty(*models):
+    """Remove every row of these models."""
+    for model in models:
+        for row in list(model.instances()):
+            row.delete()
+
+
 def empty_databases(installer):
     """Remove every installer and registry row, so a test starts from nothing."""
     from realm_registry_backend.core import models
 
-    for entity in (
+    empty(
         installer.DeploymentJob, installer.DeploymentJobRef, installer.DeployTask, installer.DeployStep,
         installer.DeletedJob, installer.InstallerConfig, models.UserCredits, models.DeploymentCreditHold,
         models.CreditTransaction, models.RegistryConfig,
-    ):
-        for row in list(entity.instances()):
-            row.delete()
+    )
 
 
 def _import_installer():

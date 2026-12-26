@@ -6,6 +6,7 @@ import pytest
 
 import _cdk as basilisk
 
+from installer_sim import MemoryMap, empty
 from api import listings
 from api.listings import (
     get_listing_details,
@@ -33,25 +34,10 @@ NOW = 1_792_000_000.0
 ZONE = {"h3_index": "86394600fffffff", "user_count": 40, "location_name": "Centre"}
 
 
-class _Storage:
-    def __init__(self):
-        self.data = {}
-
-    def get(self, key):
-        return self.data.get(key)
-
-    def insert(self, key, value):
-        self.data[key] = value
-
-    def remove(self, key):
-        self.data.pop(key, None)
-
-
 @pytest.fixture(autouse=True)
 def _fresh():
-    for realm in list(RealmRecord.instances()):
-        realm.delete()
-    listings.init_details(_Storage())
+    empty(RealmRecord)
+    listings.init_details(MemoryMap())
     apply_env_config({"listing_publishers": [PUBLISHER], "installer_id": ""})
     mock_ic.is_controller.return_value = False
     yield

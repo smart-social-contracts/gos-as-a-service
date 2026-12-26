@@ -11,6 +11,7 @@ import _cdk as basilisk
 import pytest
 from ic_python_db import Database
 
+from installer_sim import empty
 from realm_registry_backend.api.credits import add_user_credits, get_user_credits
 from realm_registry_backend.api.listings import caller_may_manage
 from realm_registry_backend.api.registry import register_realm_by_caller
@@ -43,9 +44,7 @@ def clean_registry():
         {"portal_url": "https://portal.example", "installer_id": INSTALLER}
     )
     yield
-    for model in (SlugRecord, RealmRecord, UserCredits):
-        for row in list(model.instances()):
-            row.delete()
+    empty(SlugRecord, RealmRecord, UserCredits)
     apply_env_config({"installer_id": previous_installer})
     mock_ic.caller.return_value = previous_caller
 

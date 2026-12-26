@@ -59,17 +59,6 @@ def _answer(sim, request):
     return sim._answer(request)
 
 
-def _run(sim, result):
-    if not hasattr(result, "send"):
-        return result
-    reply = None
-    try:
-        while True:
-            reply = _answer(sim, result.send(reply))
-    except StopIteration as stop:
-        return stop.value
-
-
 def _act_as(installer, column, row):
     sim = installer_sim.SimulatedIC(installer)
     sim.caller_id = _principal(column, row)
@@ -164,20 +153,6 @@ def _pending(installer, names, **manifest):
     names["pending"] = job.name
 
 
-def _new_manifest():
-    return json.dumps(
-        {
-            "network": "local",
-            "realm": {"name": "realm 9"},
-            "casals": {"section": "Deployments"},
-            "registry_canister_id": installer_sim.REGISTRY_ID,
-            "file_registry_canister_id": installer_sim.FILE_REGISTRY_ID,
-            "requesting_principal": "founder-principal-9",
-            "founder": "founder-principal-9",
-        }
-    )
-
-
 SETUP = {
     "take_pre_upgrade_snapshot": lambda i, n: _pending(i, n, skip_snapshot=True),
     "cancel_deployment": _pending,
@@ -188,65 +163,58 @@ SETUP = {
 }
 
 HTTP_VERSION = {"method": "GET", "url": "/version", "headers": [], "body": b""}
+NEW_MANIFEST = {
+    "network": "local",
+    "realm": {"name": "realm 9"},
+    "casals": {"section": "Deployments"},
+    "registry_canister_id": installer_sim.REGISTRY_ID,
+    "file_registry_canister_id": installer_sim.FILE_REGISTRY_ID,
+    "requesting_principal": "founder-principal-9",
+    "founder": "founder-principal-9",
+}
+REALM_CANISTERS = {"backend_canister_id": "realm-backend", "frontend_canister_id": "realm-frontend"}
+# A dictionary goes in as JSON; "<completed>", "<failed>" and "<pending>" stand for the name of that job.
 CALLS = {
-    "backfill_job_refs_batch": lambda i, n: i.backfill_job_refs_batch(),
-    "status": lambda i, n: i.status(),
-    "http_request": lambda i, n: i.http_request(HTTP_VERSION),
-    "http_request_update": lambda i, n: i.http_request_update(HTTP_VERSION),
-    "health": lambda i, n: i.health(),
-    "enqueue_deployment": lambda i, n: i.enqueue_deployment(_new_manifest()),
-    "take_pre_upgrade_snapshot": lambda i, n: i.take_pre_upgrade_snapshot(
-        json.dumps({"job_id": n["pending"], "backend_canister_id": "realm-backend"})
-    ),
-    "get_pending_deployments": lambda i, n: i.get_pending_deployments(),
-    "get_deployment_job_status": lambda i, n: i.get_deployment_job_status(
-        n["completed"]
-    ),
-    "get_deploy_task_status": lambda i, n: i.get_deploy_task_status(n["completed"]),
-    "get_deployment_manifest": lambda i, n: i.get_deployment_manifest(n["completed"]),
-    "list_deployment_jobs": lambda i, n: i.list_deployment_jobs(None, None),
-    "cancel_deployment": lambda i, n: i.cancel_deployment(n["pending"]),
-    "finalize_deployment": lambda i, n: i.finalize_deployment(n["completed"]),
-    "delete_deployment_job": lambda i, n: i.delete_deployment_job(n["failed"]),
-    "list_abandoned_stands": lambda i, n: i.list_abandoned_stands(),
-    "destroy_realm_job": lambda i, n: i.destroy_realm_job(n["completed"]),
-    "report_deployment_failure": lambda i, n: i.report_deployment_failure(
-        json.dumps({"job_id": n["pending"], "error": "the stand did not build"})
-    ),
-    "configure": lambda i, n: i.configure(json.dumps({"provision_via_casals": True})),
-    "get_installer_config": lambda i, n: i.get_installer_config(),
-    "set_casals_config": lambda i, n: i.set_casals_config(
-        json.dumps({"casals_section": "Deployments"})
-    ),
-    "get_casals_config": lambda i, n: i.get_casals_config(),
-    "retry_deployment": lambda i, n: i.retry_deployment(n["failed"]),
-    "provision_via_casals": lambda i, n: i.provision_via_casals(n["pending"]),
-    "report_canister_ready": lambda i, n: i.report_canister_ready(
-        json.dumps(
-            {
-                "job_id": n["pending"],
-                "backend_canister_id": "realm-backend",
-                "frontend_canister_id": "realm-frontend",
-            }
-        )
-    ),
-    "report_frontend_verified": lambda i, n: i.report_frontend_verified(
-        json.dumps(
-            {"job_id": n["pending"], "assets_hash": "", "frontend_wasm_hash": ""}
-        )
-    ),
-    "get_canister_logs": lambda i, n: i.get_canister_logs(None, None, None, None),
+    "backfill_job_refs_batch": (),
+    "status": (),
+    "http_request": (HTTP_VERSION,),
+    "http_request_update": (HTTP_VERSION,),
+    "health": (),
+    "enqueue_deployment": (NEW_MANIFEST,),
+    "take_pre_upgrade_snapshot": ({"job_id": "<pending>", "backend_canister_id": "realm-backend"},),
+    "get_pending_deployments": (),
+    "get_deployment_job_status": ("<completed>",),
+    "get_deploy_task_status": ("<completed>",),
+    "get_deployment_manifest": ("<completed>",),
+    "list_deployment_jobs": (None, None),
+    "cancel_deployment": ("<pending>",),
+    "finalize_deployment": ("<completed>",),
+    "delete_deployment_job": ("<failed>",),
+    "list_abandoned_stands": (),
+    "destroy_realm_job": ("<completed>",),
+    "report_deployment_failure": ({"job_id": "<pending>", "error": "the stand did not build"},),
+    "configure": ({"provision_via_casals": True},),
+    "get_installer_config": (),
+    "set_casals_config": ({"casals_section": "Deployments"},),
+    "get_casals_config": (),
+    "retry_deployment": ("<failed>",),
+    "provision_via_casals": ("<pending>",),
+    "report_canister_ready": ({"job_id": "<pending>", **REALM_CANISTERS},),
+    "report_frontend_verified": ({"job_id": "<pending>", "assets_hash": "", "frontend_wasm_hash": ""},),
+    "get_canister_logs": (None, None, None, None),
 }
 
-CELLS = [
-    (row, column)
-    for row in ROWS
-    if tables.method_of(row) not in tables.BUILT_INS
-    for column in COLUMNS
-]
+
+def _argument(value, names):
+    if value is None or value is HTTP_VERSION:
+        return value
+    text = value if isinstance(value, str) else json.dumps(value)
+    for status, name in names.items():
+        text = text.replace(f"<{status}>", name)
+    return text
 
 
-@pytest.mark.parametrize("row,column", CELLS, ids=[f"{r}-{c}" for r, c in CELLS])
+@tables.every_cell(COLUMNS, ROWS)
 def test_the_method_answers_the_caller_as_the_table_says(world, row, column):
     installer, names = world
     names = dict(names)
@@ -255,37 +223,19 @@ def test_the_method_answers_the_caller_as_the_table_says(world, row, column):
     before = _snapshot()
 
     sim = _act_as(installer, column, row)
-    reply = _run(sim, CALLS[row](installer, names))
+    args = [_argument(value, names) for value in CALLS[row]]
+    reply = tables.drive(getattr(installer, tables.method_of(row))(*args), lambda call: _answer(sim, call))
 
     outcome = _outcome(reply)
     assert outcome == tables.expected(ROWS[row][column]), f"{row} as {column}: {reply}"
     if outcome != "allowed":
-        assert (
-            _snapshot() == before
-        ), f"{row} as {column} was refused but changed what is stored"
+        assert _snapshot() == before, f"{row} as {column} was refused but changed what is stored"
 
 
 def test_every_public_method_has_a_row_and_every_row_a_method():
-    did = tables.did_methods(DID)
-    rows = {tables.method_of(row) for row in ROWS}
-    assert did - rows == set(), "methods without a row"
-    assert rows - did == set(), "rows without a method"
-    assert (
-        tables.decorated_methods(MAIN) | (did & tables.BUILT_INS) == did
-    ), "main.py and the .did name different methods"
-    assert set(CALLS) == {
-        row for row in ROWS if tables.method_of(row) not in tables.BUILT_INS
-    }
+    tables.check_methods(ROWS, CALLS, DID, MAIN)
 
 
 def test_every_row_has_a_cell_for_every_caller_and_every_open_cell_a_question():
-    assert COLUMNS == [
-        "anonymous",
-        "stranger",
-        "owner",
-        "other owner",
-        "registry",
-        "casals",
-        "controller",
-    ]
+    assert COLUMNS == ["anonymous", "stranger", "owner", "other owner", "registry", "casals", "controller"]
     tables.check_cells(COLUMNS, ROWS, QUESTIONS)

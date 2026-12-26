@@ -3,11 +3,10 @@ sets it. The wizard reads it from ``get_runtime_flags``; ``request_deployment`` 
 """
 
 import json
-import os
-import sys
 
 import pytest
 
+from installer_sim import empty
 from realm_registry_backend.api.credits import add_user_credits
 from realm_registry_backend.core.env_config import (
     apply_env_config,
@@ -26,9 +25,6 @@ from realm_registry_backend.core.models import (
     VersionInfo,
     UserCredits,
 )
-
-_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
 
 import bootstrap  # noqa: E402  the installer's own reading of gos.implementation
 
@@ -58,9 +54,7 @@ def platform(registry):
 
 
 def _clear_rows():
-    for entity in (CreditTransaction, DeploymentCreditHold, UserCredits, VersionInfo):
-        for row in list(entity.instances()):
-            row.delete()
+    empty(CreditTransaction, DeploymentCreditHold, UserCredits, VersionInfo)
     for key in (SETTING, "invitation_code_mode"):
         if RegistryConfig[key]:
             RegistryConfig[key].delete()

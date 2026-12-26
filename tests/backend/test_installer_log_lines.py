@@ -5,16 +5,11 @@ real one has, so its first characters cannot appear in a log line by chance.
 """
 
 import json
-import os
-import sys
 
 from ic_python_logging import clear_logs, get_logs
 
 import installer_sim
 from installer_sim import simulate
-
-_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-sys.path.insert(0, os.path.join(_REPO_ROOT, "src/realm_installer"))
 
 from bootstrap import step_args_for_log  # noqa: E402
 

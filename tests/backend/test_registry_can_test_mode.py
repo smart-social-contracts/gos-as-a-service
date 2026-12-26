@@ -5,6 +5,7 @@ import json
 
 import _cdk as basilisk
 
+from installer_sim import empty
 from realm_registry_backend.api.credits import create_deployment_hold, get_user_credits
 from realm_registry_backend.core.env_config import (
     apply_env_config,
@@ -21,16 +22,13 @@ INSTALLER_ID = "installer-principal"
 pytestmark = pytest.mark.usefixtures("registry_test_build")  # these tests are of the test build (AGENTS.md, "Build variants")
 
 
+@pytest.fixture(autouse=True)
 def _clear_credits():
     apply_env_config({"installer_id": INSTALLER_ID})
-    for hold in list(DeploymentCreditHold.instances()):
-        hold.delete()
-    for uc in list(UserCredits.instances()):
-        uc.delete()
+    empty(DeploymentCreditHold, UserCredits)
 
 
 def test_can_test_mode_skips_hold_requirement_on_settlement():
-    _clear_credits()
     apply_env_config({"can_test_mode": True})
     assert is_can_test_mode() is True
 
@@ -40,7 +38,6 @@ def test_can_test_mode_skips_hold_requirement_on_settlement():
 
 
 def test_deprecated_open_mode_configure_still_skips_settlement():
-    _clear_credits()
     apply_env_config({"open_mode": True})
     assert is_can_test_mode() is True
 
@@ -50,7 +47,6 @@ def test_deprecated_open_mode_configure_still_skips_settlement():
 
 
 def test_closed_mode_settlement_without_a_hold_is_kept_as_unpaid():
-    _clear_credits()
     apply_env_config({"can_test_mode": False})
 
     out = settle_deployment_succeeded("job-closed-1", INSTALLER_ID, "requester-principal", 5)
@@ -59,7 +55,6 @@ def test_closed_mode_settlement_without_a_hold_is_kept_as_unpaid():
 
 
 def test_credit_hold_still_works_when_closed():
-    _clear_credits()
     apply_env_config({"can_test_mode": False})
     caller = "user-no-credits"
     cr = get_user_credits(caller)

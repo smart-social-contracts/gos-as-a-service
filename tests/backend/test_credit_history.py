@@ -4,6 +4,7 @@ import basilisk
 import pytest
 from ic_python_db.storage import MemoryStorage
 
+from installer_sim import empty
 from api import credits
 from api.credits import (
     add_user_credits,
@@ -33,14 +34,10 @@ class _CanisterSizedMap(MemoryStorage):
 def fresh_history():
     """A history map of the test's own, and no stored transactions; the suite's map is put back afterwards."""
     shared = credits._history
-    for model in (CreditTransaction, UserCredits):
-        for row in list(model.instances()):
-            row.delete()
+    empty(CreditTransaction, UserCredits)
     credits.init_history(_CanisterSizedMap())
     yield
-    for model in (CreditTransaction, UserCredits):
-        for row in list(model.instances()):
-            row.delete()
+    empty(CreditTransaction, UserCredits)
     credits.init_history(shared)
 
 

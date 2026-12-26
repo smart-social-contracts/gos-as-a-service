@@ -10,6 +10,7 @@ import uuid
 import pytest
 from ic_python_db import Database
 
+from installer_sim import empty
 from realm_registry_backend.api import credits, vouchers
 from realm_registry_backend.core.models import CreditTransaction, UserCredits
 
@@ -19,16 +20,9 @@ OLD_ID = "tx_0123456789abcdef"  # the form of an id written before
 
 @pytest.fixture(autouse=True)
 def _clean():
-    def empty():
-        for row in list(CreditTransaction.instances()):
-            row.delete()
-        for row in list(UserCredits.instances()):
-            if row.principal_id in ACCOUNTS:
-                row.delete()
-
-    empty()
+    empty(CreditTransaction, UserCredits)
     yield
-    empty()
+    empty(CreditTransaction, UserCredits)
 
 
 def test_transactions_made_after_two_upgrades_have_ids_of_their_own(monkeypatch):

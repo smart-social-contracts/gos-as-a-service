@@ -2,8 +2,10 @@
 
 import json
 
+import pytest
 import _cdk as basilisk
 
+from installer_sim import empty
 from realm_registry_backend.api.registry import register_realm_by_caller
 from realm_registry_backend.api.slugs import (
     DEFAULT_GGG_CONFORMANCE,
@@ -20,11 +22,9 @@ mock_ic = basilisk.ic
 INSTALLER = "installer-principal"
 
 
+@pytest.fixture(autouse=True)
 def _clear_slugs_and_realms():
-    for slug in list(SlugRecord.instances()):
-        slug.delete()
-    for realm in list(RealmRecord.instances()):
-        realm.delete()
+    empty(SlugRecord, RealmRecord)
     # A claim needs the environment's portal origin (casals.json portal_url).
     apply_env_config({"portal_url": "https://portal.example", "installer_id": INSTALLER})
 
@@ -40,7 +40,6 @@ def _register(backend_id: str, frontend_id: str):
 
 
 def test_claim_slug_stores_explicit_gos_metadata():
-    _clear_slugs_and_realms()
     backend_id = "backend-gos-1"
     frontend_id = "renrk-eyaaa-aaaaa-aaada-cai"
     _register(backend_id, frontend_id)
@@ -66,7 +65,6 @@ def test_claim_slug_stores_explicit_gos_metadata():
 
 
 def test_claim_slug_defaults_without_gos_args():
-    _clear_slugs_and_realms()
     backend_id = "backend-gos-2"
     frontend_id = "rno2w-sqaaa-aaaaa-aaacq-cai"
     _register(backend_id, frontend_id)
@@ -84,7 +82,6 @@ def test_claim_slug_defaults_without_gos_args():
 
 
 def test_a_frontend_is_a_canister_id_when_a_realm_registers_or_claims():
-    _clear_slugs_and_realms()
     mock_ic.caller.return_value = "backend-fe-check"
     for text in ("evil.example/x", "bkyz2-fmaaa-aaaaa-qaaaq-caj", "2vxsx-fae", "aaaaa-aa",
                  "2eqns-rmzes-7npxw-dxpw2-qdy2s-mw6ix-svdo2-oya7o-a6ldc-sqgwh-bqe"):
@@ -98,7 +95,6 @@ def test_a_frontend_is_a_canister_id_when_a_realm_registers_or_claims():
 
 
 def test_a_row_stored_before_with_another_frontend_text_still_reads():
-    _clear_slugs_and_realms()
     _register("backend-old-row", "bkyz2-fmaaa-aaaaa-qaaaq-cai")
     mock_ic.caller.return_value = INSTALLER
     assert claim_slug_by_caller("old-row", "bkyz2-fmaaa-aaaaa-qaaaq-cai", "backend-old-row")["success"]
@@ -109,7 +105,6 @@ def test_a_row_stored_before_with_another_frontend_text_still_reads():
 
 
 def test_a_realm_registers_an_https_address_only():
-    _clear_slugs_and_realms()
     mock_ic.caller.return_value = "backend-url-check"
     for url in ("javascript:alert(1)", "data:text/html,x", "http://evil.example/", "https://", "https://a b.example",
                 "gos.earth/r/x", "http://abc.localhost:8000/"):
@@ -120,7 +115,6 @@ def test_a_realm_registers_an_https_address_only():
 
 
 def test_a_local_registry_takes_an_http_address_on_localhost():
-    _clear_slugs_and_realms()
     apply_env_config({"portal_url": "http://localhost:5173", "installer_id": INSTALLER})
     mock_ic.caller.return_value = "backend-url-local"
     assert register_realm_by_caller("Realm", url="http://abc.localhost:8000/",
@@ -130,7 +124,6 @@ def test_a_local_registry_takes_an_http_address_on_localhost():
 
 
 def test_a_row_stored_before_with_another_address_still_reads():
-    _clear_slugs_and_realms()
     _register("backend-url-old", "bkyz2-fmaaa-aaaaa-qaaaq-cai")
     RealmRecord["id", "backend-url-old"].url = "javascript:alert(1)"  # as a row from before the check may hold
     assert RealmRecord["id", "backend-url-old"].url == "javascript:alert(1)"

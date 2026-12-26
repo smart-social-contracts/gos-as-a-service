@@ -2,6 +2,7 @@
 
 import pytest
 
+from installer_sim import empty
 from realm_registry_backend.api.credits import (
     add_user_credits,
     capture_deployment_hold,
@@ -23,9 +24,7 @@ JOB = "job-1"
 
 @pytest.fixture(autouse=True)
 def _clean_credits():
-    for entity in (CreditTransaction, DeploymentCreditHold, UserCredits):
-        for row in list(entity.instances()):
-            row.delete()
+    empty(CreditTransaction, DeploymentCreditHold, UserCredits)
     apply_env_config({"installer_id": INSTALLER, "can_test_mode": False})
     add_user_credits(OWNER, 20)
     create_deployment_hold(OWNER, JOB, 5, "Realm deployment")
