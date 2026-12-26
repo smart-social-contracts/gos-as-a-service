@@ -1,5 +1,7 @@
 # AGENTS.md — gos-as-a-service
 
+- **Size:** max 488 files and 66,580 lines of code in the whole repo. Files are all files in git. Lines are code and tests, without blank lines, comments, lockfiles and generated files.
+
 Agent guidance for the GOS-as-a-Service platform (registry + installer + wizard UI).
 
 > **WARNING:** `gos.earth` is **LIVE**. Never reinstall production canisters without explicit human instruction. Prefer read-only queries (`--query`) when investigating production state.
