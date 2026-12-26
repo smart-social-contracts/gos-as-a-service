@@ -5,7 +5,7 @@ calls, so a race in it cannot be seen by calling one function. This module
 loads ``src/realm_installer/main.py`` unchanged, replaces the IC (timers,
 ``yield``-ed calls, the clock) with a virtual-time scheduler, and answers the
 calls the installer makes from a fake Casals conductor, realm backend and
-registry. Nothing in the installer is stubbed except the cycles preflight.
+registry. Nothing in the installer is stubbed except the cycles preflight (``cycles_checked`` runs it too).
 
 The registry is the real one: settlement calls reach ``core.env_config`` and
 its credit holds, so a test can follow a realm's credits from request to
@@ -49,6 +49,8 @@ def load_installer():
     global _installer
     if _installer is None:
         _installer = _import_installer()
+        _installer._real_schedule_provision_kick = _installer._schedule_provision_kick
+        _installer._real_cycles_preflight_gen = _installer._cycles_preflight_gen
     return _installer
 
 
@@ -420,7 +422,7 @@ def in_turn(*replies):
 
 
 def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_s=900, setup=None, kick_passes=True,
-             realm_fields=None, realm_refuses=None, manifest_fields=None, before=None):
+             realm_fields=None, realm_refuses=None, manifest_fields=None, before=None, cycles_checked=False):
     """Request ``realms`` a few seconds apart and let the installer run; return the simulated IC.
 
     ``heartbeat_phase_s`` places the installer's first provision heartbeat
@@ -431,7 +433,8 @@ def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_
     without running the passes, to look at the heartbeat alone. ``realm_fields`` go into each
     manifest's ``realm``, ``manifest_fields`` into the manifest itself; ``realm_refuses(call)`` gives the error a
     realm backend answers a call with, or None to accept it. ``before(sim)`` sets up the simulated world (the file
-    registry's files, the realms' version) before the first request.
+    registry's files, the realms' version) before the first request. ``cycles_checked`` runs the installer's own cycles
+    preflight, on the report ``sim.script["cycles_get"]`` answers.
     """
     sim = SimulatedIC(installer)
     sim.realm_fields = dict(realm_fields or {})
@@ -447,11 +450,8 @@ def simulate(installer, *, realms, request_gap_s=3, heartbeat_phase_s=None, run_
     installer.CasalsService = installer.RealmRegistryService = installer.RealmTargetService = _FakeService
     installer.FileRegistryService = _FakeService
     installer.management_canister = _FakeService(MANAGEMENT_ID)
-    installer._cycles_preflight_gen = lambda manifest, cfg: iter(())  # not under test: no Casals cycles report
-    installer.check_cycles_preflight = lambda *args, **kwargs: None
-    installer.parse_cycles_report = lambda raw: raw
-    if not hasattr(installer, "_real_schedule_provision_kick"):
-        installer._real_schedule_provision_kick = installer._schedule_provision_kick
+    installer._cycles_preflight_gen = (
+        installer._real_cycles_preflight_gen if cycles_checked else lambda manifest, cfg: iter(()))
     real_kick = installer._real_schedule_provision_kick  # never the wrapper of an earlier simulation
     def schedule_kick(job_id, delay_s=0):
         sim.provision_kicks.append(job_id)

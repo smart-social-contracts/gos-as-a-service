@@ -1,8 +1,12 @@
 """Tests for Casals cycles preflight before on-chain provisioning."""
 
+import json
 
 import pytest
 
+from access_tables import drive
+from installer_sim import FILE_REGISTRY_ID, STARTING_CREDITS, in_turn, said, simulate
+from test_installer_approval_on import balance
 from cycles_preflight import (
     DEFAULT_CYCLE_THRESHOLD_CYCLES,
     FILE_REGISTRY_CANISTER_NAME,
@@ -113,3 +117,43 @@ def test_parse_cycles_report_reads_an_object_or_nothing(raw, parsed):
 ])
 def test_cycles_are_written_short(cycles, text):
     assert format_terse_cycles(cycles) == text
+
+
+# -- the installer asks for the balances, before it takes the job and again before it declares the stand ---------------
+
+RICH = said(treasury={"spendable": 10 * TRILLION})
+POOR = said(treasury={"spendable": TRILLION})
+LOW_ROW = said(treasury={"spendable": 10 * TRILLION}, canisters=[
+    {"name": FILE_REGISTRY_CANISTER_NAME, "canister_id": FILE_REGISTRY_ID, "cycles": TRILLION}])
+UNREADABLE = {"Err": "only controllers may ask"}
+
+
+@pytest.mark.parametrize("script,error", [
+    ({"cycles_get": POOR}, "insufficient cycles: conductor casals-principal has 1.0T, needs 7.0T"),
+    ({"cycles_get": in_turn(RICH, POOR)}, "insufficient cycles: conductor casals-principal has 1.0T, needs 7.0T"),
+    ({"cycles_get": RICH, "canister_status": {"Ok": {"cycles": TRILLION}}}, "insufficient cycles: file_registry"),
+    ({"cycles_get": LOW_ROW, "canister_status": UNREADABLE}, "insufficient cycles: file_registry"),
+])
+def test_a_realm_the_platform_has_no_cycles_for_is_not_built_and_costs_nothing(installer, script, error):
+    sim = simulate(installer, realms=1, cycles_checked=True, before=lambda sim: sim.script.update(script))
+    (job,) = installer.DeploymentJob.instances()
+    assert job.status == "failed" and job.error.startswith(error)
+    assert sim.stands == {}
+    assert sim.settlements[job.name] == ["failed"] and balance() == STARTING_CREDITS
+
+
+def test_a_realm_the_platform_has_the_cycles_for_is_built(installer):
+    sim = simulate(installer, realms=1, cycles_checked=True, before=lambda sim: sim.script.update(cycles_get=RICH))
+    (job,) = installer.DeploymentJob.instances()
+    assert job.status == "completed"
+    asked = [json.loads(call.args[0]) for call in sim.calls if call.method == "cycles_get"]
+    assert asked == [{"canister": FILE_REGISTRY_CANISTER_NAME}] * 2
+
+
+@pytest.mark.parametrize("unset,methods", [("casals_canister_id", []), ("file_registry_id", ["cycles_get"])])
+def test_a_balance_nobody_configured_is_not_asked_for(installer, unset, methods):
+    sim = simulate(installer, realms=0, run_s=0, cycles_checked=True)
+    sim.script["cycles_get"] = RICH
+    installer.apply_installer_config({unset: ""})
+    assert drive(installer._cycles_preflight_gen({}, installer._config()), sim._answer) is None
+    assert [call.method for call in sim.calls] == methods

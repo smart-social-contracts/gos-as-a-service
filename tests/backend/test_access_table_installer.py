@@ -11,6 +11,7 @@ permission error, or the empty list get_canister_logs gives, and nothing stored 
 import json
 import re
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from ic_python_db import Database
@@ -214,17 +215,26 @@ def _argument(value, names):
     return text
 
 
-@tables.every_cell(COLUMNS, ROWS)
-def test_the_method_answers_the_caller_as_the_table_says(world, row, column):
+def _prepared(world, row):
     installer, names = world
     names = dict(names)
     if row in SETUP:
         SETUP[row](installer, names)
+    return installer, names
+
+
+def _call(installer, names, column, row, args):
+    sim = _act_as(installer, column, row)
+    args = [_argument(value, names) for value in args]
+    return tables.drive(getattr(installer, tables.method_of(row))(*args), lambda call: _answer(sim, call))
+
+
+@tables.every_cell(COLUMNS, ROWS)
+def test_the_method_answers_the_caller_as_the_table_says(world, row, column):
+    installer, names = _prepared(world, row)
     before = _snapshot()
 
-    sim = _act_as(installer, column, row)
-    args = [_argument(value, names) for value in CALLS[row]]
-    reply = tables.drive(getattr(installer, tables.method_of(row))(*args), lambda call: _answer(sim, call))
+    reply = _call(installer, names, column, row, CALLS[row])
 
     outcome = _outcome(reply)
     assert outcome == tables.expected(ROWS[row][column]), f"{row} as {column}: {reply}"
@@ -239,3 +249,127 @@ def test_every_public_method_has_a_row_and_every_row_a_method():
 def test_every_row_has_a_cell_for_every_caller_and_every_open_cell_a_question():
     assert COLUMNS == ["anonymous", "stranger", "owner", "other owner", "registry", "casals", "controller"]
     tables.check_cells(COLUMNS, ROWS, QUESTIONS)
+
+
+# -- calls that cannot be done -----------------------------------------------------------------------------------------
+
+
+def _error(reply):
+    reply = json.loads(reply) if isinstance(reply, str) else reply
+    error = reply.get("Err") or reply.get("error")
+    return error["message"] if isinstance(error, dict) else error
+
+
+# What a method answers when the installer's storage fails under it. The ones left out read nothing stored, or have no
+# error to answer with: the call traps.
+READS_THE_STORE = sorted(set(CALLS) - {
+    "status", "health", "http_request", "http_request_update", "get_canister_logs", "backfill_job_refs_batch",
+    "list_abandoned_stands",
+})
+
+
+@pytest.mark.parametrize("row", READS_THE_STORE)
+def test_a_storage_that_fails_is_an_error_in_the_answer(world, monkeypatch, row):
+    installer, names = _prepared(world, row)
+    monkeypatch.setattr(Database, "get_instance", mock.Mock(side_effect=RuntimeError("the store fails")))
+    owner_only = row in ("delete_deployment_job", "destroy_realm_job")
+    assert "the store fails" in _error(_call(installer, names, "owner" if owner_only else "controller", row, CALLS[row]))
+
+
+NO_JOB, FAILED, DONE = ({"job_id": job} for job in ("job_none", "<failed>", "<completed>"))
+ERRORS = [
+    ("enqueue_deployment", {**NEW_MANIFEST, "canister_ids": {"backend": "realm-of-another"}}, "canisters of your own"),
+    ("take_pre_upgrade_snapshot", {}, "job_id required"),
+    ("take_pre_upgrade_snapshot", FAILED, "backend_canister_id required"),
+    ("take_pre_upgrade_snapshot", {**NO_JOB, **REALM_CANISTERS}, "unknown job_id: job_none"),
+    ("take_pre_upgrade_snapshot", {**FAILED, **REALM_CANISTERS}, "job in 'failed', expected 'pending'"),
+    ("cancel_deployment", "job_none", "unknown job_id: job_none"),
+    ("finalize_deployment", "job_none", "unknown job_id: job_none"),
+    ("destroy_realm_job", "<failed>", "cannot destroy job with status 'failed'"),
+    ("report_deployment_failure", {}, "job_id required"),
+    ("report_deployment_failure", NO_JOB, "unknown: job_none"),
+    ("configure", "not json", "Expecting value"),
+    ("set_casals_config", "not json", "Expecting value"),
+    ("provision_via_casals", "job_none", "unknown job_id: job_none"),
+    ("provision_via_casals", "<completed>", "job in 'completed', expected 'pending' or 'provisioning'"),
+    ("report_canister_ready", {}, "job_id required"),
+    ("report_canister_ready", NO_JOB, "unknown: job_none"),
+    ("report_canister_ready", DONE, "job in 'completed', expected 'pending'"),
+    ("report_frontend_verified", {}, "job_id required"),
+    ("report_frontend_verified", NO_JOB, "unknown: job_none"),
+    ("report_frontend_verified", DONE, "job terminal: completed"),
+]
+
+
+@pytest.mark.parametrize("method,args,error", ERRORS, ids=[f"{m}-{e}" for m, _a, e in ERRORS])
+def test_a_call_that_cannot_be_done_says_why_and_changes_nothing(world, method, args, error):
+    installer, names = world
+    before = _snapshot()
+    column = {"enqueue_deployment": "registry", "destroy_realm_job": "other owner"}.get(method, "controller")
+    assert error in _error(_call(installer, names, column, method, [args]))
+    assert _snapshot() == before
+
+
+@pytest.mark.parametrize("method,args", [("cancel_deployment", "<completed>"), ("report_deployment_failure", DONE)])
+def test_ending_a_job_that_has_ended_changes_nothing(world, method, args):
+    installer, names = world
+    before = _snapshot()
+    reply = _call(installer, names, "controller", method, [args])
+    assert reply == {"Ok": {"job_id": names["completed"], "prev_status": "completed", "status": "completed", "noop": True}}
+    assert _snapshot() == before
+
+
+def test_a_job_whose_realm_is_being_set_up_is_not_cancelled(world):
+    installer, names = _prepared(world, "cancel_deployment")
+    installer.DeploymentJob["name", names["pending"]].status = "extensions"
+    reply = _call(installer, names, "controller", "cancel_deployment", ["<pending>"])
+    assert _error(reply) == "cannot cancel 'extensions' job"
+
+
+@pytest.mark.parametrize("config,error", [
+    ({"provision_via_casals": False}, "on-chain Casals provisioning is disabled"),
+    ({"casals_canister_id": ""}, "casals_canister_id not configured"),
+])
+def test_a_job_that_cannot_be_provisioned_fails(world, config, error):
+    installer, names = _prepared(world, "provision_via_casals")
+    installer.apply_installer_config(config)
+    assert _error(_call(installer, names, "controller", "provision_via_casals", ["<pending>"])) == error
+    job = installer.DeploymentJob["name", names["pending"]]
+    assert (job.status, job.error) == ("failed", error)
+
+
+@pytest.mark.parametrize("change,status", [
+    ({"ext_deploy_task_id": ""}, "none"), ({"ext_deploy_task_id": "deploy_gone"}, "missing"),
+    ({"backend_canister_id": "realm-another"}, "foreign"),
+])
+def test_a_job_without_a_task_of_its_own_shows_no_steps(world, change, status):
+    installer, names = world
+    job = installer.DeploymentJob["name", names["completed"]]
+    for field, value in change.items():
+        setattr(job, field, value)
+    view = _call(installer, names, "owner", "get_deploy_task_status", ["<completed>"])["Ok"]
+    assert (view["task_id"], view["status"]) == (job.ext_deploy_task_id, status)
+    assert (view["steps"], view["completed_count"], view["total_count"]) == ([], 0, job.expected_step_count)
+
+
+def test_the_jobs_are_listed_newest_first_a_page_at_a_time(world):
+    installer, names = world
+    newest_first = [names["failed"], names["completed"]]  # realm 1 was requested after realm 0
+
+    _act_as(installer, "controller", "list_deployment_jobs")
+
+    def listed(*page):
+        reply = installer.list_deployment_jobs(*page)["Ok"]
+        assert reply["count"] == 2
+        return [job["job_id"] for job in reply["jobs"]]
+
+    assert listed() == listed(-1, 500) == newest_first
+    assert listed(1, 1) == newest_first[1:]
+
+
+def test_a_pending_job_is_given_with_its_manifest(world):
+    installer, names = _prepared(world, "cancel_deployment")
+    reply = _call(installer, names, "controller", "get_pending_deployments", [])["Ok"]
+    (entry,) = reply["jobs"]
+    job = installer.DeploymentJob["name", names["pending"]]
+    assert (reply["count"], entry["job"]["job_id"], entry["manifest"]) == (1, job.name, job.manifest_json)

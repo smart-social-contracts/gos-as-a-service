@@ -12,6 +12,7 @@ with another realm's task on top.
 
 import json
 from types import SimpleNamespace
+from unittest import mock
 
 import pytest
 
@@ -38,7 +39,8 @@ from deploy_resume import (
     task_has_progress,
     task_owner_job,
 )
-from installer_sim import installer_source
+from installer_sim import STARTING_CREDITS, empty, installer_source, simulate
+from test_installer_approval_on import balance
 
 NOW = 1_787_932_000
 
@@ -410,3 +412,87 @@ def test_the_canister_uses_the_resume_rules(start, end, present, absent):
 def test_codex_steps_are_bootstrap_fatal_kinds():
     assert "codex" in BOOTSTRAP_STEP_KINDS
     assert "codex_init" not in BOOTSTRAP_STEP_KINDS  # codex_install runs init itself
+
+
+# ── A retry on the simulated IC, by the state the first pass left its task in ────
+
+
+def _failed_at_infrastructure(installer):
+    """A realm whose every step was done but one, ``setup_infrastructure``, which the realm refused."""
+    sim = simulate(installer, realms=1, realm_refuses=lambda call: "the realm did not answer"
+                   if call.args[0] == "setup_step" and '"infrastructure"' in call.args[1] else None)
+    (job,), (task,) = installer.DeploymentJob.instances(), installer.DeployTask.instances()
+    assert job.status == "failed" and task.name == job.ext_deploy_task_id == deploy_task_id(job.name)
+    sim.realm_refuses = None
+    return sim, job, task
+
+
+def _times_installed(sim):
+    return len([c for c in sim.calls if c.args[:1] == ("setup_step",) and '"install"' in c.args[1]])
+
+
+def _retried(sim, installer, job):
+    sim.caller_id = job.caller_principal
+    sim.run(installer.retry_deployment(job.name))
+    sim.run_until(sim.t + 600)
+    assert sim.traps == []
+
+
+OWN_OLD_TASK = "deploy_1787932135117151675"
+
+
+def _shadow(installer, job, task, **steps_were):
+    """The job's steps in a row its name does not reach: the name on the job is another realm's (``COLLIDED_TASK``)."""
+    own = installer.DeployTask(name=OWN_OLD_TASK, target_canister_id=task.target_canister_id, status=task.status)
+    for step in list(task.steps):
+        step.task = own
+        for field, value in steps_were.items():
+            setattr(step, field, value)
+    task.delete()
+    installer.DeployTask(name=COLLIDED_TASK, target_canister_id=REALMTEST2_BACKEND, status="completed")
+    job.ext_deploy_task_id = COLLIDED_TASK
+
+
+@pytest.mark.parametrize("damage,installs", [
+    (lambda installer, job, task: None, 1),  # the task is there: only what failed runs again
+    (_shadow, 1),
+    (lambda installer, job, task: _shadow(installer, job, task, label="another step"), 2),
+    (lambda installer, job, task: _shadow(installer, job, task, status="failed"), 2),
+    (lambda installer, job, task: setattr(job, "ext_deploy_task_id", ""), 2),
+    (lambda installer, job, task: empty(installer.DeployStep, installer.DeployTask), 2),
+    (lambda installer, job, task: empty(installer.DeployStep), 2),
+], ids=["task kept", "shadowed", "shadowed, other steps", "shadowed, none done", "unrecorded", "gone", "without steps"])
+def test_a_retry_keeps_the_steps_it_finds_done_and_runs_the_others(installer, damage, installs):
+    sim, job, task = _failed_at_infrastructure(installer)
+    damage(installer, job, task)
+    _retried(sim, installer, job)
+    assert job.status == "completed"
+    assert _times_installed(sim) == installs
+
+
+def test_a_step_carried_over_says_which_task_completed_it(installer):
+    sim, job, task = _failed_at_infrastructure(installer)
+    _shadow(installer, job, task)
+    _retried(sim, installer, job)
+    rebuilt = {s.kind: json.loads(s.result_json) for s in installer.DeployTask["name", job.ext_deploy_task_id].steps}
+    carried = {kind for kind, result in rebuilt.items() if result.get("already_completed_by_task") == OWN_OLD_TASK}
+    assert carried == {"setup_install", "founder_admin", "grant_frontend_access"}
+
+
+def test_a_retry_that_cannot_read_the_older_tasks_runs_every_step(installer, monkeypatch):
+    sim, job, task = _failed_at_infrastructure(installer)
+    _shadow(installer, job, task)
+    monkeypatch.setattr(installer, "best_owned_task", mock.Mock(side_effect=RuntimeError("no memory")))
+    _retried(sim, installer, job)
+    assert job.status == "completed" and _times_installed(sim) == 2
+
+
+@pytest.mark.parametrize("error", ["could not create the extension task: ValueError: too long", "no file registry: "])
+def test_a_task_that_cannot_be_built_fails_the_job_and_gives_the_credits_back(installer, monkeypatch, error):
+    if "too long" in error:
+        monkeypatch.setattr(installer, "_build_steps", mock.Mock(side_effect=ValueError("too long")))
+    unset = {} if "too long" in error else {"file_registry_id": ""}
+    sim = simulate(installer, realms=1, setup=lambda sim: sim.at(50, lambda: installer.apply_installer_config(unset)))
+    (job,) = installer.DeploymentJob.instances()
+    assert job.status == "failed" and job.error.startswith(error)
+    assert sim.settlements[job.name] == ["failed"] and balance() == STARTING_CREDITS

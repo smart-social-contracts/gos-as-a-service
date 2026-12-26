@@ -1,6 +1,8 @@
 """Tests for the "wait until the conductor installed the stand" readiness helper."""
 
+import json
 
+from installer_sim import FOUNDER, simulate
 from stand_readiness import (
     installed_stand_canisters,
     stand_baton_id,
@@ -119,3 +121,50 @@ def test_stand_baton_id_names_the_stand_baton():
     assert stand_baton_id("alpha", ready) == "bt-1"
     assert stand_baton_id("alpha", {"alpha-frontend": "fe-1"}) == ""
     assert stand_baton_id("beta", ready) == ""
+
+
+# -- what the installer does with each answer --------------------------------------------------------------------------
+
+
+def _deployed(installer, change):
+    """One realm requested, with ``change(sim, tree)`` applied to every tree the conductor answers with a stand in."""
+
+    def before(sim):
+        def answer(call):
+            tree = sim._casals(call)
+            if tree["canisters"]:
+                change(sim, tree)
+            return {"Ok": json.dumps(tree)}
+
+        sim.script["orchestra_get"] = answer
+
+    sim = simulate(installer, realms=1, heartbeat_phase_s=600, before=before)
+    return sim, next(j for j in installer.DeploymentJob.instances() if j.caller_principal == f"{FOUNDER}-0")
+
+
+def test_a_stand_whose_build_stopped_fails_the_job_with_the_conductors_reason(installer):
+    sim, job = _deployed(installer, lambda _sim, tree: tree["stands"][0].update(build_error="index.html: no space"))
+    assert job.status == "failed" and job.error.endswith("did not finish: index.html: no space")
+    assert (job.assets_verified, job.backend_canister_id or "") == (0, "")
+    assert sim.settlements[job.name] == ["failed"]
+
+
+def test_a_stand_still_being_built_is_waited_for(installer):
+    sim, job = _deployed(installer, lambda sim, tree: sim.t < 300 and tree["stands"][0].update(built_at=0))
+    assert job.status == "completed"
+    assert next(when for when, status in sim.history[job.name] if status == "extensions") >= 300
+
+
+def test_the_canisters_of_another_requesters_job_are_never_recorded(installer):
+    theirs = {f"realm-theirs-{kind}" for kind in ("backend", "frontend")}
+    installer._create_job(name="job_theirs", status="completed", caller_principal="someone-else",
+                          backend_canister_id="realm-theirs-backend", frontend_canister_id="realm-theirs-frontend")
+
+    def answer_theirs(_sim, tree):
+        for canister in tree["canisters"]:
+            canister["canister_id"] = f"realm-theirs-{canister['name'].rsplit('-', 1)[1]}"
+
+    sim, job = _deployed(installer, answer_theirs)
+    assert job.status == "failed" and "belongs to another requester" in job.error
+    assert not job.backend_canister_id and not job.frontend_canister_id
+    assert [call for call in sim.calls if call.target in theirs] == []
