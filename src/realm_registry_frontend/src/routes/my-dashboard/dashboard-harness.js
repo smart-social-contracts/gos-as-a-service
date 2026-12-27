@@ -33,7 +33,11 @@ const mockModules = {
   '$lib/auth.js': `
     export async function isAuthenticated() { return true; }
     export async function getPrincipal() { return { toText: () => '${PRINCIPAL}' }; }
-    export async function getIdentity() { return null; }`,
+    export async function getIdentity() { return globalThis.dashboardMock.identity; }`,
+  '$lib/read-state-proof.js': `
+    export async function proveChallenge(_, url) {
+      return { nonce: new URL(url).searchParams.get('operation'), proof: 'proof' };
+    }`,
   '$lib/canisters.js': `
     export const backend = new Proxy({}, {
       // Not a promise: \`await getAuthenticatedRegistryActor()\` must give the actor itself.
@@ -98,7 +102,7 @@ export async function waitFor(check, timeoutMs = 3000) {
  * The page, drawn from the installer's `jobs`; `call(method, args)` answers the registry's calls.
  * @returns {Promise<Window>} the page's window
  */
-export async function mountDashboard(t, { jobs, call }) {
+export async function mountDashboard(t, { jobs, call, identity = null }) {
   const window = new Window({ url: `${PORTAL}/my-dashboard` });
   const globals = ['window', 'document', 'localStorage', 'sessionStorage', 'navigator', 'requestAnimationFrame'];
   const saved = Object.fromEntries(globals.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
@@ -107,7 +111,7 @@ export async function mountDashboard(t, { jobs, call }) {
   }
   const quiet = { error: console.error, warn: console.warn };
   console.error = console.warn = () => {};
-  globalThis.dashboardMock = { jobs, call };
+  globalThis.dashboardMock = { jobs, call, identity };
 
   const server = await createServer({
     configFile: false,

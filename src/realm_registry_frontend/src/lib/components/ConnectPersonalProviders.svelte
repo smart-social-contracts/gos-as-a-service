@@ -122,7 +122,7 @@
             </button>
           {/if}
           <a class="text-link" href="/my-dashboard?tab=connect">
-            {$_('assistant.connect_tokens', { default: 'Pairing tokens (advanced)' })}
+            {$_('assistant.connect_tokens', { default: "My AI agent can't sign in through a browser" })}
           </a>
         </div>
       </div>

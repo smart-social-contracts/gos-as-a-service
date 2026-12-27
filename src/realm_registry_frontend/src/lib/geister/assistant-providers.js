@@ -26,7 +26,7 @@ export const PERSONAL_PROVIDERS = Object.freeze([
     stepDefaults: [
       'In your AI agent: Settings → Connectors → add a custom MCP connector.',
       'Paste the Realms MCP URL and continue.',
-      'Sign in with Internet Identity and choose read-only or full access.',
+      'Sign in with Internet Identity and approve read-only access.',
     ],
   },
 ]);
