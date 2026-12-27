@@ -93,7 +93,7 @@
       <div class="connect-detail">
         <p class="connect-detail-lead">
           {$_('assistant.connect_detail', {
-            default: 'Add this Realms MCP URL as a custom connector in your AI agent. It opens a browser, you sign in with Internet Identity, and approve access.',
+            default: 'Add this link as a custom connector in your AI agent. It opens a browser, you sign in with Internet Identity, and approve access.',
           })}
         </p>
         <div class="url-row">
@@ -121,7 +121,7 @@
               {$_('assistant.connect_mark', { default: "I've connected my AI agent" })}
             </button>
           {/if}
-          <a class="text-link" href="/my-dashboard?tab=connect">
+          <a class="text-link" href="/my-dashboard?tab=connect&tokens">
             {$_('assistant.connect_tokens', { default: "My AI agent can't sign in through a browser" })}
           </a>
         </div>

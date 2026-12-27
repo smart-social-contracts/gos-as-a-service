@@ -22,7 +22,7 @@ const mockModules = {
   '$app/navigation': 'export async function goto() {}',
   '$app/stores': `
     import { readable } from 'svelte/store';
-    export const page = readable({ url: new URL('${PORTAL}/my-dashboard'), params: {} });`,
+    export const page = readable({ url: new URL(globalThis.dashboardMock.url), params: {} });`,
   'svelte-i18n': `
     import { readable, writable } from 'svelte/store';
     export const _ = readable((key) => key);
@@ -102,8 +102,9 @@ export async function waitFor(check, timeoutMs = 3000) {
  * The page, drawn from the installer's `jobs`; `call(method, args)` answers the registry's calls.
  * @returns {Promise<Window>} the page's window
  */
-export async function mountDashboard(t, { jobs, call, identity = null }) {
-  const window = new Window({ url: `${PORTAL}/my-dashboard` });
+export async function mountDashboard(t, { jobs, call, identity = null, query = '' }) {
+  const url = `${PORTAL}/my-dashboard${query}`;
+  const window = new Window({ url });
   const globals = ['window', 'document', 'localStorage', 'sessionStorage', 'navigator', 'requestAnimationFrame'];
   const saved = Object.fromEntries(globals.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   for (const name of globals) {
@@ -111,7 +112,7 @@ export async function mountDashboard(t, { jobs, call, identity = null }) {
   }
   const quiet = { error: console.error, warn: console.warn };
   console.error = console.warn = () => {};
-  globalThis.dashboardMock = { jobs, call, identity };
+  globalThis.dashboardMock = { jobs, call, identity, url };
 
   const server = await createServer({
     configFile: false,

@@ -24,8 +24,8 @@ export const PERSONAL_PROVIDERS = Object.freeze([
     id: 'agent',
     label: 'AI agent',
     stepDefaults: [
-      'In your AI agent: Settings → Connectors → add a custom MCP connector.',
-      'Paste the Realms MCP URL and continue.',
+      'In your AI agent: Settings → Connectors → add a custom connector.',
+      'Paste the link above and continue.',
       'Sign in with Internet Identity and approve read-only access.',
     ],
   },

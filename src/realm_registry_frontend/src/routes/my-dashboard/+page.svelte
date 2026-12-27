@@ -1252,7 +1252,10 @@
           </div>
 
         {:else if activeTab === 'connect'}
-          <ConnectClaude principal={userPrincipal ? userPrincipal.toText() : ''} />
+          <ConnectClaude
+            principal={userPrincipal ? userPrincipal.toText() : ''}
+            showTokens={$page.url.searchParams.has('tokens')}
+          />
         {/if}
       </div>
     {/if}

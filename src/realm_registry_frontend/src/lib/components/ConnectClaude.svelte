@@ -10,23 +10,23 @@
   Svelte 4 (the registry frontend is Svelte 4).
 -->
 <script>
-  import { DEFAULT_TOKEN_TTL_DAYS, tokenTtlDays } from '$lib/token-ttl.js';
-  import { onMount } from 'svelte';
+  import { DEFAULT_TOKEN_TTL_DAYS, MAX_TOKEN_TTL_DAYS, tokenTtlDays } from '$lib/token-ttl.js';
+  import { onMount, tick } from 'svelte';
   import { _ } from 'svelte-i18n';
 
   import { getIdentity } from '$lib/auth.js';
-  import { GEISTER_API_ORIGIN, GEISTER_API_UNAVAILABLE_MESSAGE, MCP_URL } from '$lib/geister/constants.js';
+  import { MCP_ORIGIN, MCP_URL } from '$lib/geister/constants.js';
   import { proveChallenge } from '$lib/read-state-proof.js';
-
-  // Geister API host — same origin the registry assistant talks to.
-  const GEISTER_API = GEISTER_API_ORIGIN;
 
   /** The user's IC principal as text (passed from the dashboard page). */
   export let principal = '';
+  /** Open the token section at once (the settings page links to it). */
+  export let showTokens = false;
 
   let tokens = [];
   let loadingList = true;
   let listError = '';
+  let revokeError = '';
 
   // New-token form
   let label = '';
@@ -37,9 +37,11 @@
   // The freshly minted token — shown exactly once.
   let newToken = '';
   let copied = '';
+  let copiedTimer;
+  let panel;
 
   onMount(() => {
-    if (principal && GEISTER_API) loadTokens();
+    if (principal) loadTokens();
     else loadingList = false;
   });
 
@@ -48,12 +50,10 @@
    * needs a challenge of its own, issued for the `operation` (mint, list or revoke) it authorizes.
    */
   async function postProven(operation, path, body = {}) {
-    // An empty origin would turn these into requests to the portal itself.
-    if (!GEISTER_API) throw new Error(GEISTER_API_UNAVAILABLE_MESSAGE);
     const identity = await getIdentity();
     if (!identity) throw new Error('not signed in');
-    const { nonce, proof } = await proveChallenge(identity, `${GEISTER_API}/api/mcp/challenge?operation=${operation}`);
-    return fetch(`${GEISTER_API}${path}`, {
+    const { nonce, proof } = await proveChallenge(identity, `${MCP_ORIGIN}/api/mcp/challenge?operation=${operation}`);
+    return fetch(`${MCP_ORIGIN}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ nonce, proof, ...body }),
@@ -94,9 +94,9 @@
       if (!res.ok || !data?.success) {
         throw new Error(data?.error || `HTTP ${res.status}`);
       }
-      newToken = data.token;
       label = '';
-      ttlDays = '';
+      ttlDays = String(DEFAULT_TOKEN_TTL_DAYS);
+      await showInPanel(data.token);
       await loadTokens();
     } catch (err) {
       console.error('Failed to mint MCP token:', err);
@@ -108,13 +108,22 @@
     }
   }
 
+  /** Swaps the form and the new token, and takes the keyboard and screen reader along. */
+  async function showInPanel(token) {
+    newToken = token;
+    await tick();
+    panel?.focus();
+  }
+
   async function revokeToken(id) {
+    revokeError = '';
     try {
       const res = await postProven('revoke', `/api/mcp/tokens/${id}/revoke`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       await loadTokens();
     } catch (err) {
       console.error('Failed to revoke MCP token:', err);
+      revokeError = $_('connectClaude.revoke_error', { default: 'Could not revoke the token, so it still works. Please try again.' });
     }
   }
 
@@ -122,7 +131,8 @@
     try {
       await navigator.clipboard.writeText(text);
       copied = which;
-      setTimeout(() => (copied = ''), 1800);
+      clearTimeout(copiedTimer);
+      copiedTimer = setTimeout(() => (copied = ''), 1800);
     } catch (err) {
       console.error('Clipboard write failed:', err);
     }
@@ -161,67 +171,70 @@
     <p class="access-note">
       {$_('connectClaude.access_note', {
         default:
-          'Your AI agent can only read. To let it act for you, ask it for a power of attorney link and approve it in your realm.',
+          'Your AI agent can read, but not act for you. To let it act, ask it for a power of attorney link and approve it in your realm.',
       })}
     </p>
   </div>
 
-  <details class="advanced">
+  <details class="advanced" open={showTokens}>
     <summary>{$_('connectClaude.alt_label', { default: "My AI agent can't sign in through a browser" })}</summary>
     {#if !principal}
       <div class="notice">{$_('connectClaude.signin', { default: 'Sign in to manage access tokens.' })}</div>
     {:else}
-      {#if newToken}
-        <div class="token-reveal">
-          <strong>{$_('connectClaude.copy_now', { default: 'Copy this token now — it won\'t be shown again.' })}</strong>
-          <div class="copy-row">
-            <code>{newToken}</code>
-            <button class="copy-btn" on:click={() => copy(newToken, 'token')}>
-              {copied === 'token' ? $_('connectClaude.copied', { default: 'Copied' }) : $_('connectClaude.copy', { default: 'Copy' })}
+      <div class="panel" tabindex="-1" bind:this={panel}>
+        {#if newToken}
+          <div class="token-reveal">
+            <strong>{$_('connectClaude.copy_now', { default: 'Copy this token now — it won\'t be shown again.' })}</strong>
+            <div class="copy-row">
+              <code>{newToken}</code>
+              <button class="copy-btn" on:click={() => copy(newToken, 'token')}>
+                {copied === 'token' ? $_('connectClaude.copied', { default: 'Copied' }) : $_('connectClaude.copy', { default: 'Copy' })}
+              </button>
+            </div>
+            <p>
+              {$_('connectClaude.token_hint', {
+                default:
+                  'In your AI agent, add the link above and give this token as its bearer token. If it asks for a header, use “Authorization: Bearer” followed by the token.',
+              })}
+            </p>
+            <button class="primary-btn" on:click={() => showInPanel('')}>{$_('connectClaude.done', { default: 'Done' })}</button>
+          </div>
+        {:else}
+          <div class="generate-card">
+            <h4>{$_('connectClaude.generate', { default: 'Generate a token' })}</h4>
+            <div class="form-row">
+              <label>
+                <span class="field-label">{$_('connectClaude.label', { default: 'Label' })}</span>
+                <input
+                  type="text"
+                  bind:value={label}
+                  placeholder={$_('connectClaude.label_ph', { default: 'e.g. My AI agent' })}
+                  disabled={creating}
+                />
+              </label>
+              <label class="ttl">
+                <span class="field-label">{$_('connectClaude.expiry', { default: 'Expires (days)' })}</span>
+                <input type="number" min="1" max={MAX_TOKEN_TTL_DAYS} bind:value={ttlDays} placeholder={String(DEFAULT_TOKEN_TTL_DAYS)} disabled={creating} />
+              </label>
+            </div>
+
+            {#if createError}<div class="error-message">{createError}</div>{/if}
+
+            <button class="primary-btn" on:click={createToken} disabled={creating}>
+              {#if creating}
+                <span class="btn-spinner"></span>
+              {:else}
+                {$_('connectClaude.generate_btn', { default: 'Generate token' })}
+              {/if}
             </button>
           </div>
-          <p>
-            {$_('connectClaude.token_hint', {
-              default:
-                'In your AI agent, add the link above and give this token as its bearer token. If it asks for a header, use “Authorization: Bearer” followed by the token.',
-            })}
-          </p>
-          <button class="primary-btn" on:click={() => (newToken = '')}>{$_('connectClaude.done', { default: 'Done' })}</button>
-        </div>
-      {:else}
-        <div class="generate-card">
-          <h4>{$_('connectClaude.generate', { default: 'Generate a token' })}</h4>
-          <div class="form-row">
-            <label>
-              <span class="field-label">{$_('connectClaude.label', { default: 'Label' })}</span>
-              <input
-                type="text"
-                bind:value={label}
-                placeholder={$_('connectClaude.label_ph', { default: 'e.g. My AI agent' })}
-                disabled={creating}
-              />
-            </label>
-            <label class="ttl">
-              <span class="field-label">{$_('connectClaude.expiry', { default: 'Expires (days)' })}</span>
-              <input type="number" min="1" bind:value={ttlDays} placeholder={String(DEFAULT_TOKEN_TTL_DAYS)} disabled={creating} />
-            </label>
-          </div>
-
-          {#if createError}<div class="error-message">{createError}</div>{/if}
-
-          <button class="primary-btn" on:click={createToken} disabled={creating}>
-            {#if creating}
-              <span class="btn-spinner"></span>
-            {:else}
-              {$_('connectClaude.generate_btn', { default: 'Generate token' })}
-            {/if}
-          </button>
-        </div>
-      {/if}
+        {/if}
+      </div>
 
       <!-- Existing tokens -->
       <div class="tokens-list">
         <h4>{$_('connectClaude.your_tokens', { default: 'Your tokens' })}</h4>
+        {#if revokeError}<div class="error-message">{revokeError}</div>{/if}
         {#if loadingList}
           <div class="loading-placeholder"></div>
         {:else if listError}
@@ -417,6 +430,9 @@
     border: 1px solid #a7f3d0;
     border-radius: 1rem;
     padding: 1.25rem;
+  }
+  .panel:focus {
+    outline: none;
   }
   .token-reveal strong {
     display: block;
