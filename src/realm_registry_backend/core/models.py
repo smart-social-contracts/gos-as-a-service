@@ -244,7 +244,7 @@ class VersionInfo(Entity, TimestampedMixin):
     frontend_tar_url = String(max_length=512)
     backend_wasm_hash = String(max_length=128)
     frontend_tar_hash = String(max_length=128)
-    packages_lock_sha256 = String(max_length=64)
+    packages_lock_sha256 = String(max_length=64, default="")
     is_latest = Boolean(default=False)
     published_at = Float()
 
