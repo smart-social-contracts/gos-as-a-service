@@ -42,11 +42,16 @@ const mockModules = {
     export async function getAuthenticatedRegistryActor() { return backend; }`,
   '$lib/installer-queue.js': `
     export * from '${join(libDir, 'installer-queue.js')}';
-    export async function fetchDeploymentJobsFromInstaller() { return globalThis.dashboardMock.jobs; }`,
+    // Answered by \`call\` too, like the realms' stages below.
+    const call = (method) => async (...args) => globalThis.dashboardMock.call(method, args);
+    export async function fetchDeploymentJobsFromInstaller() { return globalThis.dashboardMock.jobs; }
+    export const retryFailedDeployment = call('retry_deployment');
+    export const deleteDeploymentJob = call('delete_deployment_job');
+    export const destroyRealmJob = call('destroy_realm');`,
   '$lib/user-credits.js': `
     export async function fetchUserBillingSummary() { return { balance: 0, spentThisMonth: 0, predictedThisMonth: 0 }; }`,
-  '$lib/realm-stage-client.js': 'export async function fetchDeploymentRealmStages() { return {}; }',
-  '$lib/components/RealmSubnet.svelte': '<span></span>',
+  '$lib/realm-stage-client.js': `
+    export async function fetchDeploymentRealmStages() { return (await globalThis.dashboardMock.call('realm_stages', [])) ?? {}; }`,
 };
 
 /**

@@ -6,7 +6,6 @@
   import { _, locale } from 'svelte-i18n';
   import { CONFIG } from '$lib/config.js';
   import DeploymentProgress from '$lib/components/DeploymentProgress.svelte';
-  import RealmSubnet from '$lib/components/RealmSubnet.svelte';
   import { deploymentJobUrl } from '$lib/deployment-tracker.js';
   import { ACTIVE_JOB_STATUSES } from '$lib/job-status.js';
   import {
@@ -28,6 +27,7 @@
     registryEntryForDeployment,
     isRealmInSetup,
   } from '$lib/user-created-realms.js';
+  import { REALM_FILTERS, filterRealmRows, realmStatus } from '$lib/realm-rows.js';
   import {
     buildDashboardDeploymentCards,
     deploymentToDestroyRecord,
@@ -74,12 +74,12 @@
   
   // Registry rows keyed by backend canister (merged into deployment cards)
   let createdRealms = [];
+  let registryRead = false;
 
   // Deployments data
   let deployments = [];
   /** Full installer job list (before dedupe) for created-realms resolution. */
   let rawDeploymentJobs = [];
-  let totalDeploymentJobCount = 0;
   let loadingDeployments = true;
   let deploymentPollInterval = null;
   let deletingDeploymentId = null;
@@ -104,8 +104,6 @@
     destroyRecords,
     activeDestroys,
   );
-  $: hasVisibleRealms =
-    dashboardCards.length > 0 || loadingDeployments || destroyRecords.length > 0;
 
   $: cardBillingOptions = {
     disableCardBilling: $registryRuntimeFlags.testModeDisableCardBilling,
@@ -119,7 +117,6 @@
 
   // Wizard drafts
   let wizardDrafts = [];
-  let loadingDrafts = true;
   
   // Top-up state
   let topUpAmount = 10;
@@ -229,8 +226,10 @@
       const next = await fetchCreatedRealmsForUser(
         userPrincipal.toText(),
         rawDeploymentJobs.length ? rawDeploymentJobs : deployments,
+        createdRealms,
       );
       createdRealms = next;
+      registryRead = true;
       if (refreshCredits) await loadCredits();
     } catch (err) {
       console.error('Failed to load registry entries:', err);
@@ -240,15 +239,12 @@
 
   async function loadWizardDrafts() {
     if (!userPrincipal) return;
-    loadingDrafts = true;
     try {
       const { listWizardDrafts } = await import('$lib/wizard-drafts.js');
       wizardDrafts = await listWizardDrafts();
     } catch (err) {
       console.error('Failed to load wizard drafts:', err);
       wizardDrafts = [];
-    } finally {
-      loadingDrafts = false;
     }
   }
 
@@ -264,6 +260,46 @@
 
   $: visibleDrafts = filterVisibleDrafts(wizardDrafts, deployments);
   $: registryByBackend = indexCreatedRealmsByBackend(createdRealms);
+
+  const SEARCH_FROM = 6;
+  let realmQuery = '';
+  let realmFilter = 'all';
+  $: realmRows = dashboardCards.map((card) => {
+    const entry = card.cardKind === 'live' ? registryEntryForDeployment(card, registryByBackend) : null;
+    const done = card.cardKind === 'live' && card.raw_status === 'completed';
+    return { card, entry, done, status: realmStatus(card, entry, registryRead), visitUrl: done ? preferredVisitUrl(card, entry) : null };
+  });
+  $: realmFilters = ['all', ...REALM_FILTERS]
+    .map((id) => ({ id, count: filterRealmRows(realmRows, '', id).length }))
+    .filter(({ count }) => count > 0);
+  $: searchable = realmRows.length >= SEARCH_FROM;
+  $: if (!searchable) realmQuery = '';
+  $: if (!searchable || !realmFilters.some(({ id }) => id === realmFilter)) realmFilter = 'all';
+  $: shownRows = filterRealmRows(realmRows, realmQuery, realmFilter);
+
+  let copyLabel = 'copy_principal';
+  async function copyPrincipal() {
+    try {
+      await navigator.clipboard.writeText(userPrincipal.toText());
+      copyLabel = 'copied';
+    } catch {
+      copyLabel = 'copy_failed';
+    }
+    setTimeout(() => (copyLabel = 'copy_principal'), 2000);
+  }
+
+  function closeRowMenus(event) {
+    const escape = event.type === 'keydown';
+    if (escape && event.key !== 'Escape') return;
+    for (const menu of document.querySelectorAll('details.row-menu[open]')) {
+      if (escape && menu.contains(document.activeElement)) menu.querySelector('summary').focus();
+      if (escape || !menu.contains(event.target) || event.target.closest('.row-menu-items')) menu.open = false;
+    }
+  }
+
+  function closeLeftMenu({ currentTarget, relatedTarget }) {
+    if (relatedTarget && !currentTarget.contains(relatedTarget)) currentTarget.open = false;
+  }
 
   function toggleJobHistory(deploymentId) {
     if (!deploymentId) return;
@@ -426,13 +462,10 @@
   }
 
   function retryDestroyDeployment(deployment) {
-    if (!deployment?.deployment_id || activeDestroys[deployment.deployment_id]) return;
+    const last = activeDestroys[deployment?.deployment_id];
+    if (!deployment?.deployment_id || (last && !last.error)) return;
     deploymentDestroyError = null;
     runDestroyForDeployment(deployment);
-  }
-
-  function deploymentStage(deployment) {
-    return deploymentRealmStages[deployment?.deployment_id] || null;
   }
 
   async function loadDeploymentRealmStages(rows = deployments) {
@@ -453,12 +486,11 @@
         '$lib/installer-queue.js'
       );
       const jobs = await fetchDeploymentJobsFromInstaller();
-      const { rawJobs, deployments: rows, totalJobCount } = prepareDashboardDeploymentRows(
+      const { rawJobs, deployments: rows } = prepareDashboardDeploymentRows(
         jobs,
         userPrincipal.toText(),
       );
       rawDeploymentJobs = rawJobs;
-      totalDeploymentJobCount = totalJobCount;
       deployments = rows;
       await loadDeploymentRealmStages(deployments);
       await refreshRegistryEntries({ refreshCredits: false });
@@ -503,6 +535,11 @@
       return '';
     }
     return new Date(ms).toLocaleString();
+  }
+
+  function formatDay(dateValue, language) {
+    const ms = toTimestampMs(dateValue);
+    return ms == null ? '' : new Date(ms).toLocaleDateString(language || undefined, { dateStyle: 'medium' });
   }
 
   async function loadInvitation(iiBypass) {
@@ -638,6 +675,8 @@
   <title>{$_('dashboard.title')} | Realms</title>
 </svelte:head>
 
+<svelte:window on:click={closeRowMenus} on:keydown={closeRowMenus} />
+
 <div class="dashboard-page">
   <div class="dashboard-container">
     <!-- Header -->
@@ -648,7 +687,17 @@
         </svg>
         {$_('dashboard.back_to_realms')}
       </a>
-      <h1>{$_('dashboard.title')}</h1>
+      <div class="title-row">
+        <h1>{$_('dashboard.title')}</h1>
+        {#if !loading}
+          <a href="/deploy-gos" class="create-realm-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 5v14M5 12h14"/>
+            </svg>
+            Create Realm
+          </a>
+        {/if}
+      </div>
       {#if userPrincipal}
         <div class="principal-display">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -656,6 +705,9 @@
             <circle cx="12" cy="7" r="4"></circle>
           </svg>
           <span class="principal-text">{userPrincipal.toText()}</span>
+          <button type="button" class="copy-btn" aria-live="polite" on:click={copyPrincipal}>
+            {$_(`dashboard.${copyLabel}`)}
+          </button>
         </div>
       {/if}
     </header>
@@ -968,287 +1020,175 @@
 
         {:else if activeTab === 'realms'}
           <div class="realms-section">
-            <!-- Create Realm Button -->
-            <div class="create-realm-header">
-              <a href="/deploy-gos" class="create-realm-btn">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M12 5v14M5 12h14"/>
-                </svg>
-                Create Realm
-              </a>
-            </div>
-
-            <!-- Wizard drafts (in-progress realm creation) -->
-            <div class="realms-group drafts-group">
-              <h3>Drafts</h3>
-              {#if loadingDrafts}
-                <div class="loading-placeholder"></div>
-              {:else if visibleDrafts.length === 0}
-                <div class="empty-state compact">
-                  <p>No drafts yet. Start the wizard to save progress automatically.</p>
-                </div>
-              {:else}
-                <ul class="draft-list">
-                  {#each visibleDrafts as draft}
-                    <li class="draft-item">
-                      <div class="draft-info">
-                        <span class="draft-name">{draft.realm_name || 'Untitled Realm'}</span>
-                        <span class="draft-meta">
-                          Step: {wizardStepLabel(draft.current_step)}
-                          {#if draft.deploy_version}
-                            · v{draft.deploy_version}
-                          {/if}
-                          · {formatDate(draft.updated_at)}
-                        </span>
-                      </div>
-                      <div class="draft-actions">
-                        <a href={draftResumeUrl(draft)} class="btn btn-small btn-primary">Resume</a>
-                        <button type="button" class="btn btn-small btn-outline" on:click={() => deleteDraft(draft.id)}>
-                          Delete
-                        </button>
+            {#if visibleDrafts.length > 0}
+              <section class="realms-group">
+                <h3>Drafts <span class="count">{visibleDrafts.length}</span></h3>
+                <ul class="realm-rows">
+                  {#each visibleDrafts as draft (draft.id)}
+                    <li class="realm-row">
+                      <div class="row-main">
+                        <div class="row-info">
+                          <span class="row-name">{draft.realm_name || 'Untitled Realm'}</span>
+                          <span class="row-meta">
+                            Step: {wizardStepLabel(draft.current_step)}
+                            {#if draft.deploy_version}· v{draft.deploy_version}{/if}
+                            · <span title={formatDate(draft.updated_at)}>{formatDay(draft.updated_at, $locale)}</span>
+                          </span>
+                        </div>
+                        <div class="row-actions">
+                          <a href={draftResumeUrl(draft)} class="row-btn primary">Resume</a>
+                          <button type="button" class="row-link" on:click={() => deleteDraft(draft.id)}>Delete</button>
+                        </div>
                       </div>
                     </li>
                   {/each}
                 </ul>
-              {/if}
-            </div>
-
-            <!-- Realms (deployment jobs + on-chain registry status) -->
-            {#if loadingDeployments && deployments.length === 0}
-              <div class="realms-group deployments-group">
-                <h3>{$_('dashboard.your_realms')}</h3>
-                <div class="loading-placeholder"></div>
-              </div>
-            {:else if hasVisibleRealms}
-              <div class="realms-group deployments-group">
-                <h3>
-                  {$_('dashboard.your_realms')}
-                  {#if totalDeploymentJobCount > 0}
-                    <span class="deployments-summary subtle">
-                      {dashboardCards.length} shown
-                      {#if totalDeploymentJobCount > deployments.length}
-                        · {totalDeploymentJobCount} total jobs
-                      {/if}
-                    </span>
-                  {/if}
-                </h3>
-                {#if deploymentDeleteError}
-                  <p class="deployment-delete-error">{deploymentDeleteError}</p>
-                {/if}
-                {#if deploymentRetryError}
-                  <p class="deployment-delete-error">{deploymentRetryError}</p>
-                {/if}
-                {#if deploymentDestroyError}
-                  <p class="deployment-delete-error">{deploymentDestroyError}</p>
-                {/if}
-                <ul class="deployment-list">
-                  {#each dashboardCards as deployment (deployment.deployment_id)}
-                    <!-- registryByBackend is named here, not read inside a helper: the registry answers after the
-                         cards are drawn, and Svelte redraws a card only when a value its markup names changes. -->
-                    {@const registryEntry = deployment.cardKind === 'live' ? registryEntryForDeployment(deployment, registryByBackend) : null}
-                    {@const visitUrl = deployment.cardKind === 'live' ? preferredVisitUrl(deployment, registryEntry) : null}
-                    {@const isDestroyCard = deployment.cardKind === 'destroying' || deployment.cardKind === 'destroyed' || deployment.cardKind === 'destroy_failed'}
-                    <li
-                      class="deployment-item"
-                      class:destroying={deployment.cardKind === 'destroying'}
-                      class:destroyed={deployment.cardKind === 'destroyed'}
-                      class:destroy-failed={deployment.cardKind === 'destroy_failed'}
-                    >
-                      <div class="deployment-info">
-                        <div class="deployment-title-row">
-                          <span class="deployment-name">{deployment.realm_name}</span>
-                          {#if deployment.cardKind === 'destroyed'}
-                            <span class="registry-badge destroyed">{$_('dashboard.destroyed_realm')}</span>
-                          {:else if deployment.cardKind === 'destroying'}
-                            <span class="registry-badge destroying">{$_('dashboard.destroying_live_realm')}</span>
-                          {:else if registryEntry && isRealmInSetup(registryEntry)}
-                            <span class="registry-badge pending">Setup in progress</span>
-                          {:else if registryEntry}
-                            <span class="registry-badge">{$_('dashboard.on_registry')}</span>
-                          {:else if deployment.raw_status === 'completed'}
-                            <span class="registry-badge pending">{$_('dashboard.registering_realm')}</span>
-                          {/if}
-                          {#if registryEntry?.unlisted === true}
-                            <span class="registry-badge unlisted" title={$_('dashboard.unlisted_hint')}>
-                              {$_('dashboard.unlisted')}
-                            </span>
-                          {/if}
-                        </div>
-                        <span class="deployment-meta subtle">
-                          {#if deployment.backend_canister_id}
-                            {deployment.backend_canister_id}
-                          {/if}
-                          {#if deployment.destroyed_at}
-                            · {$_('dashboard.destroyed_realm')} {formatDate(deployment.destroyed_at)}
-                          {:else if deployment.created_at}
-                            · {formatDate(deployment.created_at)}
-                          {/if}
-                        </span>
-                        {#if deployment.cardKind === 'live' && deployment.raw_status === 'completed' && deployment.backend_canister_id}
-                          <RealmSubnet canisterId={deployment.backend_canister_id} />
-                        {/if}
-                      </div>
-
-                      {#if isDestroyCard && deployment.destroyProgress}
-                        <DeploymentProgress
-                          progress={deployment.destroyProgress}
-                          variant={deployment.cardKind === 'destroying' ? 'full' : 'compact'}
-                          showSteps={deployment.cardKind === 'destroying'}
-                        />
-                      {:else}
-                        <DeploymentProgress
-                          progress={deployment.progress}
-                          variant={deployment.progress?.isActive ? 'full' : 'compact'}
-                          showSteps={deployment.progress?.isActive}
-                          jobId={deployment.deployment_id}
-                        />
-                      {/if}
-
-                      <div class="deployment-status-row">
-                        {#if deployment.cardKind === 'live' && deployment.deployment_id}
-                          <a href={deploymentJobUrl(deployment.deployment_id)} class="track-btn">
-                            {deployment.progress?.isActive ? 'Track deployment →' : 'View details →'}
-                          </a>
-                        {/if}
-                        {#if deployment.cardKind === 'live' && isFailedDeployment(deployment)}
-                          <a href={editDraftUrlForDeployment(deployment)} class="track-btn">Edit draft →</a>
-                          {#if deployment.progress?.isBlocked}
-                            <span class="deployment-meta subtle">
-                              Retry unavailable: this deployment is blocked on a platform
-                              permission the installer cannot grant itself.
-                            </span>
-                          {:else}
-                            <button
-                              type="button"
-                              class="track-btn"
-                              disabled={retryingDeploymentId === deployment.deployment_id}
-                              on:click={() => retryFailedDeploymentJob(deployment)}
-                            >
-                              {retryingDeploymentId === deployment.deployment_id
-                                ? 'Retrying…'
-                                : 'Retry deploy →'}
-                            </button>
-                          {/if}
-                          <button
-                            type="button"
-                            class="delete-deployment-btn"
-                            disabled={deletingDeploymentId === deployment.deployment_id}
-                            on:click={() => requestDeleteDeployment(deployment)}
-                          >
-                            {deletingDeploymentId === deployment.deployment_id
-                              ? $_('dashboard.removing_failed_job')
-                              : $_('dashboard.remove_failed_job')}
-                          </button>
-                        {/if}
-                        {#if deployment.cardKind === 'live' && deployment.raw_status === 'completed' && visitUrl && registryEntry && isRealmInSetup(registryEntry)}
-                          <a href={visitUrl} target="_blank" rel="noopener noreferrer" class="visit-btn">
-                            Continue setup →
-                          </a>
-                        {/if}
-                        {#if deployment.cardKind === 'live' && deployment.raw_status === 'completed' && visitUrl && (!registryEntry || !isRealmInSetup(registryEntry))}
-                          <a href={visitUrl} target="_blank" rel="noopener noreferrer" class="visit-btn">
-                            Visit Realm →
-                          </a>
-                        {/if}
-                        {#if deployment.cardKind === 'live' && deployment.raw_status === 'completed' && deploymentStage(deployment)}
-                          <span class="deployment-stage-badge">{stageLabel(deploymentStage(deployment))}</span>
-                        {/if}
-                        {#if deployment.cardKind === 'live' && canDestroyRealm(deployment, deploymentStage(deployment))}
-                          <button
-                            type="button"
-                            class="delete-deployment-btn"
-                            disabled={!!activeDestroys[deployment.deployment_id]}
-                            on:click={() => requestDestroyDeployment(deployment)}
-                          >
-                            {$_('dashboard.destroy_live_realm')}
-                          </button>
-                        {/if}
-                        {#if deployment.cardKind === 'destroyed'}
-                          <button
-                            type="button"
-                            class="delete-deployment-btn"
-                            disabled={dismissingDestroyedId === deployment.deployment_id}
-                            on:click={() => dismissDestroyedCard(deployment)}
-                          >
-                            {dismissingDestroyedId === deployment.deployment_id
-                              ? $_('dashboard.removing_destroyed_realm')
-                              : $_('dashboard.remove_destroyed_realm')}
-                          </button>
-                        {/if}
-                        {#if deployment.cardKind === 'destroy_failed'}
-                          <button
-                            type="button"
-                            class="delete-deployment-btn"
-                            on:click={() => retryDestroyDeployment(deployment)}
-                          >
-                            {$_('dashboard.destroy_failed_retry')}
-                          </button>
-                        {/if}
-                      </div>
-                      {#if deployment.cardKind === 'live' && deployment.earlier_deploy_count > 0}
-                        <div class="deployment-history">
-                          <button
-                            type="button"
-                            class="deployment-history-toggle"
-                            aria-expanded={expandedJobHistory[deployment.deployment_id] ? 'true' : 'false'}
-                            on:click={() => toggleJobHistory(deployment.deployment_id)}
-                          >
-                            {#if expandedJobHistory[deployment.deployment_id]}
-                              {$_('dashboard.hide_earlier_jobs')}
-                            {:else}
-                              + {deployment.earlier_deploy_count} earlier redeploy{deployment.earlier_deploy_count === 1 ? '' : 's'}
-                              · {$_('dashboard.show_earlier_jobs')}
-                            {/if}
-                          </button>
-                          {#if expandedJobHistory[deployment.deployment_id] && deployment.earlier_jobs?.length}
-                            <p class="deployment-history-heading">{$_('dashboard.earlier_jobs_heading')}</p>
-                            <ul class="deployment-history-list">
-                              {#each deployment.earlier_jobs as job (job.deployment_id)}
-                                <li class="deployment-history-item">
-                                  <a
-                                    href={deploymentJobUrl(job.deployment_id)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="deployment-history-link"
-                                  >
-                                    {job.deployment_id}
-                                  </a>
-                                  <span class="deployment-history-status">{jobHistoryStatusLabel(job.raw_status)}</span>
-                                  <span class="deployment-history-date">{formatDate(job.created_at)}</span>
-                                </li>
-                              {/each}
-                            </ul>
-                          {/if}
-                        </div>
-                      {/if}
-                      {#if deployment.deployment_id && deployment.cardKind === 'live'}
-                        <div class="deployment-id subtle">
-                          Job:
-                          <a
-                            href={deploymentJobUrl(deployment.deployment_id)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="deployment-id-link"
-                          >
-                            {deployment.deployment_id}
-                          </a>
-                        </div>
-                      {:else if deployment.deployment_id && deployment.cardKind === 'destroyed'}
-                        <div class="deployment-id subtle">Job: {deployment.deployment_id}</div>
-                      {/if}
-                    </li>
-                  {/each}
-                </ul>
-              </div>
-            {:else if !loadingDrafts && visibleDrafts.length === 0}
-              <div class="realms-group deployments-group">
-                <h3>{$_('dashboard.your_realms')}</h3>
-                <div class="empty-state compact">
-                  <p>{$_('dashboard.no_realms_yet')}</p>
-                </div>
-              </div>
+              </section>
             {/if}
 
+            <section class="realms-group">
+              <div class="realms-toolbar">
+                <h3>{$_('dashboard.your_realms')} <span class="count" role="status">{shownRows.length === realmRows.length ? realmRows.length || '' : `${shownRows.length} / ${realmRows.length}`}</span></h3>
+                {#if searchable}
+                  <input
+                    type="search"
+                    class="realm-search"
+                    bind:value={realmQuery}
+                    placeholder={$_('dashboard.search_realms')}
+                    aria-label={$_('dashboard.search_realms')}
+                  />
+                {/if}
+              </div>
+              {#if searchable}
+                <div class="realm-filters" role="group" aria-label={$_('dashboard.filter_label')}>
+                  {#each realmFilters as { id, count } (id)}
+                    <button type="button" class="filter-chip" aria-pressed={realmFilter === id} on:click={() => (realmFilter = id)}>
+                      {$_(`dashboard.filter_${id}`)} <span class="count">{count}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+              {#each [deploymentDeleteError, deploymentRetryError, deploymentDestroyError].filter(Boolean) as error}
+                <p class="deployment-delete-error" role="alert">{error}</p>
+              {/each}
+
+              {#if realmRows.length === 0}
+                {#if loadingDeployments}
+                  <div class="loading-placeholder"></div>
+                {:else}
+                  <div class="empty-state compact"><p>{$_('dashboard.no_realms_yet')}</p></div>
+                {/if}
+              {:else if shownRows.length === 0}
+                <div class="empty-state compact"><p>{$_('dashboard.no_realms_match')}</p></div>
+              {/if}
+              <ul class="realm-rows">
+                {#each shownRows as { card, entry, done, status, visitUrl } (card.deployment_id)}
+                  {@const live = card.cardKind === 'live'}
+                  {@const failed = live && isFailedDeployment(card)}
+                  {@const stage = done ? deploymentRealmStages[card.deployment_id] : null}
+                  {@const inSetup = !!entry && isRealmInSetup(entry)}
+                  {@const destroyable = live && canDestroyRealm(card, stage)}
+                  {@const progress = card.destroyProgress || card.progress}
+                  <li class="realm-row" class:destroyed={card.cardKind === 'destroyed'}>
+                    <div class="row-main">
+                      <div class="row-info">
+                        <div class="row-title">
+                          <span class="row-name">{card.realm_name}</span>
+                          <span class="status-pill {status.group}">{$_(status.label)}</span>
+                        </div>
+                        <span class="row-meta">
+                          <span title={formatDate(card.destroyed_at || card.created_at)}>{formatDay(card.destroyed_at || card.created_at, $locale)}</span>
+                          {#if stage}· {stageLabel(stage)} stage{/if}
+                          {#if entry?.unlisted === true}· <span class="hint" title={$_('dashboard.unlisted_hint')}>{$_('dashboard.unlisted')}</span>{/if}
+                          {#if live && card.earlier_deploy_count > 0}
+                            · <button
+                              type="button"
+                              class="deployment-history-toggle"
+                              title={$_(expandedJobHistory[card.deployment_id] ? 'dashboard.hide_earlier_jobs' : 'dashboard.show_earlier_jobs')}
+                              aria-expanded={!!expandedJobHistory[card.deployment_id]}
+                              on:click={() => toggleJobHistory(card.deployment_id)}
+                            >{card.earlier_deploy_count} earlier redeploy{card.earlier_deploy_count === 1 ? '' : 's'}</button>
+                          {/if}
+                        </span>
+                      </div>
+
+                      <div class="row-actions">
+                        {#if visitUrl}
+                          <a href={visitUrl} target="_blank" rel="noopener noreferrer" class="visit-btn row-btn" class:primary={inSetup}>
+                            {inSetup ? 'Continue setup →' : 'Visit Realm →'}
+                          </a>
+                        {:else if failed && !card.progress?.isBlocked}
+                          <button type="button" class="row-btn" disabled={retryingDeploymentId === card.deployment_id} on:click={() => retryFailedDeploymentJob(card)}>
+                            {retryingDeploymentId === card.deployment_id ? 'Retrying…' : 'Retry deploy'}
+                          </button>
+                        {:else if card.cardKind === 'destroy_failed'}
+                          <button type="button" class="row-btn" on:click={() => retryDestroyDeployment(card)}>{$_('dashboard.destroy_failed_retry')}</button>
+                        {:else if card.cardKind === 'destroyed'}
+                          <button type="button" class="row-link" disabled={dismissingDestroyedId === card.deployment_id} on:click={() => dismissDestroyedCard(card)}>
+                            {$_('dashboard.remove_destroyed_realm')}
+                          </button>
+                        {/if}
+                        {#if live}
+                          <a href={deploymentJobUrl(card.deployment_id)} class="track-btn row-link">
+                            {card.progress?.isActive ? 'Track deployment →' : 'View details →'}
+                          </a>
+                        {/if}
+                        {#if failed || destroyable}
+                          <details class="row-menu" on:focusout={closeLeftMenu}>
+                            <summary aria-label="{$_('dashboard.more_actions')}: {card.realm_name}">⋯</summary>
+                            <div class="row-menu-items">
+                              {#if failed}
+                                <a href={editDraftUrlForDeployment(card)}>Edit draft</a>
+                                <button type="button" class="delete-deployment-btn" disabled={deletingDeploymentId === card.deployment_id} on:click={() => requestDeleteDeployment(card)}>
+                                  {$_('dashboard.remove_failed_job')}
+                                </button>
+                              {:else}
+                                <button type="button" class="delete-deployment-btn" disabled={!!activeDestroys[card.deployment_id]} on:click={() => requestDestroyDeployment(card)}>
+                                  {$_('dashboard.destroy_live_realm')}
+                                </button>
+                              {/if}
+                            </div>
+                          </details>
+                        {:else}
+                          <span class="row-menu-space"></span>
+                        {/if}
+                      </div>
+                    </div>
+
+                    {#if progress?.isFailed}
+                      {#if progress.error}<p class="row-error">{progress.error}</p>{/if}
+                    {:else if progress && !progress.isComplete}
+                      <DeploymentProgress
+                        progress={{ ...progress, backendCanisterId: '', frontendCanisterId: '' }}
+                        variant={card.cardKind === 'destroying' ? 'full' : 'compact'}
+                        jobId={card.destroyProgress ? '' : card.deployment_id}
+                      />
+                    {/if}
+                    {#if !live}
+                      <p class="row-meta row-ids">
+                        {#if card.backend_canister_id}Backend: {card.backend_canister_id} · {/if}Job: {card.deployment_id}
+                      </p>
+                    {/if}
+                    {#if failed && card.progress?.isBlocked}
+                      <p class="row-meta">
+                        Retry unavailable: this deployment is blocked on a platform permission the installer cannot grant itself.
+                      </p>
+                    {/if}
+                    {#if expandedJobHistory[card.deployment_id] && card.earlier_jobs?.length}
+                      <ul class="deployment-history-list">
+                        {#each card.earlier_jobs as job (job.deployment_id)}
+                          <li class="deployment-history-item">
+                            <a href={deploymentJobUrl(job.deployment_id)} class="deployment-history-link">{job.deployment_id}</a>
+                            <span class="deployment-history-status">{jobHistoryStatusLabel(job.raw_status)}</span>
+                            <span class="deployment-history-date">{formatDate(job.created_at)}</span>
+                          </li>
+                        {/each}
+                      </ul>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            </section>
           </div>
 
         {:else if activeTab === 'connect'}
@@ -1317,20 +1257,26 @@
     color: #171717;
   }
 
+  .title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
   .dashboard-header h1 {
     font-size: 2rem;
     font-weight: 700;
     color: #171717;
-    margin: 0 0 1rem 0;
+    margin: 0;
   }
 
   .principal-display {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    background: #F5F5F5;
-    padding: 0.75rem 1rem;
-    border-radius: 0.5rem;
     font-family: monospace;
     font-size: 0.75rem;
     color: #525252;
@@ -1341,6 +1287,21 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .copy-btn {
+    flex-shrink: 0;
+    padding: 0.125rem 0.5rem;
+    border: 1px solid #D4D4D4;
+    border-radius: 0.375rem;
+    background: #FFFFFF;
+    color: #525252;
+    font-size: 0.75rem;
+    cursor: pointer;
+  }
+
+  .copy-btn:hover {
+    background: #F5F5F5;
   }
 
   .loading-container {
@@ -1787,13 +1748,6 @@
 
   /* History Section */
   .history-section h3,
-  .deployments-summary {
-    display: block;
-    margin-top: 0.25rem;
-    font-size: 0.8125rem;
-    font-weight: 400;
-  }
-
   .realms-group h3 {
     font-size: 1rem;
     font-weight: 600;
@@ -1824,8 +1778,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    margin-top: 1rem;
-    padding: 0.75rem 1.5rem;
+    padding: 0.625rem 1.25rem;
     background: #171717;
     color: #FFFFFF;
     border-radius: 0.5rem;
@@ -1887,12 +1840,6 @@
   }
 
   /* Realms Section */
-  .create-realm-header {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 1.5rem;
-  }
-
   .realms-group {
     margin-bottom: 2rem;
   }
@@ -1901,266 +1848,306 @@
     margin-bottom: 0;
   }
 
-  /* Deployments Section */
-  .drafts-group {
-    background: #FFFBEB;
-    border: 1px solid #FDE68A;
-    border-radius: 0.75rem;
-    padding: 1rem;
-    margin-bottom: 1rem;
+  .count {
+    font-weight: 500;
+    color: #737373;
   }
 
-  .draft-list {
+  .realms-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .realms-toolbar h3 {
+    margin: 0;
+  }
+
+  .realm-search {
+    flex: 0 1 18rem;
+    min-width: 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #D4D4D4;
+    border-radius: 0.5rem;
+    font: inherit;
+    font-size: 0.875rem;
+  }
+
+  .realm-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .filter-chip {
+    padding: 0.25rem 0.75rem;
+    border: 1px solid #E5E5E5;
+    border-radius: 999px;
+    background: #FFFFFF;
+    color: #525252;
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+
+  .filter-chip:hover {
+    border-color: #A3A3A3;
+  }
+
+  .filter-chip[aria-pressed='true'] {
+    background: #171717;
+    border-color: #171717;
+    color: #FFFFFF;
+  }
+
+  .filter-chip[aria-pressed='true'] .count {
+    color: #D4D4D4;
+  }
+
+  .empty-state.compact {
+    padding: 1.5rem 0;
+  }
+
+  .realm-rows {
     list-style: none;
     padding: 0;
     margin: 0;
   }
 
-  .draft-item {
+  .realm-row {
     display: flex;
-    justify-content: space-between;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.875rem 0;
+    border-top: 1px solid #E5E5E5;
+  }
+
+  .realm-row.destroyed .row-name {
+    color: #737373;
+  }
+
+  .row-main,
+  .row-actions {
+    display: flex;
     align-items: center;
-    gap: 1rem;
-    padding: 0.875rem 1rem;
-    background: #FFFFFF;
-    border-radius: 0.5rem;
-    margin-bottom: 0.5rem;
-    border: 1px solid #E5E5E5;
+    gap: 0.75rem;
   }
 
-  .draft-item:last-child {
-    margin-bottom: 0;
+  .row-main {
+    justify-content: space-between;
   }
 
-  .draft-info {
+  .row-actions {
+    flex-shrink: 0;
+  }
+
+  .row-info {
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
     min-width: 0;
   }
 
-  .draft-name {
-    font-weight: 600;
-    color: #171717;
+  .row-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
   }
 
-  .draft-meta {
+  .row-name {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #171717;
+    overflow-wrap: anywhere;
+  }
+
+  .row-meta {
+    margin: 0;
     font-size: 0.8125rem;
     color: #737373;
   }
 
-  .draft-actions {
-    display: flex;
-    gap: 0.5rem;
-    flex-shrink: 0;
+  .row-ids {
+    overflow-wrap: anywhere;
   }
 
-  .empty-state.compact {
-    padding: 1rem 0;
-  }
-
-  .empty-state.compact p {
+  .row-error {
     margin: 0;
-    color: #737373;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
+    color: #B91C1C;
+    overflow-wrap: anywhere;
   }
 
-  .deployments-group {
-    background: #F0FDF4;
-    border: 1px solid #BBF7D0;
-    border-radius: 0.75rem;
-    padding: 1rem;
+  .hint {
+    cursor: help;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
   }
 
-  .deployment-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-
-  .deployment-item {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding: 1rem;
-    background: #FFFFFF;
-    border-radius: 0.5rem;
-    margin-bottom: 0.5rem;
-    border: 1px solid #E5E5E5;
-  }
-
-  .deployment-item:last-child {
-    margin-bottom: 0;
-  }
-
-  .deployment-item.destroying {
-    border-color: #fdba74;
-    background: #fffaf5;
-  }
-
-  .deployment-item.destroyed {
-    border-color: #d4d4d4;
-    background: #fafafa;
-    opacity: 0.92;
-  }
-
-  .deployment-item.destroy-failed {
-    border-color: #fecaca;
-    background: #fef2f2;
-  }
-
-  .deployment-info {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    margin-bottom: 0.75rem;
-  }
-
-  .deployment-title-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .deployment-name {
-    font-weight: 600;
-    color: #171717;
-    font-size: 1.0625rem;
-  }
-
-  .deployment-meta {
-    font-size: 0.75rem;
-    font-family: ui-monospace, monospace;
-    word-break: break-all;
-  }
-
-  .registry-badge {
-    display: inline-block;
+  .status-pill {
     padding: 0.125rem 0.5rem;
     border-radius: 999px;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+    white-space: nowrap;
+    background: #F5F5F5;
+    color: #525252;
+  }
+
+  .status-pill.live {
+    background: #DCFCE7;
+    color: #166534;
+  }
+
+  .status-pill.setup {
+    background: #FEF3C7;
+    color: #92400E;
+  }
+
+  .status-pill.progress {
     background: #DBEAFE;
     color: #1D4ED8;
   }
 
-  .registry-badge.unlisted {
-    background: #f3f4f6;
-    color: #4b5563;
-    border: 1px solid #d1d5db;
-  }
-  .registry-badge.pending {
-    background: #F5F5F5;
-    color: #737373;
+  .status-pill.failed {
+    background: #FEE2E2;
+    color: #B91C1C;
   }
 
-  .registry-badge.destroying {
-    background: #ffedd5;
-    color: #c2410c;
-  }
-
-  .registry-badge.destroyed {
-    background: #e5e5e5;
-    color: #525252;
-  }
-
-  .deployment-status-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-  }
-
-  .visit-btn,
-  .track-btn {
-    font-size: 0.75rem;
-    color: #2563EB;
+  .row-btn {
+    padding: 0.4375rem 0.75rem;
+    border: 1px solid #D4D4D4;
+    border-radius: 0.5rem;
+    background: #FFFFFF;
+    color: #171717;
+    font-size: 0.8125rem;
+    font-weight: 600;
     text-decoration: none;
-    font-weight: 500;
-  }
-
-  .visit-btn:hover,
-  .track-btn:hover {
-    text-decoration: underline;
-  }
-
-  .delete-deployment-btn {
-    font-size: 0.75rem;
-    color: #b91c1c;
-    background: none;
-    border: none;
-    padding: 0;
-    font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
   }
 
-  .delete-deployment-btn:hover:not(:disabled) {
+  .row-btn:hover {
+    background: #F5F5F5;
+  }
+
+  .row-btn.primary {
+    background: #171717;
+    border-color: #171717;
+    color: #FFFFFF;
+  }
+
+  .row-btn.primary:hover {
+    background: #404040;
+  }
+
+  .row-link {
+    padding: 0;
+    border: none;
+    background: none;
+    color: #525252;
+    font-size: 0.8125rem;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .row-link:hover {
+    color: #171717;
     text-decoration: underline;
   }
 
-  .delete-deployment-btn:disabled {
+  .row-btn:disabled,
+  .row-link:disabled,
+  .row-menu-items button:disabled {
     opacity: 0.6;
     cursor: not-allowed;
   }
 
-  .deployment-stage-badge {
-    font-size: 0.6875rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #0e7490;
-    background: rgba(6, 182, 212, 0.14);
-    padding: 0.125rem 0.5rem;
-    border-radius: 999px;
+  .row-menu {
+    position: relative;
+  }
+
+  .row-menu summary,
+  .row-menu-space {
+    display: block;
+    width: 2rem;
+    line-height: 2rem;
+    text-align: center;
+  }
+
+  .row-menu summary {
+    border-radius: 0.5rem;
+    color: #525252;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .row-menu summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .row-menu summary:hover,
+  .row-menu[open] summary {
+    background: #F5F5F5;
+  }
+
+  .row-menu-items {
+    position: absolute;
+    right: 0;
+    z-index: 10;
+    min-width: 11rem;
+    margin-top: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid #E5E5E5;
+    border-radius: 0.5rem;
+    background: #FFFFFF;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  }
+
+  .row-menu-items > * {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: none;
+    border-radius: 0.375rem;
+    background: none;
+    color: #171717;
+    font: inherit;
+    font-size: 0.8125rem;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .row-menu-items > *:hover {
+    background: #F5F5F5;
+  }
+
+  .row-menu-items .delete-deployment-btn,
+  .deployment-delete-error {
+    color: #B91C1C;
   }
 
   .deployment-delete-error {
     margin: 0 0 0.75rem;
     font-size: 0.8125rem;
-    color: #b91c1c;
-  }
-
-  .deployment-id {
-    font-size: 0.75rem;
-    color: #737373;
-  }
-
-  .deployment-id.subtle {
-    margin-top: 0.35rem;
-    font-family: ui-monospace, monospace;
-  }
-
-  .deployment-history {
-    margin-top: 0.5rem;
   }
 
   .deployment-history-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
     padding: 0;
     border: none;
     background: none;
-    font-size: 0.75rem;
-    color: #525252;
-    cursor: pointer;
-    text-align: left;
-  }
-
-  .deployment-history-toggle:hover {
-    color: #171717;
+    color: inherit;
+    font: inherit;
     text-decoration: underline;
-  }
-
-  .deployment-history-heading {
-    margin: 0.5rem 0 0.35rem;
-    font-size: 0.6875rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #737373;
+    text-underline-offset: 2px;
+    cursor: pointer;
   }
 
   .deployment-history-list {
@@ -2210,16 +2197,6 @@
     font-size: 0.6875rem;
   }
 
-  .deployment-id-link {
-    color: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  .deployment-id-link:hover {
-    color: #2563EB;
-  }
-
   /* Responsive */
   @media (max-width: 768px) {
     .dashboard-page {
@@ -2236,6 +2213,20 @@
 
     .tab-content {
       padding: 1rem;
+    }
+
+    .row-main {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .row-menu,
+    .row-menu-space {
+      margin-left: auto;
+    }
+
+    .realm-search {
+      flex-basis: 100%;
     }
 
     .topup-section {
