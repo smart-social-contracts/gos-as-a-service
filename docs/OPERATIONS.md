@@ -71,11 +71,17 @@ The e2e corpus' `dynamic-stands` orchestra runs exactly this shape.
 
 `casals up` stops on a site that is already built, so there these parts of the sheet are applied by hand, in this order:
 
-1. The stand `test-money` (its ledger and its page) and the domain in `test_money_url`.
-2. The portal's file `/.well-known/ii-alternative-origins`, which keeps a person's principal the same on both pages.
-3. The installer's `configure` with `shared_tokens`: from then on new realms get test money and no real token.
+1. `casals upgrade casals.json --wasm token-ledger --content frontend/test-money/<version>` uploads both, though no
+   canister runs them yet.
+2. The stand `test-money` as the sheet has it: the ledger with its `install_arg`, and the page with its `content` and its
+   `/canister_ids.js`. Then the DNS record of `test_money_url`.
+3. The portal's `files`: **all of the sheet's**, not only the new `/.well-known/ii-alternative-origins`. Casals replaces
+   the whole set, so a file left out is deleted, and without `/canister_ids.js` the portal stops working. Then deploy the
+   portal's content.
+4. The installer's `configure` with `shared_tokens`: from then on new realms get test money and no real token.
 
-A realm made before keeps its tokens. It takes these with `realm_configure_tokens` and `shared_tokens_json`.
+A realm made before keeps its tokens. It takes these with `realm_configure_tokens` and `shared_tokens_json`. In a
+federation the capital takes them and passes them on; do that before a realm with test money joins it as a quarter.
 
 ## What happens when a realm is deployed
 
