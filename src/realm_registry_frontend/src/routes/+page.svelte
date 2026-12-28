@@ -47,6 +47,7 @@
   let isLoggedIn = false;
   let userPrincipal = null;
   let authLoading = true;
+  let left = false;
 
   let commitHash = '';
   let commitDatetime = '';
@@ -193,7 +194,7 @@
     if (result?.principal) {
       isLoggedIn = true;
       userPrincipal = result.principal;
-      await goto('/my-dashboard');
+      if (!left) await goto('/my-dashboard');
     }
   }
 
@@ -212,7 +213,7 @@
     authLoading = session.loading;
   }
 
-  onMount(async () => {
+  onMount(() => {
     if (!browser) return;
 
     const layoutMq = window.matchMedia('(min-width: 768px)');
@@ -223,7 +224,18 @@
     layoutMq.addEventListener('change', syncLayout);
 
     window.addEventListener('keydown', handleKeydown);
+    void loadPage();
 
+    return () => {
+      left = true;
+      if (pageOverlayFadeTimer) clearTimeout(pageOverlayFadeTimer);
+      layoutMq.removeEventListener('change', syncLayout);
+      window.removeEventListener('keydown', handleKeydown);
+      clearTimeout(searchDebounceTimer);
+    };
+  });
+
+  async function loadPage() {
     const { backend: b } = await import('$lib/canisters');
     backend = b;
     await loadRealms();
@@ -260,14 +272,7 @@
     }
 
     await syncAuthState();
-
-    return () => {
-      if (pageOverlayFadeTimer) clearTimeout(pageOverlayFadeTimer);
-      layoutMq.removeEventListener('change', syncLayout);
-      window.removeEventListener('keydown', handleKeydown);
-      clearTimeout(searchDebounceTimer);
-    };
-  });
+  }
 </script>
 
 <svelte:head>

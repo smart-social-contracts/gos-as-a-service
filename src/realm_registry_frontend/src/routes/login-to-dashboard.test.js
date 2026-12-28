@@ -18,22 +18,16 @@ const mockModules = {
     import { readable, writable } from 'svelte/store';
     export const _ = readable((key) => key);
     export const locale = writable('en');`,
-  // Node resolves bare `svelte` to its server build, where onMount never runs.
-  svelte: `export { onMount, onDestroy, beforeUpdate, afterUpdate, tick, createEventDispatcher } from 'svelte/internal';`,
+  svelte: `export { onMount, tick, createEventDispatcher } from 'svelte/internal';`,
   '$lib/i18n': 'export const supportedLocales = []; export function setLocale() {}',
   '$lib/auth.js': `
-    const { session, signIn } = globalThis.globeMock;
-    export const login = async () => ({ principal: signIn });
-    export const ensureTestAuth = async () => null;
+    const { session, signIns } = globalThis.globeMock;
+    export const login = () => new Promise((resolve) => signIns.push((principal) => resolve({ principal })));
     export const isAuthenticated = async () => !!session;
-    export const getPrincipal = async () => session;
-    export const getTestIdentityIndex = () => null;`,
+    export const getPrincipal = async () => session;`,
   '$lib/config.js': 'export const getTestModeIIBypass = () => false;',
   '$lib/canisters': 'export const backend = {};',
-  '$lib/globe/listings.js': `
-    export const fetchListings = async () => ({ realms: [], unlisted: 0 });
-    export const fetchListingDetails = async () => ({});
-    export const zoneDataFromDetails = () => ({});`,
+  '$lib/globe/listings.js': `export const fetchListings = async () => ({ realms: [], unlisted: 0 });`,
 };
 
 const aliases = [
@@ -57,16 +51,13 @@ const plugin = {
   },
 };
 
-/** Opens the globe with the stored `session`; signing in answers `signIn`. Returns its document and the pages visited. */
-async function openGlobe(t, { session = null, signIn = null }) {
+async function openGlobe(t, session = null) {
   const window = new Window({ url: 'https://gos.earth/' });
-  const names = ['window', 'document', 'navigator', 'requestAnimationFrame'];
-  const saved = names.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
-  for (const name of names) {
-    Object.defineProperty(globalThis, name, { value: window[name], configurable: true, writable: true });
-  }
+  const saved = ['window', 'document'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  Object.assign(globalThis, { window, document: window.document });
   const visited = [];
-  globalThis.globeMock = { session, signIn, visited };
+  const signIns = [];
+  globalThis.globeMock = { session, signIns, visited };
   const server = await createServer({
     configFile: false,
     root: frontendRoot,
@@ -78,8 +69,12 @@ async function openGlobe(t, { session = null, signIn = null }) {
     plugins: [plugin],
   });
   let page = null;
-  t.after(async () => {
+  const leave = () => {
     page?.$destroy();
+    page = null;
+  };
+  t.after(async () => {
+    leave();
     await server.close();
     await window.happyDOM.close();
     delete globalThis.globeMock;
@@ -90,32 +85,56 @@ async function openGlobe(t, { session = null, signIn = null }) {
   });
   const { default: Page } = await server.ssrLoadModule('/src/routes/+page.svelte');
   page = new Page({ target: window.document.body });
-  const accountButton = () => window.document.querySelector('.header-right button[aria-expanded]');
-  await waitFor(accountButton);
-  accountButton().click();
-  await waitFor(() => window.document.querySelector('.auth-menu'));
-  return { menu: window.document.querySelector('.auth-menu'), visited };
+  const find = (selector) => window.document.querySelector(selector);
+  await waitFor(() => find('.auth-btn'));
+  find('.auth-btn').click();
+  await waitFor(() => find('.auth-menu'));
+  return { window, find, visited, signIns, leave };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 test('signing in on the globe opens My Dashboard', async (t) => {
-  const { menu, visited } = await openGlobe(t, { signIn: MEMBER });
-  menu.querySelector('.menu-option-primary').click();
+  const { find, visited, signIns } = await openGlobe(t);
+  find('.menu-option-primary').click();
+  assert.equal(signIns.length, 1, "Internet Identity opens in the click's own tick");
+  signIns[0](MEMBER);
   await waitFor(() => visited.length);
   assert.deepEqual(visited, ['/my-dashboard']);
 });
 
 test('a sign-in that was cancelled stays on the globe', async (t) => {
-  const { menu, visited } = await openGlobe(t, {});
-  menu.querySelector('.menu-option-primary').click();
+  const { find, visited, signIns } = await openGlobe(t);
+  find('.menu-option-primary').click();
+  signIns[0](null);
   await settle();
   assert.deepEqual(visited, []);
 });
 
 test('opening the globe already signed in stays on the globe', async (t) => {
-  const { menu, visited } = await openGlobe(t, { session: MEMBER });
+  const { find, visited } = await openGlobe(t, MEMBER);
   await settle();
-  assert.ok(menu.querySelector('a[href="/my-dashboard"]'));
+  assert.ok(find('.auth-menu a[href="/my-dashboard"]'));
   assert.deepEqual(visited, []);
+});
+
+test('a sign-in that ends after leaving the globe does not move the visitor', async (t) => {
+  const { find, visited, signIns, leave } = await openGlobe(t);
+  find('.menu-option-primary').click();
+  leave();
+  signIns[0](MEMBER);
+  await settle();
+  assert.deepEqual(visited, []);
+});
+
+test('the globe\'s "/" shortcut ends with the page', async (t) => {
+  const { window, leave } = await openGlobe(t);
+  const typeSlash = () => {
+    const event = new window.KeyboardEvent('keydown', { key: '/', cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  assert.equal(typeSlash(), true);
+  leave();
+  assert.equal(typeSlash(), false);
 });
