@@ -86,7 +86,7 @@
     newToken = '';
     try {
       const body = { label: label.trim() };
-      // Every token ends: the days asked for, else 30 (the server caps them).
+      // Every token ends: the days asked for, else 30 (at most 365).
       body.ttl_days = tokenTtlDays(ttlDays);
 
       const res = await postProven('mint', '/api/mcp/tokens', body);

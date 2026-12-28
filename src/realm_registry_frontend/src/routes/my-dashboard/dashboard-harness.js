@@ -36,7 +36,8 @@ const mockModules = {
     export async function getIdentity() { return globalThis.dashboardMock.identity; }`,
   '$lib/read-state-proof.js': `
     export async function proveChallenge(_, url) {
-      return { nonce: new URL(url).searchParams.get('operation'), proof: 'proof' };
+      const { origin, searchParams } = new URL(url);
+      return { nonce: searchParams.get('operation'), proof: origin };
     }`,
   '$lib/canisters.js': `
     export const backend = new Proxy({}, {

@@ -56,11 +56,13 @@ test('a new token comes from the server of the link, and takes the place of the 
 
   const api = find('.link-card code').textContent.replace(/\/mcp$/, '/api/mcp/tokens');
   const mint = calls.find((c) => c.nonce === 'mint');
-  assert.deepEqual(mint, { url: api, nonce: 'mint', proof: 'proof', label: 'My agent', ttl_days: 7 });
+  assert.deepEqual(mint, { url: api, nonce: 'mint', proof: new URL(api).origin, label: 'My agent', ttl_days: 7 });
   assert.equal(calls[0].url, `${api}/list`);
   assert.equal(find('.token-reveal code').textContent, TOKEN);
   assert.equal(has('.generate-card'), false);
+  assert.equal(find('.panel').getAttribute('tabindex'), '-1');
   assert.ok(document.activeElement === find('.panel'), 'the focus is not on the new token');
+  find('.token-reveal .primary-btn').focus();
   assert.doesNotMatch(find('.token-item').textContent, /full/);
 
   find('.token-reveal .copy-btn').click();
@@ -70,6 +72,8 @@ test('a new token comes from the server of the link, and takes the place of the 
   button('connectClaude.done').click();
   await waitFor(() => has('.generate-card'));
   assert.equal(has('.token-reveal'), false);
+  await waitFor(() => document.activeElement === find('.panel'));
+  assert.ok(document.activeElement === find('.panel'), 'the focus is not on the form');
   assert.equal(find('.generate-card input[type="number"]').value, '30');
 
   button('connectClaude.revoke_btn').click();
