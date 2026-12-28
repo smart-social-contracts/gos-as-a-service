@@ -81,4 +81,8 @@
     cursor: pointer;
   }
   button:hover { background: #e5e7eb; }
+  @media (min-width: 1024px) {
+    .environment-bars { display: flex; }
+    .environment-bar { flex: 1; }
+  }
 </style>

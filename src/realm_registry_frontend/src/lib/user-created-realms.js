@@ -81,9 +81,10 @@ export function backendIdsFromDeployments(deployments, principalText) {
 /**
  * @param {string} principalText
  * @param {object[]} [deployments] - optional preloaded deployment rows
+ * @param {object[]} [previous] - the last answer: a realm that cannot be read now keeps its row from it
  * @returns {Promise<object[]>}
  */
-export async function fetchCreatedRealmsForUser(principalText, deployments = null) {
+export async function fetchCreatedRealmsForUser(principalText, deployments = null, previous = []) {
   if (!principalText) return [];
 
   const { backend } = await import('$lib/canisters.js');
@@ -104,7 +105,7 @@ export async function fetchCreatedRealmsForUser(principalText, deployments = nul
   }
 
   const found = new Map();
-  for (const realmId of realmIds) {
+  await Promise.all([...realmIds].map(async (realmId) => {
     try {
       const result = await backend.get_realm(realmId);
       if (result?.Ok) {
@@ -112,9 +113,10 @@ export async function fetchCreatedRealmsForUser(principalText, deployments = nul
         found.set(row.id, row);
       }
     } catch {
-      /* skip missing ids */
+      const row = previous.find((realm) => realm.id === realmId);
+      if (row) found.set(realmId, row);
     }
-  }
+  }));
 
   return [...found.values()].sort((a, b) =>
     (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }),
