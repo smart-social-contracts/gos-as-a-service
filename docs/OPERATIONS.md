@@ -155,15 +155,23 @@ icp canister call "$REGISTRY_BACKEND" get_runtime_flags '()' -n ic --query     #
 visitor's next page load, or the portal's own (`src/realm_registry_frontend/src/lib/legal/terms.md` and `privacy.md`)
 until they set one. Realms and the marketplace link to these pages. Each site has its own registry, so its own texts.
 
-1. Copy the current text: the `.md` file, or `get_legal_text '("{\"doc\": \"terms\"}")'` once one was set.
-2. Change it. It is plain text of at most 60,000 bytes: `# ` and the title on the first line, `## ` before a heading,
-   `> ` before a notice, and each other line a paragraph. Links and bold are not drawn.
-3. Paste the whole text, with no JSON or quotes, as the argument of `set_terms` or `set_privacy`: on Casals' `/commanders`,
-   or through the committee, both as for the Alpha message.
+1. The first time on a site, set the `.md` file unchanged, as version 1: the versions the page lists start with what
+   you set, so the text that applied until then would be missing.
+2. Change the text, in a file you keep. It is plain text of at most 60,000 bytes: `# ` and the title on the first line and
+   nowhere else, `## ` before a heading, `> ` before a notice (all are shown under the title), and each other line a
+   paragraph. Links, bold and `### ` are not drawn.
+3. Set it with `set_terms` or `set_privacy`. On Casals' `/commanders`, as for the Alpha message, paste the whole text, with
+   no JSON or quotes. Through the committee, let Python quote the file for the command:
 
-Every version stays, with its date, at `/terms?version=1` and so on; `?version=0` is the portal's own. To undo a change,
-paste the earlier text again. On staging and the demo, the text you set also replaces the demo's own additions
-(`lib/legal/demo.js`), so include them.
+```sh
+text=$(python3 -c 'import json, sys; print(json.dumps(sys.stdin.read(), ensure_ascii=False))' < terms.md)
+icp canister call "$GAAS_MULTISIG" propose \
+  "(variant { CallCanister = record { canister = principal \"<realm-registry-backend>\"; method = \"set_terms\"; arg_json = $text } }, null)" \
+  -n ic --identity <operator identity>
+```
+
+Every version stays, with its date, at `/terms?version=1` and so on. To undo a change, set the earlier text again. On
+staging and the demo, the text you set also replaces the demo's own additions (`lib/legal/demo.js`), so include them.
 
 ## Checks
 

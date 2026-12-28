@@ -1,12 +1,13 @@
 /**
- * Mounts the real My Dashboard page in a DOM (happy-dom), with its canisters mocked, for the tests of what its cards
- * show. Vite (already a dev dependency) resolves `$lib` and the mocks; Svelte's compiler builds the browser version of
+ * Mounts a real page of the portal in a DOM (happy-dom), with its canisters mocked, for the tests of what My Dashboard's
+ * cards and the legal pages show. Vite (already a dev dependency) resolves `$lib` and the mocks; Svelte's compiler builds the browser version of
  * each component.
  */
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Window } from 'happy-dom';
 import { compile, preprocess } from 'svelte/compiler';
+import { writable } from 'svelte/store';
 import { createServer } from 'vite';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -20,9 +21,7 @@ export const PORTAL = 'https://staging.gos.earth';
 const mockModules = {
   '$app/environment': 'export const browser = true; export const building = false; export const dev = false;',
   '$app/navigation': 'export async function goto() {}',
-  '$app/stores': `
-    import { readable } from 'svelte/store';
-    export const page = readable({ url: new URL('${PORTAL}/my-dashboard'), params: {} });`,
+  '$app/stores': 'export const page = globalThis.dashboardMock.page;',
   'svelte-i18n': `
     import { readable, writable } from 'svelte/store';
     export const _ = readable((key) => key);
@@ -94,12 +93,18 @@ export async function waitFor(check, timeoutMs = 3000) {
   }
 }
 
+/** My Dashboard's window, drawn from the installer's `jobs`. */
+export const mountDashboard = async (t, mock) => (await mountPage(t, '/my-dashboard', mock)).window;
+
 /**
- * The page, drawn from the installer's `jobs`; `call(method, args)` answers the registry's calls.
- * @returns {Promise<Window>} the page's window
+ * The page at `address`; `call(method, args)` answers the registry's calls.
+ * @returns {Promise<{ window: Window, visit: (address: string) => void }>} the page's window, and what a link to
+ *   another address of the same page does.
  */
-export async function mountDashboard(t, { jobs, call }) {
-  const window = new Window({ url: `${PORTAL}/my-dashboard` });
+export async function mountPage(t, address, { jobs = [], call }) {
+  const at = (to) => ({ url: new URL(to, PORTAL), params: {} });
+  const current = writable(at(address));
+  const window = new Window({ url: at(address).url.href });
   const globals = ['window', 'document', 'localStorage', 'sessionStorage', 'navigator', 'requestAnimationFrame'];
   const saved = Object.fromEntries(globals.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   for (const name of globals) {
@@ -107,7 +112,7 @@ export async function mountDashboard(t, { jobs, call }) {
   }
   const quiet = { error: console.error, warn: console.warn };
   console.error = console.warn = () => {};
-  globalThis.dashboardMock = { jobs, call };
+  globalThis.dashboardMock = { jobs, call, page: current };
 
   const server = await createServer({
     configFile: false,
@@ -134,7 +139,7 @@ export async function mountDashboard(t, { jobs, call }) {
     }
   });
 
-  const { default: Page } = await server.ssrLoadModule('/src/routes/my-dashboard/+page.svelte');
+  const { default: Page } = await server.ssrLoadModule(`/src/routes${at(address).url.pathname}/+page.svelte`);
   page = new Page({ target: window.document.body });
-  return window;
+  return { window, visit: (to) => current.set(at(to)) };
 }

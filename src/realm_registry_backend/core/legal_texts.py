@@ -2,7 +2,8 @@
 
 A controller sets one with ``set_terms`` or ``set_privacy``, and the portal's page reads it with ``get_legal_text``. Until
 then the portal shows its own text (src/realm_registry_frontend/src/lib/legal). A text is plain: the first line is
-``# `` and the title, a line that starts with ``## `` is a heading, one with ``> `` a notice, any other a paragraph.
+``# `` and the title, a line that starts with ``## `` is a heading, one with ``> `` a notice shown under the title, any
+other a paragraph.
 
 Every version stays with its date, so that anyone can see which text applied on a day.
 """
@@ -33,6 +34,8 @@ def set_legal_text(doc: str, text: str, now: int) -> dict:
     lines = [line for line in text.split("\n") if line.strip()]
     if not lines or not lines[0].startswith("# ") or not lines[0][2:].strip():
         raise ValueError('the first line must be the title, like "# Terms of Use"')
+    if any(line.lstrip().startswith("# ") for line in lines[1:]):
+        raise ValueError('only the title starts with "# ": start a heading with "## "')
     if all(line.startswith("#") for line in lines):
         raise ValueError("there is no text under the title")
     if len(text.encode("utf-8")) > MAX_BYTES:

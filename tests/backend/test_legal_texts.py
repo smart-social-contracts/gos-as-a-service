@@ -66,6 +66,7 @@ def test_only_a_controller_may_change_them(platform):
 
 @pytest.mark.parametrize(
     "text", ["", "  \n", "Terms of Use\nBe kind.", "#\nBe kind.", "# Terms of Use", "# Terms of Use\n## 1. Who we are",
+             "# Terms of Use\n# 1. Who we are\nUs.", "# Terms of Use\nUs.\n  # 2. You\nYou.",
              "# T\n" + "é" * (MAX_BYTES // 2)])
 def test_a_text_without_a_title_or_a_body_or_too_long_is_refused_and_the_old_one_stays(platform, text):
     platform.set_terms(FIRST)
