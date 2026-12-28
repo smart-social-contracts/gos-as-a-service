@@ -8,7 +8,7 @@
   export let principal;
 
   $: mail = `mailto:${contact}?subject=${encodeURIComponent($_('aiAccess.subject'))}&body=${encodeURIComponent(
-    `${$_('aiAccess.body')}\n\n${principal}`,
+    `${$_('aiAccess.body')}\r\n\r\n${principal}`,
   )}`;
 </script>
 

@@ -8,9 +8,8 @@ const TOKEN = 'rgmcp_test-token';
 const REFUSED = () => Response.json({ error: 'no' }, { status: 429 });
 
 /** Opens the tab; `refuse` names the token operations the server turns down, and `calls` keeps what was sent. */
-async function openTab(t, { refuse = [], query = '?tab=connect', access } = {}) {
+async function openTab(t, { refuse = [], query = '?tab=connect', access, tokens = [] } = {}) {
   const calls = [];
-  const tokens = [];
   t.mock.method(globalThis, 'fetch', async (url, { body }) => {
     const sent = JSON.parse(body);
     calls.push({ url: String(url), ...sent });
@@ -106,7 +105,7 @@ function assertAsksForAccess(find) {
   const mail = new URL(find('.ask-for-access a').getAttribute('href'));
   assert.equal(mail.protocol + mail.pathname, 'mailto:ask@example.org');
   assert.equal(mail.searchParams.get('subject'), 'aiAccess.subject');
-  assert.equal(mail.searchParams.get('body'), `aiAccess.body\n\n${PRINCIPAL}`);
+  assert.equal(mail.searchParams.get('body'), `aiAccess.body\r\n\r\n${PRINCIPAL}`);
   const shown = find('.ask-for-access').textContent;
   for (const text of ['aiAccess.text', 'ask@example.org', PRINCIPAL]) assert.ok(shown.includes(text), text);
 }
@@ -115,6 +114,24 @@ test('a user who is not approved in the alpha sees how to ask by email, and no l
   const { find, has } = await openTab(t, { access: { allowed: false, contact: 'ask@example.org' } });
   assertAsksForAccess(find);
   assert.equal(has('.link-card') || has('details.advanced'), false);
+});
+
+test('a user whose approval was taken back can still revoke a token, but not make one', async (t) => {
+  const access = { allowed: false, contact: 'ask@example.org' };
+  const { has, button, calls } = await openTab(t, { access, tokens: [{ id: 7, label: 'Old' }] });
+  assert.equal(has('.ask-for-access') && !has('.generate-card'), true);
+  button('connectAgent.revoke_btn').click();
+  await waitFor(() => has('.revoked-pill'));
+  assert.match(calls.find((c) => c.nonce === 'revoke').url, /\/7\/revoke$/);
+});
+
+test('a server that never answers does not keep the link from the user', async (t) => {
+  t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+  const wait = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (run, ms, ...args) => wait(run, ms === 8000 ? 50 : ms, ...args));
+  const { document } = await mountDashboard(t, { jobs: [], call: async () => null, identity: {}, query: '?tab=connect' });
+  await waitFor(() => document.querySelector('.link-card') !== null);
+  assert.equal(document.querySelector('.link-card') !== null, true);
 });
 
 test('an approved user, and everyone on a server open to all, sees the link', async (t) => {

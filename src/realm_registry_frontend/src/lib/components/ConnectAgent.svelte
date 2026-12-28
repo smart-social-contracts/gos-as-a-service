@@ -28,8 +28,9 @@
   let loadingList = true;
   let listError = '';
   let revokeError = '';
-  /** Until the server has said whether this user may connect; then, for one who may not, where to ask. */
+  /** Until the server has said whether this user may connect, or 8 seconds; then, for one who may not, where to ask. */
   let checkingAccess = !!principal;
+  const stopWaiting = setTimeout(() => (checkingAccess = false), 8000);
   let askAt = '';
 
   // New-token form
@@ -47,6 +48,7 @@
   onMount(() => {
     if (principal) loadTokens();
     else loadingList = false;
+    return () => clearTimeout(stopWaiting);
   });
 
   /**
@@ -80,6 +82,7 @@
     } finally {
       loadingList = false;
       checkingAccess = false;
+      clearTimeout(stopWaiting);
     }
   }
 
@@ -177,58 +180,62 @@
         {$_('connectAgent.access_note')}
       </p>
     </div>
+  {/if}
 
+  {#if !checkingAccess && (!askAt || tokens.length)}
     <details class="advanced" open={showTokens}>
-      <summary>{$_('connectAgent.alt_label')}</summary>
+      <summary>{$_(askAt ? 'connectAgent.your_tokens' : 'connectAgent.alt_label')}</summary>
       {#if !principal}
         <div class="notice">{$_('connectAgent.signin')}</div>
       {:else}
-        <div class="panel" tabindex="-1" bind:this={panel}>
-          {#if newToken}
-            <div class="token-reveal">
-              <strong>{$_('connectAgent.copy_now')}</strong>
-              <div class="copy-row">
-                <code>{newToken}</code>
-                <button class="copy-btn" on:click={() => copy(newToken, 'token')}>
-                  {copied === 'token' ? $_('connectAgent.copied') : $_('connectAgent.copy')}
+        {#if !askAt}
+          <div class="panel" tabindex="-1" bind:this={panel}>
+            {#if newToken}
+              <div class="token-reveal">
+                <strong>{$_('connectAgent.copy_now')}</strong>
+                <div class="copy-row">
+                  <code>{newToken}</code>
+                  <button class="copy-btn" on:click={() => copy(newToken, 'token')}>
+                    {copied === 'token' ? $_('connectAgent.copied') : $_('connectAgent.copy')}
+                  </button>
+                </div>
+                <p>
+                  {$_('connectAgent.token_hint')}
+                </p>
+                <button class="primary-btn" on:click={() => showInPanel('')}>{$_('connectAgent.done')}</button>
+              </div>
+            {:else}
+              <div class="generate-card">
+                <h4>{$_('connectAgent.generate')}</h4>
+                <div class="form-row">
+                  <label>
+                    <span class="field-label">{$_('connectAgent.label')}</span>
+                    <input
+                      type="text"
+                      bind:value={label}
+                      placeholder={$_('connectAgent.label_ph')}
+                      disabled={creating}
+                    />
+                  </label>
+                  <label class="ttl">
+                    <span class="field-label">{$_('connectAgent.expiry')}</span>
+                    <input type="number" min="1" max={MAX_TOKEN_TTL_DAYS} bind:value={ttlDays} placeholder={String(DEFAULT_TOKEN_TTL_DAYS)} disabled={creating} />
+                  </label>
+                </div>
+
+                {#if createError}<div class="error-message">{createError}</div>{/if}
+
+                <button class="primary-btn" on:click={createToken} disabled={creating}>
+                  {#if creating}
+                    <span class="btn-spinner"></span>
+                  {:else}
+                    {$_('connectAgent.generate_btn')}
+                  {/if}
                 </button>
               </div>
-              <p>
-                {$_('connectAgent.token_hint')}
-              </p>
-              <button class="primary-btn" on:click={() => showInPanel('')}>{$_('connectAgent.done')}</button>
-            </div>
-          {:else}
-            <div class="generate-card">
-              <h4>{$_('connectAgent.generate')}</h4>
-              <div class="form-row">
-                <label>
-                  <span class="field-label">{$_('connectAgent.label')}</span>
-                  <input
-                    type="text"
-                    bind:value={label}
-                    placeholder={$_('connectAgent.label_ph')}
-                    disabled={creating}
-                  />
-                </label>
-                <label class="ttl">
-                  <span class="field-label">{$_('connectAgent.expiry')}</span>
-                  <input type="number" min="1" max={MAX_TOKEN_TTL_DAYS} bind:value={ttlDays} placeholder={String(DEFAULT_TOKEN_TTL_DAYS)} disabled={creating} />
-                </label>
-              </div>
-
-              {#if createError}<div class="error-message">{createError}</div>{/if}
-
-              <button class="primary-btn" on:click={createToken} disabled={creating}>
-                {#if creating}
-                  <span class="btn-spinner"></span>
-                {:else}
-                  {$_('connectAgent.generate_btn')}
-                {/if}
-              </button>
-            </div>
-          {/if}
-        </div>
+            {/if}
+          </div>
+        {/if}
 
         <!-- Existing tokens -->
         <div class="tokens-list">
