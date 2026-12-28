@@ -189,7 +189,7 @@ export async function findRecentDeploymentJob(options = {}) {
  */
 export function prepareDashboardDeploymentRows(jobs, principalText) {
   const mine = (jobs || []).filter((j) => (j.caller_principal || '') === principalText);
-  const rows = mine.map(installerJobToDeploymentRow);
+  const rows = mine.map((job) => installerJobToDeploymentRow(job));
   const deployments = dedupeDeploymentRows(rows);
   return {
     rawJobs: mine,
@@ -404,6 +404,7 @@ export function installerJobToDeploymentRow(job, deployTask = null, options = {}
     error: job.error || null,
     backend_canister_id: job.backend_canister_id || '',
     frontend_canister_id: job.frontend_canister_id || '',
+    actual_wasm_hash: job.actual_wasm_hash || '',
     wasm_verified: Number(job.wasm_verified || 0),
     assets_verified: Number(job.assets_verified || 0),
     expected_step_count: Number(job.expected_step_count || 0),

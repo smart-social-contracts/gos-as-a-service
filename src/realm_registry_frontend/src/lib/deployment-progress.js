@@ -59,7 +59,6 @@ const STATUS_STAGE_INDEX = {
   extensions: 3,
   registering: 4,
   completed: 5,
-  failed: 5,
   failed_verification: 2,
   cancelled: 0,
 };
@@ -313,7 +312,7 @@ export function computeDeploymentPercent(job, deployTask) {
     status === 'deploying' ||
     status === 'retrying' ||
     (status === 'pending' && backend) ||
-    (!assets && !['extensions', 'registering', 'completed', 'failed', 'failed_verification', 'cancelled'].includes(status))
+    (!assets && !['extensions', 'registering', 'completed', 'failed_verification', 'cancelled'].includes(status))
   ) {
     let fraction = 0.05;
     if (backend) fraction += 0.3;
@@ -360,8 +359,14 @@ export function formatDuration(ms) {
   return remMin > 0 ? `${hr}h ${remMin}m` : `${hr}h`;
 }
 
-function stageIndexForJob(job) {
+function failedStageIndex(job, deployTask) {
+  if (Number(job.assets_verified) !== 1) return STATUS_STAGE_INDEX.provisioning;
+  return deployTask?.status === 'completed' ? STATUS_STAGE_INDEX.registering : STATUS_STAGE_INDEX.extensions;
+}
+
+function stageIndexForJob(job, deployTask) {
   const status = (job.raw_status || job.status || '').toLowerCase();
+  if (status === 'failed') return { status, index: failedStageIndex(job, deployTask) };
   let index = STATUS_STAGE_INDEX[status] ?? 0;
 
   if (status === 'pending' && (job.backend_canister_id || job.frontend_canister_id)) {
@@ -560,7 +565,7 @@ export function getDeploymentProgress(job, options = {}) {
   const deployTask = options?.deployTask ?? null;
   const codexDependencies = options?.codexDependencies ?? [];
   const memory = options?.attemptMemory ?? null;
-  const { status, index: stageIndex } = stageIndexForJob(job);
+  const { status, index: stageIndex } = stageIndexForJob(job, deployTask);
   const isTerminal = TERMINAL_STATUSES.has(status);
   const finishedWithErrors = deploymentFinishedWithErrors(job);
   const isFailed = FAILED_STATUSES.has(status) || finishedWithErrors;
@@ -575,13 +580,7 @@ export function getDeploymentProgress(job, options = {}) {
 
   // A run that finished with errors stalled where the work actually failed —
   // the extension/codex phase — not at the registration it went on to do.
-  const activeIndex = isComplete
-    ? DEPLOYMENT_PIPELINE.length - 1
-    : finishedWithErrors
-      ? EXTENSIONS_STAGE_INDEX
-      : isFailed
-        ? Math.min(stageIndex, DEPLOYMENT_PIPELINE.length - 2)
-        : stageIndex;
+  const activeIndex = finishedWithErrors ? EXTENSIONS_STAGE_INDEX : stageIndex;
 
   const percent = computeDeploymentPercent(job, deployTask);
   const { extensionTotal, extensionCompleted } = computeDeploymentUnits(job, deployTask);
@@ -605,6 +604,9 @@ export function getDeploymentProgress(job, options = {}) {
     return { ...stage, ...(stage.id === 'extensions' && installsPackages ? PACKAGES_STAGE : {}), state };
   });
   const currentStage = stages[activeIndex] || stages[0];
+  // Not wasm_verified: installers before 0.8.0 set it for realms whose hash they never read.
+  const softwareChecked =
+    Boolean(job.actual_wasm_hash) || status === 'verifying' || status === 'failed_verification';
 
   const startedAtMs = toTimestampMs(job.created_at);
   const attemptStartedAtMs =
@@ -640,7 +642,7 @@ export function getDeploymentProgress(job, options = {}) {
             ? 'Your realm is built. Set it up to launch it.'
             : stageDescription(status, job, currentStage, deployTask),
     percent,
-    stages,
+    stages: softwareChecked ? stages : stages.filter((stage) => stage.id !== 'verify'),
     subSteps,
     extensionInstallGroups,
     provisionSubSteps,
