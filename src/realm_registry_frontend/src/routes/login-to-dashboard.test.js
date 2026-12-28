@@ -32,7 +32,7 @@ const mockModules = {
 
 const aliases = [
   ...Object.keys(mockModules).map((name) => ({
-    find: new RegExp(`^${name.replace(/[$.]/g, '\\$&')}$`),
+    find: new RegExp(`^${name.replace(/[$.*+?^()[\]{}|/\\]/g, '\\$&')}$`),
     replacement: `\0mock:${name}`,
   })),
   { find: /^\$lib\/components\/(?!RegistryHeader).*$/, replacement: '\0mock:empty.svelte' },
