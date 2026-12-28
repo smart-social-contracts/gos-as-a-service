@@ -2220,6 +2220,12 @@
     color: #2563EB;
   }
 
+  @media (max-width: 350px) {
+    .tab :global(svg) {
+      display: none;
+    }
+  }
+
   /* Responsive */
   @media (max-width: 768px) {
     .dashboard-page {

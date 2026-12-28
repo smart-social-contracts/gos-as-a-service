@@ -407,13 +407,13 @@
     "need_signin": "Sign in with Internet Identity to continue. This binds access to your stable principal.",
     "signin_btn": "Sign in with Internet Identity",
     "scope_read": "Read-only",
-    "readonly_desc": "It can view realms, proposals, credits and balances. It cannot vote, submit proposals, deploy or move funds.",
+    "readonly_desc": "It can view realms, proposals, credits and balances. It cannot vote, submit proposals, deploy realms or move funds.",
     "prepare_desc": "It can also prepare a new realm for you to approve and pay for.",
     "poa_desc": "If you later want it to act for you in a realm, grant it power of attorney there (menu → Power of attorney): you choose what it may do and how long it lasts, and you can revoke it any time.",
     "approvals_desc": "Some acts it prepares wait for your tap in the realm.",
     "deny": "Deny",
     "approve": "Approve",
-    "footnote": "To end this connection, remove the connector in your AI agent.",
+    "footnote": "To end this connection, remove the connector in your AI agent. Any power of attorney you gave it stays valid until it expires or you revoke it in the realm.",
     "unknown_client": "An MCP client"
   },
   "activity": {

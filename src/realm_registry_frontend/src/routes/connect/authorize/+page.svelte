@@ -36,7 +36,7 @@
       const res = await fetch(`${MCP_HOST}/oauth/request?request_id=${encodeURIComponent(requestId)}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        return fail(data?.error || $_('mcpConsent.expired'));
+        return fail($_(res.status === 400 ? 'mcpConsent.expired' : 'mcpConsent.load_error'));
       }
       info = data;
 

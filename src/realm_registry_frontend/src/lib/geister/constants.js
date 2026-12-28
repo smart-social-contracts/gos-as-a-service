@@ -21,7 +21,7 @@ export const ASSISTANTS_API_URL = `${API_HOST}api/personas/assistants`;
 export const CONVERSATIONS_API_URL = `${API_HOST}api/conversations`;
 /** This deployment's ggg-mcp server (see resolveGggMcpOrigin). */
 export const MCP_ORIGIN = resolveGggMcpOrigin(viteEnv, runtimeCanisterIds());
-/** The connector URL Connect Claude (and any MCP client) is given. */
+/** The connector URL an AI agent (any MCP client) is given. */
 export const MCP_URL = `${MCP_ORIGIN}/mcp`;
 export const CHAT_REQUEST_TIMEOUT_MS = 360_000;
 

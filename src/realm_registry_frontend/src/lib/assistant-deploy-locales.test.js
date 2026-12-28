@@ -51,9 +51,11 @@ test('the AI agent tab, its settings steps and the consent page are translated i
     mcpConsent: read('../routes/connect/authorize/+page.svelte'),
   };
   for (const [section, source] of Object.entries(screens)) {
-    const used = [...source.matchAll(new RegExp(`\\$_\\('${section}\\.(\\w+)'\\)`, 'g'))].map((m) => m[1]);
+    const used = [...source.matchAll(new RegExp(`'${section}\\.(\\w+)'`, 'g'))].map((m) => m[1]);
     assert.deepEqual([...new Set(used)].sort(), Object.keys(locales.en[section]).sort(), section);
   }
+  assert.doesNotMatch(screens.mcpConsent, /fail\(data/, "the server's errors are in English");
+  assert.doesNotMatch(locales.en.mcpConsent.footnote, /dashboard/, 'the tab does not list sign-ins');
   const texts = ({ connectAgent, mcpConsent, assistant, dashboard }) => {
     const steps = Object.entries(assistant).filter(([key]) => /^connect_(?!connected)/.test(key));
     return [connectAgent, mcpConsent, { ...Object.fromEntries(steps), connect_tab: dashboard.connect_tab }];

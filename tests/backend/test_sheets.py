@@ -86,9 +86,10 @@ def test_the_portal_may_call_the_token_server_its_sheet_names(path):
     assert [url for url in named.values() if url and url not in allowed] == []
     if named:  # one file, shared by the sheet's environments, passes it on
         assert set(named) == set(environments)
-        assert "$env.ggg_mcp_url" in path.read_text()
+        assert r"ggg_mcp_url:\"$env.ggg_mcp_url\"" in path.read_text()
 
 
 def test_gos_earth_names_its_own_token_server():
-    production = json.loads((ROOT / "casals.json").read_text())["environments"]["production"]
+    sheet = json.loads((ROOT / "casals.json").read_text())
+    production = sheet["environments"]["production"]
     assert production["ggg_mcp_url"] == "https://mcp.gos.earth"

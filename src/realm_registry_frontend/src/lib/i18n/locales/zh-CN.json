@@ -376,13 +376,13 @@
     "need_signin": "请使用 Internet Identity 登录以继续。访问权限将绑定到您的固定 principal。",
     "signin_btn": "使用 Internet Identity 登录",
     "scope_read": "只读",
-    "readonly_desc": "它可以查看领域、提案、积分和余额。它不能投票、提交提案、部署或转移资金。",
+    "readonly_desc": "它可以查看领域、提案、积分和余额。它不能投票、提交提案、部署领域或转移资金。",
     "prepare_desc": "它还可以准备一个新领域，由您批准并付费。",
     "poa_desc": "如果您以后希望它在某个领域中代表您行事，请在该领域授予它授权委托（菜单 → 授权委托）：由您决定它可以做什么以及有效多久，并且可以随时撤销。",
     "approvals_desc": "它准备的某些操作需要您在领域中确认。",
     "deny": "拒绝",
     "approve": "批准",
-    "footnote": "如需结束此连接，请在您的 AI 智能体中移除该连接器。",
+    "footnote": "如需结束此连接，请在您的 AI 智能体中移除该连接器。已授予的授权委托仍然有效，直到到期或您在领域中撤销。",
     "unknown_client": "一个 MCP 客户端"
   },
   "activity": {
