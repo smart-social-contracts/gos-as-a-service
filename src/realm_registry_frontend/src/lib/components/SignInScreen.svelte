@@ -58,6 +58,7 @@
   .dialog {
     display: flex;
     flex-direction: column;
+    box-sizing: border-box;
     width: 100%;
     max-width: 34rem;
     max-height: calc(100dvh - 2rem);

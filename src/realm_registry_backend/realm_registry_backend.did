@@ -168,7 +168,6 @@ service : (text) -> {
   "claim_slug" : (text, text, text, text, text, opt text, opt text, opt text, opt text) -> (GenericResult);
   "resolve_slug" : (text) -> (GenericResult);
   "list_pending_pretty_hostnames" : () -> (text) query;
-  "set_join_screen" : (text) -> (text);
   "set_pretty_hostname_status" : (text, text) -> (GenericResult);
   "get_credits" : (text) -> (GetCreditsResult) query;
   "add_credits" : (text, nat64, text, text) -> (AddCreditsResult);
@@ -203,6 +202,7 @@ service : (text) -> {
   "set_terms" : (text) -> (text);
   "set_privacy" : (text) -> (text);
   "set_signin_screen" : (text) -> (text);
+  "set_join_screen" : (text) -> (text);
   "get_legal_text" : (text) -> (text) query;
   "set_canister_config_json" : (text) -> (text);
   "set_test_flags_json" : (text) -> (text);
