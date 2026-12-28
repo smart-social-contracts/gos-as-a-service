@@ -132,6 +132,8 @@ FAILURES = [
     ("setup_install", {}, {}, "missing backend_canister_id"),
     ("setup_install", REALM, {}, "no founder"),
     ("setup_install", INSTALL, {"setup_step": REJECTED}, "RuntimeError: inter-canister Err: IC0503"),
+    ("setup_install", INSTALL, {"status": refused("no such read")}, "status failed: no such read"),
+    ("setup_install", INSTALL, {"status": said(status="setup", version="v0.8.3")}, "leaves its founder a plain member"),
     ("setup_infrastructure", REALM, {}, "missing backend_canister_id or frontend_canister_id"),
     ("extension", {}, {}, "extension step names no package"),
     ("codex", {"id": "codex-a", "version": "1.0.0"}, {}, f"codex-a: {packages_lock.NO_LIST}"),

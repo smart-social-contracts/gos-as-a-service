@@ -32,6 +32,7 @@ from bootstrap import (
     tokens_payload,
     uses_monad_gos_bootstrap,
     uses_realms_bootstrap,
+    version_error,
 )
 from installer_config import InstallerConfig, apply_installer_config
 from installer_sim import empty, in_order, installer_source
@@ -170,6 +171,14 @@ def test_setup_install_does_not_take_the_file_registry_for_the_realm_registry():
     ext_manifest = {**_ext_manifest_for_job(_bootstrap_manifest()), "registry_canister_id": "file-registry-id",
                     "realm_registry_canister_id": ""}
     assert setup_install_args(ext_manifest, "backend-principal")["registry"] == ""
+
+
+@pytest.mark.parametrize("version,refused", [
+    ("v0.8.3", True), ("0.7.0", True), ("v0.9.0-rc1", False), ("0.9.0", False), ("v0.10.0", False), ("1.0.0", False),
+    ("main", False), ("", False), (None, False),
+])
+def test_a_realm_before_0_9_0_gets_no_founder(version, refused):
+    assert bool(version_error({"version": version})) is refused
 
 
 def test_the_founder_is_the_manifests_own_or_the_requesting_principal():

@@ -18,7 +18,7 @@ import pytest
 from installer_sim import FILE_REGISTRY_ID, simulate
 from realm_installer import packages_lock
 
-GOS = "0.8.3"
+GOS = "0.9.0"
 DIGEST = {
     name: "sha256:" + hashlib.sha256(name.encode()).hexdigest()
     for name in ("codex-a", "ext-a", "ext-dep", "ext-b")
@@ -150,7 +150,7 @@ def test_the_list_is_read_when_its_bytes_have_the_published_sha256():
 def test_a_list_whose_bytes_do_not_have_the_published_sha256_is_refused():
     data = lock_bytes()
     with pytest.raises(
-        packages_lock.ListError, match="not the .* published for GOS 0.8.3"
+        packages_lock.ListError, match="not the .* published for GOS 0.9.0"
     ):
         packages_lock.read(data, ref_for(data + b" "))
 
@@ -236,12 +236,12 @@ def test_a_list_this_installer_cannot_read_is_refused(data, message):
 @pytest.mark.parametrize(
     "status, problem",
     [
-        ({"version": "v0.8.3", "installs_by_checksum": True}, ""),
-        ({"version": "0.8.3", "installs_by_checksum": True}, ""),
-        ({"version": "v0.8.3"}, "does not check a package's checksum"),
+        ({"version": "v0.9.0", "installs_by_checksum": True}, ""),
+        ({"version": "0.9.0", "installs_by_checksum": True}, ""),
+        ({"version": "v0.9.0"}, "does not check a package's checksum"),
         (
             {"version": "v0.8.2", "installs_by_checksum": True},
-            "runs Realms GOS v0.8.2, not the 0.8.3",
+            "runs Realms GOS v0.8.2, not the 0.9.0",
         ),
     ],
 )
@@ -318,7 +318,7 @@ def test_a_list_the_file_registry_does_not_hold_is_refused_when_requested(instal
     refused_when_requested(
         installer,
         sim,
-        "the file registry did not send release/0.8.3/packages.lock.json",
+        "the file registry did not send release/0.9.0/packages.lock.json",
     )
 
 
@@ -350,7 +350,7 @@ def test_a_package_not_in_the_list_is_refused_when_requested(installer):
     sim = run(installer, order=order)
 
     refusal = refused_when_requested(
-        installer, sim, "ext-b is not in the list of packages of GOS 0.8.3"
+        installer, sim, "ext-b is not in the list of packages of GOS 0.9.0"
     )
     assert refusal.startswith(
         "founding installs failed (1 failed): ext-b: ext-b is not in the list"
@@ -361,7 +361,7 @@ def test_a_dependency_not_in_the_list_is_refused_when_requested(installer):
     sim = run(installer, deps=["ext-dep", "ext-b"])
 
     refused_when_requested(
-        installer, sim, "ext-b: ext-b is not in the list of packages of GOS 0.8.3"
+        installer, sim, "ext-b: ext-b is not in the list of packages of GOS 0.9.0"
     )
     assert asked_for_latest(sim) == []
 
@@ -373,7 +373,7 @@ def test_a_codex_not_in_the_list_is_refused_and_its_dependencies_are_not_looked_
     sim = run(installer, order=order)
 
     refused_when_requested(
-        installer, sim, "codex-z: codex-z is not in the list of packages of GOS 0.8.3"
+        installer, sim, "codex-z: codex-z is not in the list of packages of GOS 0.9.0"
     )
     assert not [c for c in sim.calls if c.method == "get_extension_manifest"]
 
@@ -385,7 +385,7 @@ def test_an_order_for_another_version_than_the_list_names_is_refused(installer):
     refused_when_requested(
         installer,
         sim,
-        "ext-a 1.9.0 is not in the list of packages of GOS 0.8.3, which names ext-a 2.0.0",
+        "ext-a 1.9.0 is not in the list of packages of GOS 0.9.0, which names ext-a 2.0.0",
     )
 
 
@@ -408,7 +408,7 @@ def test_a_dependency_the_codex_gains_after_the_stand_was_declared_fails_its_ste
     step = package_steps(installer, job)["ext-b"]
     assert (
         step.status == "failed"
-        and "ext-b is not in the list of packages of GOS 0.8.3" in step.error
+        and "ext-b is not in the list of packages of GOS 0.9.0" in step.error
     )
     assert "ext-b" not in [args.get("extension") for _, args in installs(sim)]
     assert job.status == "failed"
@@ -456,7 +456,7 @@ def test_a_realm_that_refuses_the_digest_fails_the_step(installer):
     "world, message",
     [
         ({"realm_checks_checksums": False}, "does not check a package's checksum"),
-        ({"realm_version": "v0.8.2"}, "runs Realms GOS v0.8.2, not the 0.8.3"),
+        ({"realm_version": "v0.8.2"}, "runs Realms GOS v0.8.2, not the 0.9.0"),
     ],
 )
 def test_a_realm_that_cannot_take_the_lists_packages_installs_none(

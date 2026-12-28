@@ -108,6 +108,7 @@ from bootstrap import (
     realm_test_mode_payload,
     tokens_payload,
     uses_realms_bootstrap,
+    version_error,
     _resolve_file_registry_canister_id,
     _resolve_marketplace_canister_id,
 )
@@ -1158,6 +1159,9 @@ def _execute_setup_install(task, step, args):
     backend_id = (args.get("backend_canister_id") or "").strip()
     payload = setup_install_payload(args)
     problem = "missing backend_canister_id" if not backend_id else founder_error(payload["founder"])
+    if not problem:
+        status, error = yield from _realm_call(backend_id, "status", {}, query=True)
+        problem = f"status failed: {error}" if error else version_error(status)
     if problem:
         _fail_step(task, step, problem)
         return

@@ -55,15 +55,15 @@ def test_a_stored_order_that_can_no_longer_be_installed_creates_no_canister_and_
             ("codex-a", "1.0.0"),
             {"id": "codex-a", "version": "1.0.0", "dependencies": ["ext-b"]},
         )
-        message = "founding installs failed (1 failed): ext-b: ext-b is not in the list of packages of GOS 0.8.3"
+        message = "founding installs failed (1 failed): ext-b: ext-b is not in the list of packages of GOS 0.9.0"
     elif case == "list bytes without the catalog's sha256":
         change = lambda sim: sim.files.__setitem__(
-            packages_lock.location("0.8.3"), lock_bytes() + b"\n"
+            packages_lock.location("0.9.0"), lock_bytes() + b"\n"
         )  # noqa: E731
-        message = "published for GOS 0.8.3: nothing was installed"
+        message = "published for GOS 0.9.0: nothing was installed"
     else:
         change = lambda sim: sim.files.clear()  # noqa: E731
-        message = "the file registry did not send release/0.8.3/packages.lock.json"
+        message = "the file registry did not send release/0.9.0/packages.lock.json"
 
     sim, job = requested_then(installer, change)
 
@@ -87,13 +87,13 @@ def test_an_order_that_can_never_be_installed_is_refused_when_requested(
 ):
     if case == "a package not on the list":
         sim = run(installer, order={**ORDER, "extensions": [{"id": "ext-b"}]})
-        message = "ext-b is not in the list of packages of GOS 0.8.3"
+        message = "ext-b is not in the list of packages of GOS 0.9.0"
     elif case == "a list sha256 other than the catalog's":
         sim = run(installer, published=ref_for(lock_bytes() + b"\n"))
-        message = "published for GOS 0.8.3: nothing was installed"
+        message = "published for GOS 0.9.0: nothing was installed"
     else:
         sim = run(installer, prepare=lambda sim: sim.files.clear())
-        message = "the file registry did not send release/0.8.3/packages.lock.json"
+        message = "the file registry did not send release/0.9.0/packages.lock.json"
 
     assert [m for m in sim.refused if message in m]
     assert list(installer.DeploymentJob.instances()) == []
@@ -147,7 +147,7 @@ def test_a_list_that_stops_being_readable_after_the_stand_was_declared_fails_the
     assert len(sim.stands) == 1
     assert job.status == "failed"
     assert (
-        "the file registry did not send release/0.8.3/packages.lock.json" in job.error
+        "the file registry did not send release/0.9.0/packages.lock.json" in job.error
     )
     assert installs(sim) == []
     assert sim.settlements[job.name] == ["failed"]
@@ -164,7 +164,7 @@ def enqueue(installer, **fields):
         realms=0,
         run_s=0,
         before=lambda sim: sim.files.__setitem__(
-            packages_lock.location("0.8.3"), lock_bytes()
+            packages_lock.location("0.9.0"), lock_bytes()
         ),
     )
     manifest = {
@@ -193,7 +193,7 @@ def enqueue(installer, **fields):
     "fields, message",
     [
         (
-            {packages_lock.MANIFEST_KEY: {"gos_version": "0.8.3", "sha256": "not hex"}},
+            {packages_lock.MANIFEST_KEY: {"gos_version": "0.9.0", "sha256": "not hex"}},
             "is not a GOS version and the sha256",
         ),
         (
@@ -201,7 +201,7 @@ def enqueue(installer, **fields):
             "is not a GOS version and the sha256",
         ),
         (
-            {packages_lock.MANIFEST_KEY: {"gos_version": "v0.8.3", "sha256": "0" * 64}},
+            {packages_lock.MANIFEST_KEY: {"gos_version": "v0.9.0", "sha256": "0" * 64}},
             "without a leading v",
         ),
         (

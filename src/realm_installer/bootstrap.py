@@ -8,6 +8,7 @@ launches the realm (``setup_launch``) themselves.
 """
 
 import json
+import re
 
 from deploy_resume import coerce_realm_json
 from principal_text import is_canonical_principal
@@ -154,6 +155,16 @@ def founder_error(founder: str) -> str:
         return "the anonymous principal cannot found a realm"
     if not is_canonical_principal(founder):
         return "the founder is not a principal in its text form"
+    return ""
+
+
+def version_error(status: dict) -> str:
+    """Why the realm whose ``status`` read this is gets no founder, or "": a release before 0.9.0 leaves them a plain
+    member at the launch. A build that is no release (``main``) is taken as a new one."""
+    running = str((status or {}).get("version") or "").strip()
+    release = re.match(r"v?(\d+)\.(\d+)\.\d", running)
+    if release and (int(release[1]), int(release[2])) < (0, 9):
+        return f"the realm runs Realms GOS {running}, whose launch leaves its founder a plain member: it takes 0.9.0 or later"
     return ""
 
 

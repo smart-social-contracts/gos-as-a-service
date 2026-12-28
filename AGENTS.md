@@ -303,9 +303,9 @@ stand, so a replay fails every bootstrap step and leaves the realm half-built.
   realm never entered setup or cannot write its own frontend.
 - The installer gives the creator no role beyond naming them the founder
   (`setup_install`): from 0.9.0 the realm itself seats its founder in the root
-  department at `setup_launch`. An older realm leaves them a plain member:
-  keep the minimum version at 0.9.0-rc1 or later, and move the sheet's
-  `realm-backend` to 0.9.0 before this installer goes live.
+  department at `setup_launch`. An older realm would leave them a plain member,
+  so `setup_install` fails on one (`version_error`): keep the minimum version at
+  0.9.0-rc1 or later and the sheet's `realm-backend` at 0.9.0 or later.
 - `realm_stage` is **not** proof that `enter_setup` ran — a freshly installed
   realm reports `setup` with `realm_name: "Default Realm"`. Use the task
   records (or the realm's own name/network fields) to tell them apart.

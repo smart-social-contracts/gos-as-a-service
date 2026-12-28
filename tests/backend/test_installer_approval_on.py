@@ -77,7 +77,7 @@ def test_no_step_switches_marketplace_approval_off(installer, deployment):
                 **FLAGS,
             },
             before=lambda sim: sim.files.__setitem__(
-                packages_lock.location("0.8.3"), data
+                packages_lock.location("0.9.0"), data
             ),
         )
     else:
@@ -151,7 +151,7 @@ def test_a_package_the_list_does_not_name_fails_the_job(installer):
 
     (job,) = installer.DeploymentJob.instances()
     assert job.status == "failed"
-    assert "ext-b is not in the list of packages of GOS 0.8.3" in job.error
+    assert "ext-b is not in the list of packages of GOS 0.9.0" in job.error
     assert sim.settlements[job.name] == ["failed"]
     assert balance() == STARTING_CREDITS
 
@@ -160,7 +160,7 @@ def test_a_package_the_list_does_not_name_fails_the_job(installer):
     "world, message",
     [
         ({"realm_checks_checksums": False}, "does not check a package's checksum"),
-        ({"realm_version": "v0.7.0"}, "runs Realms GOS v0.7.0, not the 0.8.3"),
+        ({"realm_version": "v0.7.0"}, "runs Realms GOS v0.7.0, not the 0.9.0"),
     ],
 )
 def test_a_realm_that_cannot_take_the_lists_packages_fails_the_job(

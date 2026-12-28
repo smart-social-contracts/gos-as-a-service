@@ -205,7 +205,7 @@ class SimulatedIC:
         self.raw_rand_fails = False  # the management canister's raw_rand rejects while True
         self._random_calls = 0
         self.realm_status = "setup"  # what every realm's status read answers; a test launches them with "alpha"
-        self.realm_version = "v0.8.3"  # the release every realm's status read reports
+        self.realm_version = "v0.9.0"  # the release every realm's status read reports
         self.realm_checks_checksums = True  # its status read's installs_by_checksum
         self.files = {}  # (namespace, path) -> the bytes the file registry holds there
         self.manifests = {}  # (package id, version) -> the manifest get_extension_manifest answers with
