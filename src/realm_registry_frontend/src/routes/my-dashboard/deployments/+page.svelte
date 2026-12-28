@@ -13,7 +13,6 @@
   import { parseDeploymentManifest } from '$lib/deployment-manifest-view.js';
   import { getDeploymentProgress } from '$lib/deployment-progress.js';
   import { rememberJobAttempt, uniqueErrorText } from '$lib/deployment-attempt-memory.js';
-  import { getObservedStageStarts, recordDeploymentStageObservation } from '$lib/deployment-stage-timing.js';
   import {
     findDraftForDeployment,
     draftResumeUrl,
@@ -27,7 +26,7 @@
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
   import { getDestroyProgress, deploymentToDestroyRecord } from '$lib/realm-destroy-progress.js';
   import { saveDestroyRecord } from '$lib/realm-destroy-records.js';
-  import { fetchRegistryEntry, preferredVisitUrl } from '$lib/user-created-realms.js';
+  import { fetchRegistryEntry, isRealmInSetup, preferredVisitUrl } from '$lib/user-created-realms.js';
   import { _ } from 'svelte-i18n';
 
   let userPrincipal = null;
@@ -81,24 +80,21 @@
     void loadCodexDependencies();
   }
 
+  // The realm's own answer first: the registry may say "setup" long after the launch (realms-gos#921).
+  $: inSetup = realmStage ? realmStage === 'setup' : isRealmInSetup(registryEntry);
   $: trackerProgress = deployment
     ? getDeploymentProgress(deployment, {
         deployTask: deployment.deployTask,
         codexDependencies,
         attemptMemory: jobId ? rememberJobAttempt(jobId, deployment) : null,
         attemptStartedAtMs: deployment.progress?.attemptStartedAtMs,
-        observedStageStarts:
-          browser && jobId
-            ? getObservedStageStarts(
-                jobId,
-                deployment.progress?.attemptStartedAtMs ?? deployment.progress?.startedAtMs ?? null,
-              )
-            : null,
+        inSetup,
       })
     : null;
   $: failureError = uniqueErrorText(deployment?.error || '');
   $: manifestPortalUrl = String(parseDeploymentManifest(manifestRaw)?.federation?.portal_url ?? '');
   $: visitUrl = deployment ? preferredVisitUrl(deployment, registryEntry, manifestPortalUrl) : null;
+  $: setupUrl = inSetup && trackerProgress?.isComplete && !destroyProgress ? visitUrl : null;
 
   async function loadRegistryEntry(row) {
     if ((row?.raw_status || '').toLowerCase() !== 'completed' || !row.backend_canister_id) {
@@ -171,7 +167,6 @@
       }
       loadError = null;
       deployment = row;
-      recordDeploymentStageObservation(jobId, row);
       if ((row.raw_status || '').toLowerCase() === 'completed' && row.backend_canister_id) {
         const [stage, entry] = await Promise.all([
           fetchRealmStage(row.backend_canister_id),
@@ -360,9 +355,7 @@
       {:else if deployment.progress?.totalDurationLabel}
         <div class="meta-row">
           <span class="meta-label">Total duration</span>
-          <span>
-            {deployment.progress.totalDurationLabel}{#if deployment.progress.durationsEstimated} (estimated){/if}
-          </span>
+          <span>{deployment.progress.totalDurationLabel}</span>
         </div>
       {/if}
       {#if deployment.raw_status === 'completed' && deployment.backend_canister_id}
@@ -379,7 +372,7 @@
       {#if realmStage}
         <div class="meta-row">
           <span class="meta-label">Lifecycle stage</span>
-          <span>{stageLabel(realmStage)}</span>
+          <span>{inSetup ? 'Setup' : stageLabel(realmStage)}</span>
         </div>
       {/if}
       {#if registryEntry && registryEntry.unlisted !== null}
@@ -398,11 +391,16 @@
 
       <DeploymentProgress
         progress={destroyProgress || trackerProgress || deployment.progress}
-        jobId={destroyProgress ? '' : jobId}
         bind:liveTotalDurationLabel
         variant="full"
         showSteps={true}
-      />
+      >
+        {#if setupUrl}
+          <a href={setupUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary setup-link">
+            Continue setup →
+          </a>
+        {/if}
+      </DeploymentProgress>
 
       <DeploymentManifestPanel
         manifestRaw={manifestRaw}
@@ -425,7 +423,7 @@
       {/if}
 
       <div class="actions">
-        {#if deployment.raw_status === 'completed' && visitUrl}
+        {#if deployment.raw_status === 'completed' && visitUrl && !setupUrl}
           <a href={visitUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
             Visit Realm →
           </a>
@@ -584,6 +582,11 @@
   .btn-primary {
     background: #171717;
     color: #fff;
+  }
+
+  .setup-link {
+    align-self: flex-start;
+    margin: 0.25rem 0;
   }
 
   .btn-outline {

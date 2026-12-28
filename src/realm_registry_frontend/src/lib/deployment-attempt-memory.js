@@ -1,7 +1,6 @@
 import { ACTIVE_JOB_STATUSES } from './job-status.js';
 
 const STORAGE_KEY = 'realms_deployment_attempt_memory';
-const STAGE_TIMES_KEY = 'realms_deployment_stage_times';
 
 function canUseSession() {
 	try {
@@ -80,17 +79,6 @@ function toTimestampMs(value) {
 	return n > 1e12 ? n : n * 1000;
 }
 
-function clearStageObservation(jobId) {
-	if (!canUseSession() || !jobId) return;
-	try {
-		const raw = JSON.parse(sessionStorage.getItem(STAGE_TIMES_KEY) || '{}');
-		delete raw[jobId];
-		sessionStorage.setItem(STAGE_TIMES_KEY, JSON.stringify(raw));
-	} catch {
-		/* quota / private mode */
-	}
-}
-
 function jobStatus(job) {
 	return (job?.raw_status || job?.status || '').toLowerCase();
 }
@@ -116,7 +104,6 @@ export function rememberJobAttempt(jobId, job, nowMs = Date.now()) {
 	if (status === 'completed' && !error) {
 		delete store[jobId];
 		saveStore(store);
-		clearStageObservation(jobId);
 		return null;
 	}
 
@@ -135,9 +122,6 @@ export function rememberJobAttempt(jobId, job, nowMs = Date.now()) {
 	if (ACTIVE_STATUSES.has(status) && (prev.lastError || completedAtMs)) {
 		const alreadyRetrying = prev.autoRetrying && prev.attemptStartedAtMs;
 		const attemptStartedAtMs = alreadyRetrying ? prev.attemptStartedAtMs : nowMs;
-		if (!alreadyRetrying) {
-			clearStageObservation(jobId);
-		}
 		const next = {
 			lastError: error || prev.lastError || '',
 			failedAtMs: prev.failedAtMs || completedAtMs,
