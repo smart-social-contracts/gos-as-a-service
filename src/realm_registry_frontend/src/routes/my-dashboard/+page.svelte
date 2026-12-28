@@ -18,7 +18,7 @@
   import { DEPLOY_WIZARD_STEP, wizardStepLabel } from '$lib/gos-implementations.js';
   import { stageLabel } from '$lib/realm-stages.js';
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
-  import ConnectClaude from '$lib/components/ConnectClaude.svelte';
+  import ConnectAgent from '$lib/components/ConnectAgent.svelte';
   import RequestInvitationButton from '$lib/components/RequestInvitationButton.svelte';
   import { awaitingInvitation, loadInvitationState, normalizeInvitationCode } from '$lib/invitation-state.js';
   import {
@@ -49,9 +49,8 @@
   let loading = true;
   let activeTab = 'realms';
 
-  // Billing service URL — null means open mode (no billing UI / proxy)
-  const billingEnabled = CONFIG.billing_service_url != null;
-  const BILLING_SERVICE_URL = CONFIG.billing_service_url || 'http://localhost:8001';
+  // The card payment service, or null: then only the buy button is off; the balance and vouchers are the registry's.
+  const BILLING_SERVICE_URL = CONFIG.billing_service_url;
 
   // Read tab from URL parameter (?tab=realms | billing | credits | connect)
   $: if (browser && $page.url.searchParams.get('tab')) {
@@ -60,7 +59,7 @@
       activeTab = 'realms';
     } else if (tabParam === 'connect') {
       activeTab = 'connect';
-    } else if ((tabParam === 'billing' || tabParam === 'credits') && billingEnabled) {
+    } else if (tabParam === 'billing' || tabParam === 'credits') {
       activeTab = 'billing';
     }
   }
@@ -106,7 +105,7 @@
   );
 
   $: cardBillingOptions = {
-    disableCardBilling: $registryRuntimeFlags.testModeDisableCardBilling,
+    disableCardBilling: !BILLING_SERVICE_URL || $registryRuntimeFlags.testModeDisableCardBilling,
     network: $registryRuntimeFlags.network || CONFIG.deploy_queue_network,
   };
   $: cardBillingDisabled = isCardBillingDisabled(cardBillingOptions);
@@ -737,7 +736,6 @@
           </svg>
           {$_('dashboard.realms_tab')}
         </button>
-        {#if billingEnabled}
         <button 
           class="tab" 
           class:active={activeTab === 'billing'}
@@ -749,7 +747,6 @@
           </svg>
           {$_('dashboard.billing_tab')}
         </button>
-        {/if}
         <button
           class="tab"
           class:active={activeTab === 'connect'}
@@ -765,7 +762,7 @@
 
       <!-- Tab Content -->
       <div class="tab-content">
-        {#if billingEnabled && activeTab === 'billing'}
+        {#if activeTab === 'billing'}
           <div class="credits-section">
             <!-- Balance Card -->
             <div class="balance-card">
@@ -1161,7 +1158,6 @@
                       <DeploymentProgress
                         progress={{ ...progress, backendCanisterId: '', frontendCanisterId: '' }}
                         variant={card.cardKind === 'destroying' ? 'full' : 'compact'}
-                        jobId={card.destroyProgress ? '' : card.deployment_id}
                       />
                     {/if}
                     {#if !live}
@@ -1192,7 +1188,10 @@
           </div>
 
         {:else if activeTab === 'connect'}
-          <ConnectClaude principal={userPrincipal ? userPrincipal.toText() : ''} />
+          <ConnectAgent
+            principal={userPrincipal ? userPrincipal.toText() : ''}
+            showTokens={$page.url.searchParams.has('tokens')}
+          />
         {/if}
       </div>
     {/if}
@@ -2197,6 +2196,12 @@
     font-size: 0.6875rem;
   }
 
+  @media (max-width: 350px) {
+    .tab :global(svg) {
+      display: none;
+    }
+  }
+
   /* Responsive */
   @media (max-width: 768px) {
     .dashboard-page {
@@ -2209,6 +2214,10 @@
 
     .balance-value {
       font-size: 2.5rem;
+    }
+
+    .tab {
+      padding: 0.75rem 0.25rem;
     }
 
     .tab-content {

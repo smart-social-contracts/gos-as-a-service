@@ -3,7 +3,6 @@ import { CONFIG } from '$lib/config.js';
 import { rememberJobAttempt } from '$lib/deployment-attempt-memory.js';
 import { getDeploymentProgress } from '$lib/deployment-progress.js';
 import { isActiveQueueStatus } from '$lib/job-status.js';
-import { getObservedStageStarts, toTimestampMs } from '$lib/deployment-stage-timing.js';
 import { pollRecentDeploymentJob } from './deployment-request-recovery.js';
 
 export { isAmbiguousDeploymentRequestError, matchRecentDeploymentJob } from './deployment-request-recovery.js';
@@ -405,6 +404,8 @@ export function installerJobToDeploymentRow(job, deployTask = null, options = {}
     error: job.error || null,
     backend_canister_id: job.backend_canister_id || '',
     frontend_canister_id: job.frontend_canister_id || '',
+    wasm_verified: Number(job.wasm_verified || 0),
+    assets_verified: Number(job.assets_verified || 0),
     expected_step_count: Number(job.expected_step_count || 0),
     ext_deploy_task_id: job.ext_deploy_task_id || '',
     caller_principal: job.caller_principal || '',
@@ -420,10 +421,6 @@ export function installerJobToDeploymentRow(job, deployTask = null, options = {}
       codexDependencies: options?.codexDependencies ?? [],
       attemptMemory,
       attemptStartedAtMs: attemptMemory?.attemptStartedAtMs,
-      observedStageStarts: getObservedStageStarts(
-        job.job_id,
-        attemptMemory?.attemptStartedAtMs || toTimestampMs(job.created_at),
-      ),
     },
   );
   row.deployTask = deployTask || null;
