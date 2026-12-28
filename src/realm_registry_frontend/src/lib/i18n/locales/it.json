@@ -172,9 +172,12 @@
   "dashboard": {
     "title": "La Mia Dashboard",
     "back_to_realms": "Torna ai Reami",
+    "billing_tab": "Fatturazione",
     "realms_tab": "I Miei Reami",
     "loading": "Caricamento...",
     "current_balance": "Saldo Attuale",
+    "spent_this_month": "Speso questo mese",
+    "predicted_this_month": "Previsto questo mese",
     "credits_unit": "crediti",
     "purchase_history": "Cronologia Acquisti",
     "no_purchases": "Nessun acquisto ancora",

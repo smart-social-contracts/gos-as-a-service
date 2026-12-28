@@ -172,9 +172,12 @@
   "dashboard": {
     "title": "Mon Tableau de Bord",
     "back_to_realms": "Retour aux Royaumes",
+    "billing_tab": "Facturation",
     "realms_tab": "Mes Royaumes",
     "loading": "Chargement...",
     "current_balance": "Solde Actuel",
+    "spent_this_month": "Dépensé ce mois-ci",
+    "predicted_this_month": "Prévu ce mois-ci",
     "credits_unit": "crédits",
     "purchase_history": "Historique des Achats",
     "no_purchases": "Pas encore d'achats",

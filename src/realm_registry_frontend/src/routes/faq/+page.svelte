@@ -34,7 +34,7 @@
     {
       id: 'pricing',
       question: 'How much do Credits cost?',
-      answer: '1 Credit = $1 USD. You can purchase credits in amounts from 1 to 50 at a time through our secure payment system.'
+      answer: '1 Credit = $1 USD. Where card payment is available, you can buy 1 to 50 credits at a time in the Billing tab of My Dashboard. During Alpha it is not available: credits come from your invitation code or a voucher.'
     },
     {
       id: 'vouchers',

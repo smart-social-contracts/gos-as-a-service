@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { mountDashboard, waitFor } from './dashboard-harness.js';
 
 const registry = {
@@ -56,3 +57,13 @@ for (const param of ['billing', 'credits']) {
     assert.ok(document.querySelector('.balance-value'));
   });
 }
+
+test('every language has the texts of the Billing tab', () => {
+  const locales = new URL('../../lib/i18n/locales/', import.meta.url);
+  for (const file of readdirSync(locales)) {
+    const { dashboard } = JSON.parse(readFileSync(new URL(file, locales), 'utf8'));
+    for (const key of ['billing_tab', 'current_balance', 'spent_this_month', 'predicted_this_month', 'topup_title']) {
+      assert.ok(dashboard[key], `${file}: ${key}`);
+    }
+  }
+});
