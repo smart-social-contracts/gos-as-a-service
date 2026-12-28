@@ -1,4 +1,5 @@
-"""The oldest Realms GOS release a new realm may be deployed on: a controller's setting, 0.8.1 until one changes it.
+"""The oldest Realms GOS release a new realm may be deployed on: a controller's setting, 0.9.0-rc1 until one changes
+it.
 The catalog (``list_versions``) leaves out the releases below it and ``request_deployment`` refuses them."""
 
 import json
@@ -22,7 +23,7 @@ CATALOG = ["0.7.2", "0.8.0-rc3", "0.8.0", "0.8.1", "0.8.2-rc1", "0.9.0"]  # olde
 
 @pytest.fixture
 def registry_with_catalog(registry):
-    """The registry's real main.py with CATALOG published, no minimum set, and FOUNDER able to pay for a realm.
+    """The registry's real main.py with CATALOG published, 0.8.1 the minimum, and FOUNDER able to pay for a realm.
     What the test changes is put back afterwards."""
     previous_installer, previous_caller = get_installer_id(), registry.ic.caller.return_value
     _clear_rows()
@@ -30,7 +31,7 @@ def registry_with_catalog(registry):
         VersionInfo(id=version, version=version, published_at=float(n), is_latest=version == CATALOG[-1],
                     packages_lock_sha256=f"{n:02d}" * 32)
     VersionInfo(id="main", version="main", published_at=-1.0, packages_lock_sha256="ab" * 32)
-    apply_env_config({"installer_id": INSTALLER})
+    apply_env_config({"installer_id": INSTALLER, "min_realms_gos_version": "0.8.1"})
     add_user_credits(FOUNDER, 5)
     _call_as(registry, FOUNDER)
     yield registry
@@ -110,10 +111,11 @@ def test_a_zero_alone_and_a_zero_inside_a_word_are_allowed(release):
 # ── The setting ────────────────────────────────────────────────────────
 
 
-def test_the_minimum_is_0_8_1_until_a_controller_sets_one(registry_with_catalog):
+def test_the_minimum_is_the_first_release_that_seats_its_founder_until_a_controller_sets_one(registry_with_catalog):
     registry = registry_with_catalog
-    assert _catalog(registry)["min_version"] == "0.8.1"
-    assert json.loads(registry.get_env_config())["min_realms_gos_version"] == "0.8.1"
+    RegistryConfig[SETTING].delete()
+    assert _catalog(registry)["min_version"] == "0.9.0-rc1"
+    assert json.loads(registry.get_env_config())["min_realms_gos_version"] == "0.9.0-rc1"
 
 
 def test_only_a_controller_changes_the_minimum(registry_with_catalog):

@@ -14,8 +14,6 @@ from bootstrap import (
     build_enter_setup_candid,
     deploy_step_kinds,
     enter_setup_args,
-    founder_admin_args,
-    founder_admin_payload,
     founder_error,
     gos_implementation,
     manifest_has_codex_block,
@@ -38,7 +36,7 @@ from bootstrap import (
 from installer_config import InstallerConfig, apply_installer_config
 from installer_sim import empty, in_order, installer_source
 
-REALMS_GOS_STEPS = ["setup_install", "founder_admin", "setup_infrastructure", "grant_frontend_access"]
+REALMS_GOS_STEPS = ["setup_install", "setup_infrastructure", "grant_frontend_access"]
 
 
 @pytest.fixture(autouse=True)
@@ -175,17 +173,12 @@ def test_setup_install_does_not_take_the_file_registry_for_the_realm_registry():
 
 
 def test_the_founder_is_the_manifests_own_or_the_requesting_principal():
-    """The portal's II principal founds the realm, not the billing caller. The realm's launch removes the founder
-    profile, so the installer assigns the same principal admin."""
+    """The portal's II principal founds the realm, not the billing caller."""
     for named, founder in (({"founder": "portal-ii-principal"}, "portal-ii-principal"), ({}, "billing-caller")):
         manifest = _bootstrap_manifest(requesting_principal="billing-caller", **named)
         assert resolve_founder(manifest) == founder
         assert _install_payload(manifest)["founder"] == founder
         assert _install_payload(_ext_manifest_for_job(manifest))["founder"] == founder
-        args = founder_admin_args(_ext_manifest_for_job(manifest), "backend-principal")
-        assert args["backend_canister_id"] == "backend-principal"
-        assert args["founder"] == founder
-        assert founder_admin_payload(args) == {"user": founder, "profile": "admin"}
 
 
 @pytest.mark.parametrize("platform,network,installed", [
@@ -502,6 +495,7 @@ def test_realm_service_declares_only_run_and_read():
     "install_codex_from_registry", "run_codex_init", "resync_extension_frontends",
     "store_admin_invite_hash", "set_quarter_provisioning_config", "pin_directory",
     "setup_launch",  # the founder launches from the wizard
+    "role_assign",  # and the realm seats them in its root department
     "def latest_version",  # a package's version is named, never asked for
 ])
 def test_no_old_realm_method_is_called(old):
@@ -512,15 +506,12 @@ def test_no_old_realm_method_is_called(old):
     # A missing founder is refused before the realm is called.
     ("def _execute_setup_install", "def _execute_setup_infrastructure",
      ["founder_error(", '_realm_call(backend_id, "setup_step"']),
-    ("def _execute_setup_install", "def _execute_founder_admin",
+    ("def _execute_setup_install", "def _setup_stage_problem",
      ['_realm_call(backend_id, "setup_step"', "_tell_realm_its_registry("]),
-    # The installer holds every permission: on a launched realm the realm's governance decides who administers.
-    ("def _execute_founder_admin", "def _setup_stage_problem",
-     ["founder_error(", "_setup_stage_problem(backend_id)", '_realm_call(backend_id, "role_assign"']),
     ("def _setup_stage_problem", "def _execute_setup_infrastructure",
      ['_realm_call(backend_id, "status", {}, query=True)', '!= "setup"']),
     ("def _build_steps", "def _next_pending",
-     ["kind=kind, label=kind", 'kind="founder_admin"', 'kind="setup_infrastructure"']),
+     ["kind=kind, label=kind", 'kind="setup_infrastructure"']),
     # Canisters first (a failure fails the step), then test flags.
     (*INFRASTRUCTURE, ["setup_infrastructure_payload(args)", "realm_test_mode_payload("]),
     # A nameless realm cannot launch; tokens and branding stay warnings.
@@ -535,11 +526,6 @@ def test_a_step_does_its_work_in_order(start, end, order):
 def test_the_realms_refusal_of_its_registry_is_not_fatal():
     tell = installer_source("def _tell_realm_its_registry", "def _execute_setup_install")
     assert '"host_registry"' in tell and "(non-fatal)" in tell and "except Exception" in tell
-
-
-def test_founder_admin_step_is_counted():
-    count = installer_source("def _count_expected_steps", "def _build_steps")
-    assert "count += 2 if uses_realms_bootstrap(manifest) else 1" in count
 
 
 def test_package_step_never_asks_the_file_registry_for_a_latest_version():

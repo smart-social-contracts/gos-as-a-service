@@ -34,7 +34,7 @@ def test_a_deployment_logs_its_steps_without_the_founder(installer, monkeypatch)
     (job_id,) = sim.history
     assert sim.history[job_id][-1][1] == "completed"
     messages = _messages()
-    assert [m for m in messages if "role_assign admin to the founder" in m]
+    assert [m for m in messages if "setup_step install on" in m]
     assert [
         m for m in messages if '"network": "local"' in m
     ]  # the step arguments are still logged

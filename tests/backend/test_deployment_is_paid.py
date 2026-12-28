@@ -59,11 +59,11 @@ def holds():
 
 
 def test_two_requests_at_once_cannot_both_count_on_the_same_credits(registry_sending):
-    first = registry_sending.request_deployment(json.dumps(_manifest("0.8.3")))
+    first = registry_sending.request_deployment(json.dumps(_manifest("0.9.1")))
     first.send(None)  # the first request now waits for the installer, its credits held
     assert balance() == 0
 
-    second = registry_sending.request_deployment(json.dumps(_manifest("0.8.3")))
+    second = registry_sending.request_deployment(json.dumps(_manifest("0.9.1")))
     with pytest.raises(StopIteration) as refused:
         second.send(None)
     assert json.loads(refused.value.value) == {
@@ -87,7 +87,7 @@ def test_two_requests_at_once_cannot_both_count_on_the_same_credits(registry_sen
 def test_a_request_the_installer_refuses_or_does_not_answer_gives_the_credits_back(
     registry_sending, answer
 ):
-    run = registry_sending.request_deployment(json.dumps(_manifest("0.8.3")))
+    run = registry_sending.request_deployment(json.dumps(_manifest("0.9.1")))
     run.send(None)
     with pytest.raises(StopIteration) as done:
         if answer == "raise":
@@ -349,7 +349,7 @@ def test_the_registry_asks_only_the_installer_it_is_configured_with(registry_sen
     apply_env_config({"installer_id": ""})
 
     reply = _request(
-        registry_sending, _manifest("0.8.3", installer_canister_id="aaaaa-aa")
+        registry_sending, _manifest("0.9.1", installer_canister_id="aaaaa-aa")
     )
 
     assert reply == {
@@ -382,7 +382,7 @@ def test_a_request_whose_callback_fails_gives_its_credits_back(
         raise RuntimeError("the hold could not be moved")
 
     monkeypatch.setattr(registry_sending, "move_deployment_hold", broken)
-    run = registry_sending.request_deployment(json.dumps(_manifest("0.8.3")))
+    run = registry_sending.request_deployment(json.dumps(_manifest("0.9.1")))
     run.send(None)
     with pytest.raises(StopIteration) as done:
         run.send(JOB)
@@ -400,7 +400,7 @@ def test_a_job_whose_id_has_a_hold_already_is_cancelled_and_costs_nothing(regist
     monkeypatch.setattr(_Installer, "cancel_deployment", lambda _self, job_id: asked.append(job_id))
     add_user_credits(FOUNDER, 5)
     create_deployment_hold(FOUNDER, "job_paid_1", 5, "Realm deployment: earlier")
-    run = registry_sending.request_deployment(json.dumps(_manifest("0.8.3")))
+    run = registry_sending.request_deployment(json.dumps(_manifest("0.9.1")))
     run.send(None)
     run.send(JOB)
     with pytest.raises(StopIteration) as done:
@@ -414,12 +414,12 @@ def test_a_job_whose_id_has_a_hold_already_is_cancelled_and_costs_nothing(regist
 @pytest.mark.parametrize("name", ["get_user_credits", "create_deployment_hold"])
 def test_a_request_whose_credits_cannot_be_read_or_held_never_reaches_the_installer(registry_sending, monkeypatch, name):
     monkeypatch.setattr(registry_sending, name, lambda *_a, **_k: {"success": False, "error": "no answer"})
-    assert _request(registry_sending, _manifest("0.8.3")) == {"success": False, "error": "no answer"}
+    assert _request(registry_sending, _manifest("0.9.1")) == {"success": False, "error": "no answer"}
     assert _Installer.sent == [] and balance() == 5
 
 
 def test_a_job_without_an_id_is_an_error_and_costs_nothing(registry_sending):
-    run = registry_sending.request_deployment(json.dumps(_manifest("0.8.3")))
+    run = registry_sending.request_deployment(json.dumps(_manifest("0.9.1")))
     run.send(None)
     with pytest.raises(StopIteration) as done:
         run.send({"Ok": {"job_id": " "}})
@@ -430,7 +430,7 @@ def test_a_job_without_an_id_is_an_error_and_costs_nothing(registry_sending):
 def test_in_test_mode_a_deployment_holds_nothing(registry_sending, registry_test_build):
     apply_env_config({"can_test_mode": True})
     try:
-        reply = _request(registry_sending, _manifest("0.8.3"))
+        reply = _request(registry_sending, _manifest("0.9.1"))
     finally:
         apply_env_config({"can_test_mode": False})
     assert reply["success"] and reply["credits_held"] == 0 and reply["can_test_mode"] is True

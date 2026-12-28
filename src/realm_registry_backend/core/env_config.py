@@ -33,8 +33,8 @@ _ENABLED_GOS_KEY = "env:enabled_gos"
 _ANONYMOUS = "2vxsx-fae"
 
 # The oldest Realms GOS release a new realm may be deployed on until a controller sets another
-# (core/release_versions.py).
-DEFAULT_MIN_REALMS_GOS_VERSION = "0.8.1"
+# (core/release_versions.py). An older one leaves its founder a plain member at the launch.
+DEFAULT_MIN_REALMS_GOS_VERSION = "0.9.0-rc1"
 
 
 def _truthy(val: str) -> bool:

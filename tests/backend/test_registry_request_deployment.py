@@ -41,7 +41,7 @@ def test_request_upgrade_takes_the_frontend_from_the_callers_registry_record():
 
 
 def test_request_deployment_makes_the_caller_the_founder():
-    """The installer makes the founder an administrator, so a caller cannot name someone else."""
+    """The realm gives its founder every right at the launch, so a caller cannot name someone else."""
     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     with open(os.path.join(repo_root, "src/realm_registry_backend/main.py"), encoding="utf-8") as fh:
         source = fh.read()

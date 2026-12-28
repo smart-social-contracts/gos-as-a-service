@@ -190,7 +190,7 @@ new deployments only, not upgrades or `retry_deployment` of a job filed earlier.
 platform's sheet needs a stand template that installs it: today every `casals*.json` has one `stand_template`, pinned to
 `realm-backend`, so a Monad GOS job would install Realms GOS and run Monad GOS's `enter_setup` on it. With `@main` (demo,
 test) that fails and releases the credits; the `@0.7.0` pin of production and staging still has `enter_setup`, so there
-the job may finish as a half-set-up realm (no founder admin, infrastructure or frontend access) and keep them.
+the job may finish as a half-set-up realm (no infrastructure or frontend access) and keep them.
 
 **The bars at the top.** One component (`EnvironmentBars.svelte`) shows them on every page: a word, a message and links
 each. They follow `gos_environment` of `/canister_ids.js`, which comes from the sheet: Alpha on `production`, Alpha and
@@ -202,7 +202,7 @@ Never decide them by host name. A registry controller changes the Alpha message,
 portals (`scripts/check_live_bars.py`). Run that script after every portal deploy.
 
 **Minimum Realms GOS version.** New realms are deployed only on `main` or a release at or above the registry's
-minimum, 0.8.1 until a controller sets another: `configure('{"min_realms_gos_version": "0.8.2"}')`, or that key in the
+minimum, 0.9.0-rc1 until a controller sets another: `configure('{"min_realms_gos_version": "0.9.1"}')`, or that key in the
 registry's `configure` row of the sheet, then `casals up` (also an init field; `get_env_config` reads it).
 `list_versions` leaves out the releases below it and names it (`min_version`), so the wizard and ggg-mcp offer only
 those; `request_deployment` refuses a manifest whose `deploy_version` or `gos.version` is below it, before any credit
@@ -301,10 +301,11 @@ stand, so a replay fails every bootstrap step and leaves the realm half-built.
 - A failed bootstrap step (`enter_setup`, `configure_canister_ids`,
   `grant_frontend_access`) fails the job. It is not a partial success: the
   realm never entered setup or cannot write its own frontend.
-- `founder_admin` (right after `setup_install`) makes the creator the realm's
-  administrator with `role_assign admin`. The realm gives the founder only the
-  setup-time `founder` profile and `setup_launch` removes it, so without this
-  step the creator is a plain member once the wizard has launched the realm.
+- The installer gives the creator no role beyond naming them the founder
+  (`setup_install`): from 0.9.0 the realm itself seats its founder in the root
+  department at `setup_launch`. An older realm leaves them a plain member:
+  keep the minimum version at 0.9.0-rc1 or later, and move the sheet's
+  `realm-backend` to 0.9.0 before this installer goes live.
 - `realm_stage` is **not** proof that `enter_setup` ran — a freshly installed
   realm reports `setup` with `realm_name: "Default Realm"`. Use the task
   records (or the realm's own name/network fields) to tell them apart.

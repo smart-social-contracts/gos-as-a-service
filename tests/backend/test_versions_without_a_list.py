@@ -29,14 +29,14 @@ def _catalog(registry):
 
 
 def test_a_release_without_a_list_is_refused_and_not_offered(registry_sending):
-    reply = _request(registry_sending, _manifest("0.8.2"))
+    reply = _request(registry_sending, _manifest("0.9.0"))
 
     assert reply["error"] == (
-        "Realms GOS 0.8.2 has no list of packages, so no new realm is deployed on it: "
+        "Realms GOS 0.9.0 has no list of packages, so no new realm is deployed on it: "
         "choose a version the catalog offers"
     )
     assert _Installer.sent == []
-    assert _catalog(registry_sending) == ["0.8.3"]
+    assert _catalog(registry_sending) == ["0.9.1"]
 
 
 def test_main_is_deployed_only_with_a_list(registry_sending):
@@ -53,11 +53,11 @@ def test_main_is_deployed_only_with_a_list(registry_sending):
         "gos_version": "main",
         "sha256": "cd" * 32,
     }
-    assert _catalog(registry_sending) == ["main", "0.8.3"]
+    assert _catalog(registry_sending) == ["main", "0.9.1"]
 
 
 def test_a_manifest_that_names_no_version_is_refused_naming_the_field(registry_sending):
-    manifest = _manifest("0.8.3")
+    manifest = _manifest("0.9.1")
     del manifest["deploy_version"]
     del manifest["gos"]["version"]
 
@@ -71,23 +71,23 @@ def test_a_manifest_that_names_no_version_is_refused_naming_the_field(registry_s
 
 
 def test_a_manifest_whose_two_version_fields_differ_is_refused(registry_sending):
-    manifest = _manifest("0.8.3")
+    manifest = _manifest("0.9.1")
     manifest["deploy_version"] = "main"
 
     reply = _request(registry_sending, manifest)
 
     assert (
         reply["error"]
-        == "deploy_version main and gos.version 0.8.3 name different versions: name one"
+        == "deploy_version main and gos.version 0.9.1 name different versions: name one"
     )
 
 
 def test_either_version_field_alone_names_the_version(registry_sending):
-    manifest = _manifest("0.8.3")
+    manifest = _manifest("0.9.1")
     del manifest["deploy_version"]
     assert _request(registry_sending, manifest)["success"]
     add_user_credits("founder-principal", 5)  # for the second realm
-    manifest = _manifest("0.8.3")
+    manifest = _manifest("0.9.1")
     del manifest["gos"]["version"]
     assert _request(registry_sending, manifest)["success"]
 

@@ -183,7 +183,6 @@ def test_a_collided_task_from_another_realm_is_never_resumed():
 @pytest.mark.parametrize("steps,failed", [
     (_live_failure_steps(), ["grant_frontend_access"]),
     (_steps(("setup_install", "completed"), ("extension", "failed")), []),
-    (_steps(("setup_install", "completed"), ("founder_admin", "failed")), ["founder_admin"]),
     (
         _bootstrap_steps("completed", "completed", "completed")
         + _steps(("codex", "failed"), ("extension", "completed")),
@@ -208,7 +207,6 @@ def test_bootstrap_kinds_cover_one_shot_and_requested_codex_steps():
     assert BOOTSTRAP_STEP_KINDS == (
         "enter_setup",
         "setup_install",
-        "founder_admin",
         "setup_infrastructure",
         "grant_frontend_access",
         "codex",
@@ -225,14 +223,10 @@ def test_bootstrap_kinds_cover_one_shot_and_requested_codex_steps():
     ("setup_install", "setup_step needs realm.configure", False),
     ("setup_install", "the realm has launched: configuration is governed now", False),
     ("setup_install", "Couldn't send message", False),
-    # A retry whose first pass assigned admin but lost the step record.
-    ("founder_admin", "ojzmw-37yik already has admin", True),
-    ("founder_admin", "ojzmw-37yik already has founder", False),
-    ("founder_admin", "role.assign needs a permission you do not hold", False),
     ("codex", "agora@3.0.0 is already active", True),
     ("codex", "this realm runs codex API 2, not 1", False),
     # A marker belongs to its step kind.
-    ("setup_install", "ojzmw-37yik already has admin", False),
+    ("setup_install", "agora@3.0.0 is already active", False),
     ("extension", "agora@3.0.0 is already active", False),
     ("setup_infrastructure", "the install facts are set once", False),
     ("codex", "the install facts are set once", False),
@@ -249,13 +243,11 @@ def test_a_rejection_counts_as_done_only_when_the_realm_already_is_where_the_ste
     assert step_already_satisfied(kind, error) is satisfied
 
 
-def test_a_resume_keeps_a_completed_founder_admin_step():
-    steps = _steps(
-        ("setup_install", "completed"), ("founder_admin", "completed"), ("setup_infrastructure", "failed")
-    )
+def test_a_resume_keeps_a_completed_setup_install_step():
+    steps = _steps(("setup_install", "completed"), ("setup_infrastructure", "failed"))
     plan = plan_resume(steps, now_s=NOW)
-    assert plan["keep_completed"] == ["setup_install", "founder_admin"]
-    assert plan["reset_idx"] == [2]
+    assert plan["keep_completed"] == ["setup_install"]
+    assert plan["reset_idx"] == [1]
 
 
 @pytest.mark.parametrize("reply,failure", [
@@ -476,7 +468,7 @@ def test_a_step_carried_over_says_which_task_completed_it(installer):
     _retried(sim, installer, job)
     rebuilt = {s.kind: json.loads(s.result_json) for s in installer.DeployTask["name", job.ext_deploy_task_id].steps}
     carried = {kind for kind, result in rebuilt.items() if result.get("already_completed_by_task") == OWN_OLD_TASK}
-    assert carried == {"setup_install", "founder_admin", "grant_frontend_access"}
+    assert carried == {"setup_install", "grant_frontend_access"}
 
 
 def test_a_retry_that_cannot_read_the_older_tasks_runs_every_step(installer, monkeypatch):
