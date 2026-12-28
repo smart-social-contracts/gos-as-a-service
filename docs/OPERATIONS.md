@@ -155,8 +155,9 @@ icp canister call "$REGISTRY_BACKEND" get_runtime_flags '()' -n ic --query     #
 visitor's next page load, or the portal's own (`src/realm_registry_frontend/src/lib/legal/terms.md` and `privacy.md`)
 until they set one. Realms and the marketplace link to these pages. Each site has its own registry, so its own texts.
 
-1. The first time on a site, set the `.md` file unchanged, as version 1: the versions the page lists start with what
-   you set, so the text that applied until then would be missing.
+1. The first time on a site, set the text it shows now, unchanged, as version 1: the versions the page lists start with
+   what you set, so that text would be missing. It is the `.md` file of the release the site runs, on staging and the demo
+   with the additions of `lib/legal/demo.js`. Its date becomes the day you set it.
 2. Change the text, in a file you keep. It is plain text of at most 60,000 bytes: `# ` and the title on the first line and
    nowhere else, `## ` before a heading, `> ` before a notice (all are shown under the title), and each other line a
    paragraph. Links, bold and `### ` are not drawn.
@@ -171,7 +172,7 @@ icp canister call "$GAAS_MULTISIG" propose \
 ```
 
 Every version stays, with its date, at `/terms?version=1` and so on. To undo a change, set the earlier text again. On
-staging and the demo, the text you set also replaces the demo's own additions (`lib/legal/demo.js`), so include them.
+staging and the demo, keep the demo's additions in each text you set: the page adds none to it.
 
 ## Checks
 
