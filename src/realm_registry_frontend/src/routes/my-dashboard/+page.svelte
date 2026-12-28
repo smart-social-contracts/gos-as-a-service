@@ -49,9 +49,8 @@
   let loading = true;
   let activeTab = 'realms';
 
-  // Billing service URL — null means open mode (no billing UI / proxy)
-  const billingEnabled = CONFIG.billing_service_url != null;
-  const BILLING_SERVICE_URL = CONFIG.billing_service_url || 'http://localhost:8001';
+  // The card payment service, or null: then only the buy button is off; the balance and vouchers are the registry's.
+  const BILLING_SERVICE_URL = CONFIG.billing_service_url;
 
   // Read tab from URL parameter (?tab=realms | billing | credits | connect)
   $: if (browser && $page.url.searchParams.get('tab')) {
@@ -60,7 +59,7 @@
       activeTab = 'realms';
     } else if (tabParam === 'connect') {
       activeTab = 'connect';
-    } else if ((tabParam === 'billing' || tabParam === 'credits') && billingEnabled) {
+    } else if (tabParam === 'billing' || tabParam === 'credits') {
       activeTab = 'billing';
     }
   }
@@ -108,7 +107,7 @@
     dashboardCards.length > 0 || loadingDeployments || destroyRecords.length > 0;
 
   $: cardBillingOptions = {
-    disableCardBilling: $registryRuntimeFlags.testModeDisableCardBilling,
+    disableCardBilling: !BILLING_SERVICE_URL || $registryRuntimeFlags.testModeDisableCardBilling,
     network: $registryRuntimeFlags.network || CONFIG.deploy_queue_network,
   };
   $: cardBillingDisabled = isCardBillingDisabled(cardBillingOptions);
@@ -685,7 +684,6 @@
           </svg>
           {$_('dashboard.realms_tab')}
         </button>
-        {#if billingEnabled}
         <button 
           class="tab" 
           class:active={activeTab === 'billing'}
@@ -697,7 +695,6 @@
           </svg>
           {$_('dashboard.billing_tab')}
         </button>
-        {/if}
         <button
           class="tab"
           class:active={activeTab === 'connect'}
@@ -713,7 +710,7 @@
 
       <!-- Tab Content -->
       <div class="tab-content">
-        {#if billingEnabled && activeTab === 'billing'}
+        {#if activeTab === 'billing'}
           <div class="credits-section">
             <!-- Balance Card -->
             <div class="balance-card">
