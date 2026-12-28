@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { get } from 'svelte/store';
   import { browser } from '$app/environment';
+  import { goto } from '$app/navigation';
   import { _ } from 'svelte-i18n';
   import MapView from '$lib/components/MapView.svelte';
   import { casalsFrontendUrl } from '$lib/architecture-link.js';
@@ -192,6 +193,7 @@
     if (result?.principal) {
       isLoggedIn = true;
       userPrincipal = result.principal;
+      await goto('/my-dashboard');
     }
   }
 
