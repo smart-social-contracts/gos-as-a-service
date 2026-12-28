@@ -172,9 +172,12 @@
   "dashboard": {
     "title": "我的仪表板",
     "back_to_realms": "返回领域列表",
+    "billing_tab": "账单",
     "realms_tab": "我的领域",
     "loading": "加载中...",
     "current_balance": "当前余额",
+    "spent_this_month": "本月支出",
+    "predicted_this_month": "本月预计",
     "credits_unit": "积分",
     "purchase_history": "购买记录",
     "no_purchases": "暂无购买记录",
