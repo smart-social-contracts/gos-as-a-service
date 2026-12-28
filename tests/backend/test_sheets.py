@@ -118,11 +118,24 @@ def test_a_new_realm_is_offered_the_sites_test_money_and_no_real_token(path):
         }
     assert "test = opt true" in canisters["test-money-ledger"]["install_arg"]
     page = canisters["test-money-page"]["files"]["/canister_ids.js"]
-    assert '"$stand.ledger"' in page and '"$env.portal_url"' in page
+    assert '"$stand.ledger"' in page and '"$env.sign_in_origin"' in page
     portal = canisters["realm-registry-frontend"]["files"]
     origins = json.loads(portal["/.well-known/ii-alternative-origins"])
     assert origins == {"alternativeOrigins": ["$env.test_money_url"]}
     hosts = {row["host"]: row["canister"] for row in sheet["domains"]}
     for env in sheet["environments"].values():
-        host = env["test_money_url"].removeprefix("https://")
-        assert env["network"] == "local" or hosts[host] == "test-money-page"
+        if env["network"] == "local":  # Casals fills no canister id in an $env value
+            assert env["test_money_url"] == env["sign_in_origin"] == ""
+            continue
+        assert hosts[env["test_money_url"].removeprefix("https://")] == "test-money-page"
+        assert env["sign_in_origin"] == env["portal_url"]
+
+
+@pytest.mark.parametrize("path", SHEETS, ids=lambda p: p.name)
+def test_every_wasm_and_bundle_a_canister_names_has_its_row(path):
+    sheet = json.loads(path.read_text())
+    wasms = {f"{row['family']}@{row['version']}" for row in sheet["registry"]["wasms"]}
+    bundles = {row["path"] for row in sheet["registry"]["bundles"]}
+    named = json.dumps(sheet["sections"])
+    assert set(re.findall(r'"wasm": "([^"]+@[^"]+)"', named)) <= wasms
+    assert set(re.findall(r'"content": "([^"]+)"', named)) <= bundles

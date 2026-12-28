@@ -67,6 +67,16 @@ already exist is a release: `casals upgrade casals.json --wasm realm-backend
 members come back as `pending` until the baton's other commanders approve.
 The e2e corpus' `dynamic-stands` orchestra runs exactly this shape.
 
+### Test money, on a site that already exists
+
+`casals up` stops on a site that is already built, so there these parts of the sheet are applied by hand, in this order:
+
+1. The stand `test-money` (its ledger and its page) and the domain in `test_money_url`.
+2. The portal's file `/.well-known/ii-alternative-origins`, which keeps a person's principal the same on both pages.
+3. The installer's `configure` with `shared_tokens`: from then on new realms get test money and no real token.
+
+A realm made before keeps its tokens. It takes these with `realm_configure_tokens` and `shared_tokens_json`.
+
 ## What happens when a realm is deployed
 
 1. The portal wizard calls `realm-registry-backend.request_deployment(manifest)`.

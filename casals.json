@@ -10,7 +10,8 @@
         "provider": "none"
       },
       "portal_url": "http://${canister:realm-registry-frontend}.localhost:8000",
-      "test_money_url": "http://${canister:test-money-page}.localhost:8000",
+      "test_money_url": "",
+      "sign_in_origin": "",
       "ggg_mcp_url": "",
       "gos_environment": "local",
       "casals_url": "http://${canister:casals-frontend}.localhost:8000",
@@ -41,6 +42,7 @@
       },
       "portal_url": "https://gos.earth",
       "test_money_url": "https://test-money.gos.earth",
+      "sign_in_origin": "https://gos.earth",
       "$comment_ggg_mcp_url": "The ggg-mcp server gos.earth's members connect their AI to (Connect an AI agent, the OAuth consent page). One server knows one registry and one consent page, so each platform has its own; an empty one, as in local, leaves the portal's default, the demo's.",
       "ggg_mcp_url": "https://mcp.gos.earth",
       "gos_environment": "production",
@@ -419,7 +421,7 @@
               ],
               "content": "frontend/test-money/0.8.0-rc1",
               "files": {
-                "/canister_ids.js": "globalThis.__CANISTER_IDS={token_backend:\"$stand.ledger\",derivation_origin:\"$env.portal_url\"};\n"
+                "/canister_ids.js": "globalThis.__CANISTER_IDS={token_backend:\"$stand.ledger\",derivation_origin:\"$env.sign_in_origin\"};\n"
               }
             }
           ]

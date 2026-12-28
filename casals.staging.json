@@ -14,6 +14,7 @@
       },
       "portal_url": "https://staging.gos.earth",
       "test_money_url": "https://test-money.staging.gos.earth",
+      "sign_in_origin": "https://staging.gos.earth",
       "$comment_ggg_mcp_url": "The ggg-mcp server staging's members connect their AI to (Connect an AI agent, the OAuth consent page). One server knows one registry and one consent page, so each platform has its own: without this the consent page asks the old shared host, which is the demo's server, and every staging connector fails with 'unknown or expired authorization request'.",
       "ggg_mcp_url": "https://mcp.staging.gos.earth",
       "gos_environment": "staging",
@@ -386,7 +387,7 @@
               ],
               "content": "frontend/test-money/0.8.0-rc1",
               "files": {
-                "/canister_ids.js": "globalThis.__CANISTER_IDS={token_backend:\"$stand.ledger\",derivation_origin:\"$env.portal_url\"};\n"
+                "/canister_ids.js": "globalThis.__CANISTER_IDS={token_backend:\"$stand.ledger\",derivation_origin:\"$env.sign_in_origin\"};\n"
               }
             }
           ]

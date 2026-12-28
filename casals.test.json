@@ -14,6 +14,7 @@
       },
       "portal_url": "https://test.gos.earth",
       "test_money_url": "https://test-money.test.gos.earth",
+      "sign_in_origin": "https://test.gos.earth",
       "gos_environment": "test",
       "casals_url": "https://casals.test.gos.earth",
       "principals": {
@@ -370,14 +371,14 @@
               "name": "test-money-page",
               "kind": "frontend",
               "mode": "managed",
-              "wasm": "ic-frontend@1.0.1",
+              "wasm": "certified-assets@1.0.0",
               "controllers": [
                 "$self",
                 "$multisig"
               ],
               "content": "frontend/test-money/0.8.0-rc1",
               "files": {
-                "/canister_ids.js": "globalThis.__CANISTER_IDS={token_backend:\"$stand.ledger\",derivation_origin:\"$env.portal_url\"};\n"
+                "/canister_ids.js": "globalThis.__CANISTER_IDS={token_backend:\"$stand.ledger\",derivation_origin:\"$env.sign_in_origin\"};\n"
               }
             }
           ]
