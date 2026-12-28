@@ -177,7 +177,7 @@ icp canister call "$REGISTRY_BACKEND" get_legal_text '("{\"doc\": \"terms\"}")' 
 ```
 
 A text with a mistake is refused with the reason, and the one before stays. Every version stays, with its date, at
-`/terms?version=1` and so on. To undo a change, set the earlier text again.
+`/terms?version=1` and so on, on the portal. To undo a change, set the earlier text again.
 
 Until a text is set, `/terms` and `/privacy` say that it has not been published, and nobody is asked to accept anything. So on a
 site that runs a release from before these methods: upgrade the registry, set the four texts, then deploy the portal.

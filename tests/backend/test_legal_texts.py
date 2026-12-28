@@ -121,6 +121,11 @@ Button: Go on"""
         {"kind": "button", "text": "Go on"}]
 
 
+def test_an_address_may_hold_brackets():
+    assert blocks("See [A (b)](https://example.org/A_(b)), [c](https://example.org/(d")[0]["runs"] == [
+        {"text": "See "}, {"text": "A (b)", "href": "https://example.org/A_(b)"}, {"text": ", [c](https://example.org/(d"}]
+
+
 @pytest.mark.parametrize("doc, text, why", [
     ("signin", FIRST, "the box to tick"), ("join", SCREEN + "\n☐ And this.", "the box to tick"),
     ("terms", SCREEN, "no box to tick"), ("terms", FIRST + " [x](javascript:alert(1))", "must start with https://"),

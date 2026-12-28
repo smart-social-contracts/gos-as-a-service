@@ -32,10 +32,12 @@ def init_legal_texts(storage) -> None:
 def _link(line: str, start: int):
     """The words, the address and the end of the link that starts at *start*, or None."""
     middle = line.find("](", start)
-    end = line.find(")", middle)
-    if middle < 0 or end < 0 or "[" in line[start + 1:middle].replace("\\[", ""):
+    if middle < 0 or "[" in line[start + 1:middle].replace("\\[", ""):
         return None
-    return line[start + 1:middle], line[middle + 2:end].strip(), end + 1
+    end, depth = middle + 2, 1
+    while depth and end < len(line):
+        depth, end = depth + {"(": 1, ")": -1}.get(line[end], 0), end + 1
+    return None if depth else (line[start + 1:middle], line[middle + 2:end - 1].strip(), end)
 
 
 def runs(line: str) -> list:

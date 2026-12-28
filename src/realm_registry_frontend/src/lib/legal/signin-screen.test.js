@@ -8,7 +8,7 @@ const TEXT = [
   { kind: 'box', runs: [{ text: 'I accept the ' }, { text: 'Terms of Use', href: 'https://example.org/terms' }] },
   { kind: 'button', text: 'Go on' },
 ];
-const set = (version) => async () => JSON.stringify({ success: true, version, blocks: version ? TEXT : [], versions: Array(version).fill(1) });
+const set = (version, day = 1) => async () => JSON.stringify({ success: true, version, blocks: version ? TEXT : [], versions: Array(version).fill(day) });
 const CANCELLED = 'cancelled';
 
 /** The portal with its sign-in screen, which has asked `call` for the text; `signIn` presses "Sign in". */
@@ -63,6 +63,13 @@ test('the text is accepted before Internet Identity, once, and again when it cha
   await tick();
   assert.equal(signedIn.length, 2);
   assert.equal(dialog().querySelector('input').checked, false);
+  button('cancel').click();
+
+  await become(set(1, 2));
+  signIn();
+  await tick();
+  assert.equal(signedIn.length, 2, 'version 1 of a registry set up again is another text');
+  assert.notEqual(dialog(), null);
 });
 
 test('Cancel and Escape sign nobody in', async (t) => {

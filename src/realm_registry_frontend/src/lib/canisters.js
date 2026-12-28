@@ -61,7 +61,10 @@ async function createBackendActor() {
 /** Lazy so merely importing this module during prerender does not start actor setup. */
 let backendPromise = null;
 function getBackendPromise() {
-    if (!backendPromise) backendPromise = createBackendActor();
+    backendPromise ??= createBackendActor().catch((error) => {
+        backendPromise = null;
+        throw error;
+    });
     return backendPromise;
 }
 

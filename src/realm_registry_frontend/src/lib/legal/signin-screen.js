@@ -22,9 +22,12 @@ export async function readSignInText(question = ask) {
   signInText.set(await loadLegalText(ask, 'signin'));
 }
 
-function accepted(version) {
+/** The version with its date: a registry that is set up again counts from 1 again. */
+const nameOf = ({ version, versions }) => `${version}:${versions.at(-1)}`;
+
+function accepted(text) {
   try {
-    return localStorage.getItem(ACCEPTED_KEY) === String(version);
+    return localStorage.getItem(ACCEPTED_KEY) === nameOf(text);
   } catch {
     return false; // no storage: it asks each time
   }
@@ -40,13 +43,13 @@ function accepted(version) {
  */
 export function throughSignInScreen(signIn, cancelled) {
   const text = get(signInText);
-  if (text && !text.failed && (!text.version || accepted(text.version))) return signIn();
+  if (text && !text.failed && (!text.version || accepted(text))) return signIn();
   if (text?.failed) void readSignInText();
   return new Promise((resolve) => {
     signInScreen.set({
       accept() {
         try {
-          localStorage.setItem(ACCEPTED_KEY, String(get(signInText).version));
+          localStorage.setItem(ACCEPTED_KEY, nameOf(get(signInText)));
         } catch {
           // no storage: it asks again next time
         }
