@@ -52,7 +52,8 @@ def test_each_document_has_its_own_versions(platform):
     assert _read(platform, "privacy")["text"] == "# Privacy Policy\nWe keep little."
     assert json.loads(platform.set_signin_screen(SCREEN))["doc"] == "signin"
     assert json.loads(platform.set_join_screen(SCREEN))["doc"] == "join"
-    assert _read(platform, "signin")["text"] == _read(platform, "join")["text"] == SCREEN
+    assert json.loads(platform.set_developer_terms(SCREEN))["doc"] == "developer"
+    assert {_read(platform, doc)["text"] for doc in ("signin", "join", "developer")} == {SCREEN}
     assert _read(platform)["text"] == FIRST
 
 
@@ -66,7 +67,8 @@ def test_the_same_text_again_is_no_new_version(platform):
 
 def test_only_a_controller_may_change_them(platform):
     platform.ic.is_controller.return_value = False
-    for change in (platform.set_terms, platform.set_privacy, platform.set_signin_screen, platform.set_join_screen):
+    for change in (platform.set_terms, platform.set_privacy, platform.set_signin_screen, platform.set_join_screen,
+                   platform.set_developer_terms):
         assert json.loads(change(FIRST)) == {"success": False, "error": "Only controllers can change the legal texts"}
     assert _read(platform)["versions"] == _read(platform, "privacy")["versions"] == []
 
@@ -127,11 +129,12 @@ def test_an_address_may_hold_brackets():
 
 
 @pytest.mark.parametrize("doc, text, why", [
-    ("signin", FIRST, "the box to tick"), ("join", SCREEN + "\n☐ And this.", "the box to tick"),
+    ("signin", FIRST, "the box to tick"), ("developer", FIRST, "the box to tick"), ("join", SCREEN + "\n☐ And this.", "the box to tick"),
     ("terms", SCREEN, "no box to tick"), ("terms", FIRST + " [x](javascript:alert(1))", "must start with https://"),
     ("join", SCREEN.replace("https://example.org/terms", "http://example.org"), "must start with https://")])
 def test_a_screen_has_one_box_a_page_none_and_a_link_is_safe(platform, doc, text, why):
-    setter = getattr(platform, {"signin": "set_signin_screen", "join": "set_join_screen", "terms": "set_terms"}[doc])
+    setter = getattr(platform, {"signin": "set_signin_screen", "join": "set_join_screen", "terms": "set_terms",
+                                "developer": "set_developer_terms"}[doc])
     reply = json.loads(setter(text))
     assert reply["success"] is False and why in reply["error"]
     assert _read(platform, doc)["versions"] == []
