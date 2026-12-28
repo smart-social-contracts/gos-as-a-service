@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { isDemoEnvironment } from '../demo-environment.js';
 import { demoPrivacy, demoTerms } from './demo.js';
-import { PRIVACY } from './privacy.js';
-import { TERMS } from './terms.js';
+import { parseLegalText } from './legal-text.js';
+
+const [TERMS, PRIVACY] = ['terms', 'privacy'].map((doc) =>
+  parseLegalText(readFileSync(new URL(`./${doc}.md`, import.meta.url), 'utf8'))
+);
 
 const text = (texts) => JSON.stringify(texts);
 

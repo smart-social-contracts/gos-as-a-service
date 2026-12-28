@@ -149,6 +149,22 @@ icp canister call "$GAAS_MULTISIG" propose \
 icp canister call "$REGISTRY_BACKEND" get_runtime_flags '()' -n ic --query     # alpha_message
 ```
 
+## The legal texts, without a new portal build
+
+`/terms` and `/privacy` show the text the registry's controllers set with `set_terms` and `set_privacy`, live at the
+visitor's next page load, or the portal's own (`src/realm_registry_frontend/src/lib/legal/terms.md` and `privacy.md`)
+until they set one. Realms and the marketplace link to these pages. Each site has its own registry, so its own texts.
+
+1. Copy the current text: the `.md` file, or `get_legal_text '("{\"doc\": \"terms\"}")'` once one was set.
+2. Change it. It is plain text of at most 60,000 bytes: `# ` and the title on the first line, `## ` before a heading,
+   `> ` before a notice, and each other line a paragraph. Links and bold are not drawn.
+3. Paste the whole text, with no JSON or quotes, as the argument of `set_terms` or `set_privacy`: on Casals' `/commanders`,
+   or through the committee, both as for the Alpha message.
+
+Every version stays, with its date, at `/terms?version=1` and so on; `?version=0` is the portal's own. To undo a change,
+paste the earlier text again. On staging and the demo, the text you set also replaces the demo's own additions
+(`lib/legal/demo.js`), so include them.
+
 ## Checks
 
 After every portal deploy, check that each live portal shows its own bars. A daily workflow (`live-bars.yml`) does it too.

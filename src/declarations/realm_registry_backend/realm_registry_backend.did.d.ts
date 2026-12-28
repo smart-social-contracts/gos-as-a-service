@@ -557,6 +557,7 @@ export interface _SERVICE {
   'get_env_config' : ActorMethod<[], string>,
   'get_invitation_mode' : ActorMethod<[], GenericResult>,
   'get_latest_version' : ActorMethod<[], UpgradeResult>,
+  'get_legal_text' : ActorMethod<[string], string>,
   'get_listings' : ActorMethod<[string], string>,
   'get_realm' : ActorMethod<[string], GetRealmResult>,
   'get_runtime_flags' : ActorMethod<[], string>,
@@ -593,6 +594,8 @@ export interface _SERVICE {
   'set_canister_config_json' : ActorMethod<[string], string>,
   'set_invitation_mode' : ActorMethod<[string], GenericResult>,
   'set_pretty_hostname_status' : ActorMethod<[string, string], GenericResult>,
+  'set_privacy' : ActorMethod<[string], string>,
+  'set_terms' : ActorMethod<[string], string>,
   'set_test_flags_json' : ActorMethod<[string], string>,
   'status' : ActorMethod<[], GetStatusResult>,
 }

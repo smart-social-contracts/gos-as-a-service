@@ -33,12 +33,14 @@ def registry():
 
 @pytest.fixture(autouse=True)
 def _registry_maps():
-    """Every test starts with the listing details and the activity poller on empty maps of their own. Once
-    ``registry`` has imported main.py, both hold the canister's stable maps, which work only on the canister: a test
+    """Every test starts with the listing details, the activity poller and the legal texts on empty maps of their own. Once
+    ``registry`` has imported main.py, they hold the canister's stable maps, which work only on the canister: a test
     that registers or removes a realm must not depend on which tests ran before it. A test that sets maps of its own
     does so after this."""
     from api import activity_poll, listings
+    from core import legal_texts
 
+    legal_texts.init_legal_texts(MemoryMap())
     listings.init_details(MemoryMap())
     activity_poll.init_poll(MemoryMap(), MemoryMap())
     activity_poll._in_flight.clear()

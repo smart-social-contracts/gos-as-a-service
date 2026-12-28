@@ -127,6 +127,7 @@ export const idlFactory = ({ IDL }) => {
     'get_env_config' : IDL.Func([], [IDL.Text], ['query']),
     'get_invitation_mode' : IDL.Func([], [GenericResult], ['query']),
     'get_latest_version' : IDL.Func([], [UpgradeResult], ['query']),
+    'get_legal_text' : IDL.Func([IDL.Text], [IDL.Text], ['query']),
     'get_listings' : IDL.Func([IDL.Text], [IDL.Text], ['query']),
     'get_realm' : IDL.Func([IDL.Text], [GetRealmResult], ['query']),
     'get_runtime_flags' : IDL.Func([], [IDL.Text], ['query']),
@@ -172,6 +173,8 @@ export const idlFactory = ({ IDL }) => {
         [GenericResult],
         [],
       ),
+    'set_privacy' : IDL.Func([IDL.Text], [IDL.Text], []),
+    'set_terms' : IDL.Func([IDL.Text], [IDL.Text], []),
     'set_test_flags_json' : IDL.Func([IDL.Text], [IDL.Text], []),
     'status' : IDL.Func([], [GetStatusResult], ['query']),
   });

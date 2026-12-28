@@ -5,10 +5,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { demoPrivacy, demoTerms } from './demo.js';
 import { LEGAL_CONTACT_EMAIL } from './legal-info.js';
-import { PRIVACY } from './privacy.js';
-import { TERMS } from './terms.js';
+import { parseLegalText } from './legal-text.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const [TERMS, PRIVACY] = ['terms', 'privacy'].map((doc) => parseLegalText(readFileSync(join(here, `${doc}.md`), 'utf8')));
 const MAX_WORDS_PER_PAGE = 900;
 
 function wordCount(text) {
@@ -35,9 +35,9 @@ for (const [name, text, demo] of [['terms', TERMS, demoTerms(TERMS)], ['privacy'
 test('a legal page shows the English text whatever the page language, marked as English', () => {
   const page = readFileSync(join(here, '../components/LegalPage.svelte'), 'utf8');
   assert.doesNotMatch(page, /\$locale/, 'it does not pick a text by language');
-  assert.match(page, /<article lang="en">[\s\S]*Last updated:[\s\S]*<\/article>/);
+  assert.match(page, /<article lang="en"[\s\S]*Last updated:[\s\S]*<\/article>/);
   for (const route of ['terms', 'privacy']) {
     const source = readFileSync(join(here, `../../routes/${route}/+page.svelte`), 'utf8');
-    assert.match(source, /<LegalPage text=\{/);
+    assert.match(source, new RegExp(`<LegalPage doc="${route}" own=\\{`));
   }
 });

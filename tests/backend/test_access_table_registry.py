@@ -26,7 +26,7 @@ from api.credits import (
 )
 from api.invitations import hash_code
 from api.vouchers import checksum_for_code
-from core import models
+from core import legal_texts, models
 from core.env_config import apply_env_config
 from core.runtime_flags import get_flag
 from installer_sim import MemoryMap, empty
@@ -207,7 +207,7 @@ def _populate(r):
 def _snapshot():
     maps = [
         dict(m.data)
-        for m in (listings._details, activity_poll._due, activity_poll._snapshots)
+        for m in (listings._details, activity_poll._due, activity_poll._snapshots, legal_texts._texts)
     ]
     return dict(Database.get_instance()._db_storage.data), maps
 
@@ -219,7 +219,7 @@ def _restore(state):
     storage.clear()
     storage.update(data)
     for target, saved in zip(
-        (listings._details, activity_poll._due, activity_poll._snapshots), maps
+        (listings._details, activity_poll._due, activity_poll._snapshots, legal_texts._texts), maps
     ):
         target.data = dict(saved)
     Database.get_instance().clear_registry()
@@ -235,6 +235,7 @@ def baseline(registry):
         ic.is_controller.side_effect,
     )
     saved_data = dict(Database.get_instance()._db_storage.data)
+    legal_texts.init_legal_texts(MemoryMap())
     listings.init_details(MemoryMap())
     activity_poll.init_poll(MemoryMap(), MemoryMap())
     empty(*MODELS)
@@ -245,6 +246,7 @@ def baseline(registry):
     storage.update(saved_data)
     Database.get_instance().clear_registry()
     # Loading main.py hands these modules the canister's stable maps, which only work on the IC: leave maps that work.
+    legal_texts.init_legal_texts(MemoryMap())
     listings.init_details(MemoryMap())
     activity_poll.init_poll(MemoryMap(), MemoryMap())
     ic.caller.return_value, ic.is_controller.return_value = saved_ic[:2]
@@ -352,6 +354,9 @@ CALLS = {
     "get_env_config": (),
     "get_runtime_flags": (),
     "set_alpha_message": (json.dumps({"en": "Maintenance tonight."}),),
+    "set_terms": ("# Terms of Use\n\nBe kind.",),
+    "set_privacy": ("# Privacy Policy\n\nWe keep little.",),
+    "get_legal_text": (json.dumps({"doc": "terms"}),),
     "set_canister_config_json": (json.dumps({"network": "local"}),),
     "set_test_flags_json": (json.dumps({"test_flags": {"test_mode": False}}),),
 }
@@ -386,7 +391,7 @@ STORE_FAILS, CALLER_FAILS = "the stable map cannot be read", "the caller cannot 
 OPEN_TO_ALL = {
     "list_realms", "get_realm", "list_listings", "get_listings", "list_activity", "resolve_slug",
     "get_latest_version", "list_versions", "get_invitation_mode", "is_principal_activated [invitation mode off]",
-    "get_env_config", "get_runtime_flags",
+    "get_env_config", "get_runtime_flags", "get_legal_text",
 }
 LEFT_OUT = {"status", "http_request", "http_request_update", "realm_count", "request_upgrade", "set_test_flags_json"}
 
@@ -405,6 +410,7 @@ def test_a_method_that_fails_answers_with_the_error(world, monkeypatch, row):
             assert _error(tables.drive(getattr(world, method)(*args), _answer)) == CALLER_FAILS
 
     monkeypatch.setattr(Database, "get_instance", mock.Mock(side_effect=RuntimeError(STORE_FAILS)))
+    monkeypatch.setattr(legal_texts, "_texts", mock.Mock(**{"get.side_effect": RuntimeError(STORE_FAILS)}))
     reply = _as(world, column, method, *args)
     if row == "list_realms":
         assert reply == []

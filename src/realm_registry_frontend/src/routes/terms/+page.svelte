@@ -3,7 +3,10 @@
   import { CONFIG } from '$lib/config.js';
   import { isDemoEnvironment } from '$lib/demo-environment.js';
   import { demoTerms } from '$lib/legal/demo.js';
-  import { TERMS } from '$lib/legal/terms.js';
+  import { parseLegalText } from '$lib/legal/legal-text.js';
+  import source from '$lib/legal/terms.md?raw';
+
+  const own = parseLegalText(source);
 </script>
 
-<LegalPage text={isDemoEnvironment(CONFIG.gos_environment) ? demoTerms(TERMS) : TERMS} />
+<LegalPage doc="terms" own={isDemoEnvironment(CONFIG.gos_environment) ? demoTerms(own) : own} />

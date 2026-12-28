@@ -201,6 +201,10 @@ Never decide them by host name. A registry controller changes the Alpha message,
 `docs/OPERATIONS.md`). A unit test runs every `casals*.json` through the rule; the daily `live-bars.yml` opens the live
 portals (`scripts/check_live_bars.py`). Run that script after every portal deploy.
 
+**The legal texts.** `/terms` and `/privacy` show what a registry controller set with `set_terms` or `set_privacy`
+(`core/legal_texts.py`, how: `docs/OPERATIONS.md`), else the portal's own `lib/legal/*.md`. A change of a `.md` file does not
+show on a site where a text was set.
+
 **Minimum Realms GOS version.** New realms are deployed only on `main` or a release at or above the registry's
 minimum, 0.8.1 until a controller sets another: `configure('{"min_realms_gos_version": "0.8.2"}')`, or that key in the
 registry's `configure` row of the sheet, then `casals up` (also an init field; `get_env_config` reads it).

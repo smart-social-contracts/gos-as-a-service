@@ -1,10 +1,27 @@
 <script>
+  import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
+  import { page } from '$app/stores';
+  import { backend } from '$lib/canisters.js';
   import { LEGAL_LAST_UPDATED } from '$lib/legal/legal-info.js';
+  import { dayOf, loadLegalText } from '$lib/legal/legal-text.js';
 
-  /** The legal text, e.g. TERMS from $lib/legal/terms.js. Legal texts are in English only, whatever the page's
-   *  language: only the way back is translated. */
-  export let text;
+  /** Which text. @type {'terms' | 'privacy'} */
+  export let doc;
+  /** The portal's own text, shown until a registry controller sets another (lib/legal/legal-text.js). Legal texts are in
+   *  English only, whatever the page's language: only the way back is translated. */
+  export let own;
+
+  /** @type {Awaited<ReturnType<typeof loadLegalText>> | null} null until the registry has answered */
+  let shown = null;
+  $: text = shown?.text ?? own;
+  $: latest = shown?.versions.length ?? 0;
+  $: earlier = shown !== null && shown.version < latest;
+
+  onMount(async () => {
+    const version = new URLSearchParams(window.location.search).get('version');
+    shown = await loadLegalText((args) => backend.get_legal_text(args), doc, own, version);
+  });
 </script>
 
 <svelte:head>
@@ -19,16 +36,38 @@
       </svg>
       {$_('about.back')}
     </a>
-    <article lang="en">
+    <article lang="en" aria-busy={shown === null}>
       <h1>{text.title}</h1>
-      <p class="meta">Last updated: {text.lastUpdated ?? LEGAL_LAST_UPDATED}</p>
-      <p class="alpha-notice">{text.alphaNotice}</p>
-      {#each text.sections as section}
-        <h2>{section.heading}</h2>
-        {#each section.paragraphs as paragraph}
-          <p>{paragraph}</p>
+      {#if shown === null}
+        <p class="meta">Loading the current text…</p>
+      {:else}
+        {#if shown.failed}
+          <p class="notice" role="alert">
+            The current text could not be loaded. A newer one than this may apply: please reload the page.
+          </p>
+        {:else if earlier}
+          <p class="notice" role="status">
+            This is an earlier version, replaced on {dayOf(shown.versions[shown.version])}.
+            <a href={$page.url.pathname} data-sveltekit-reload>Read the current one</a>.
+          </p>
+        {/if}
+        <p class="meta">Last updated: {text.lastUpdated ?? LEGAL_LAST_UPDATED}</p>
+        {#if text.alphaNotice}<p class="notice">{text.alphaNotice}</p>{/if}
+        {#each text.sections as section}
+          {#if section.heading}<h2>{section.heading}</h2>{/if}
+          {#each section.paragraphs as paragraph}
+            <p>{paragraph}</p>
+          {/each}
         {/each}
-      {/each}
+        {#if latest}
+          <p class="meta">
+            All versions:
+            <a href="?version=0" data-sveltekit-reload>original</a>{#each shown.versions as setAt, i}, <a
+                href="?version={i + 1}"
+                data-sveltekit-reload>{i + 1} ({dayOf(setAt)})</a>{/each}
+          </p>
+        {/if}
+      {/if}
     </article>
   </div>
 </div>
@@ -86,7 +125,7 @@
     color: #737373;
   }
 
-  .alpha-notice {
+  .notice {
     padding: 0.75rem 1rem;
     border-left: 3px solid #d97706;
     background: rgba(217, 119, 6, 0.08);
