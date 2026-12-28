@@ -73,11 +73,12 @@ The e2e corpus' `dynamic-stands` orchestra runs exactly this shape.
 
 1. `casals upgrade casals.json --wasm token-ledger --content frontend/test-money/<version>` uploads both, though no
    canister runs them yet.
-2. The stand `test-money` as the sheet has it: the ledger with its `install_arg`, and the page with its `content` and its
-   `/canister_ids.js`. Then the DNS record of `test_money_url`.
-3. The portal's `files`: **all of the sheet's**, not only the new `/.well-known/ii-alternative-origins`. Casals replaces
-   the whole set, so a file left out is deleted, and without `/canister_ids.js` the portal stops working. Then deploy the
-   portal's content.
+2. The stand `test-money` as the sheet has it: the ledger with its `install_arg`, and the page with its `content` and
+   two `files`: its `/canister_ids.js`, and `/.well-known/ic-domains` with the host of `test_money_url`, which `up` would
+   add from `domains`. Write the values of `$env.…` out: only `up` fills them in. Then the DNS record of that host.
+3. The portal's `files`: take **all it has now** from `casals export`, and add `/.well-known/ii-alternative-origins` with
+   its value written out. Casals replaces the whole set, so a file left out is deleted: without `/canister_ids.js` the
+   portal stops working, and without `/.well-known/ic-domains` it loses its domain. Then deploy the portal's content.
 4. The installer's `configure` with `shared_tokens`: from then on new realms get test money and no real token.
 
 A realm made before keeps its tokens. It takes these with `realm_configure_tokens` and `shared_tokens_json`. In a
