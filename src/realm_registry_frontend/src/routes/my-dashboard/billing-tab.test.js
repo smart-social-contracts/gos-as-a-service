@@ -1,4 +1,3 @@
-/** The Billing tab of the real My Dashboard page, on a build that names no card payment service (as staging's). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mountDashboard, waitFor } from './dashboard-harness.js';
@@ -47,3 +46,13 @@ test('without a card payment service a voucher can be redeemed', async (t) => {
   assert.equal(document.querySelector('.success-message').textContent, 'Added 50 credits');
   assert.deepEqual(calls.find(([method]) => method === 'redeem_voucher'), ['redeem_voucher', 'CODE-1']);
 });
+
+for (const param of ['billing', 'credits']) {
+  test(`without a card payment service ?tab=${param} opens the Billing tab`, async (t) => {
+    t.mock.method(URLSearchParams.prototype, 'get', (name) => (name === 'tab' ? param : null));
+    const { document } = await mountDashboard(t, { jobs: [], call: async (method) => registry[method]() });
+    await waitFor(() => document.querySelector('.balance-value'));
+    assert.match(document.querySelector('.tab.active').textContent, /dashboard\.billing_tab/);
+    assert.ok(document.querySelector('.balance-value'));
+  });
+}
