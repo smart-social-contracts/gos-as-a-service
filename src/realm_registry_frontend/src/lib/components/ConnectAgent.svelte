@@ -70,9 +70,7 @@
       tokens = Array.isArray(data?.tokens) ? data.tokens : [];
     } catch (err) {
       console.error('Failed to load MCP tokens:', err);
-      listError = $_('connectAgent.list_error', {
-        default: 'Could not load your tokens. Please try again shortly.',
-      });
+      listError = $_('connectAgent.list_error');
       tokens = [];
     } finally {
       loadingList = false;
@@ -100,9 +98,7 @@
       await loadTokens();
     } catch (err) {
       console.error('Failed to mint MCP token:', err);
-      createError = $_('connectAgent.create_error', {
-        default: 'Could not generate a token. Please try again.',
-      });
+      createError = $_('connectAgent.create_error');
     } finally {
       creating = false;
     }
@@ -123,7 +119,7 @@
       await loadTokens();
     } catch (err) {
       console.error('Failed to revoke MCP token:', err);
-      revokeError = $_('connectAgent.revoke_error', { default: 'Could not revoke the token, so it still works. Please try again.' });
+      revokeError = $_('connectAgent.revoke_error');
     }
   }
 
@@ -147,73 +143,65 @@
 
 <div class="connect-section">
   <div class="intro">
-    <h3>{$_('connectAgent.title', { default: 'Connect an AI agent' })}</h3>
+    <h3>{$_('connectAgent.title')}</h3>
     <p>
-      {$_('connectAgent.intro', {
-        default: 'Use your realms from your own AI agent. Only connect one you trust.',
-      })}
+      {$_('connectAgent.intro')}
     </p>
   </div>
 
   <div class="link-card">
-    <h4>{$_('connectAgent.oauth_title', { default: 'Connect with a link' })}</h4>
+    <h4>{$_('connectAgent.oauth_title')}</h4>
     <div class="copy-row">
       <code>{MCP_URL}</code>
       <button class="copy-btn" on:click={() => copy(MCP_URL, 'url')}>
-        {copied === 'url' ? $_('connectAgent.copied', { default: 'Copied' }) : $_('connectAgent.copy', { default: 'Copy' })}
+        {copied === 'url' ? $_('connectAgent.copied') : $_('connectAgent.copy')}
       </button>
     </div>
     <ol class="steps">
-      <li>{$_('connectAgent.oauth_step1', { default: 'In your AI agent: Settings → Connectors → add a custom connector.' })}</li>
-      <li>{$_('connectAgent.oauth_step2', { default: 'Paste the link above and continue.' })}</li>
-      <li>{$_('connectAgent.oauth_step3', { default: 'Sign in with Internet Identity and approve read-only access.' })}</li>
+      <li>{$_('connectAgent.oauth_step1')}</li>
+      <li>{$_('connectAgent.oauth_step2')}</li>
+      <li>{$_('connectAgent.oauth_step3')}</li>
     </ol>
     <p class="access-note">
-      {$_('connectAgent.access_note', {
-        default:
-          'Your AI agent can read, but not act for you. To let it act, ask it for a power of attorney link and approve it in your realm.',
-      })}
+      {$_('connectAgent.access_note')}
     </p>
   </div>
 
   <details class="advanced" open={showTokens}>
-    <summary>{$_('connectAgent.alt_label', { default: "My AI agent can't sign in through a browser" })}</summary>
+    <summary>{$_('connectAgent.alt_label')}</summary>
     {#if !principal}
-      <div class="notice">{$_('connectAgent.signin', { default: 'Sign in to manage access tokens.' })}</div>
+      <div class="notice">{$_('connectAgent.signin')}</div>
     {:else}
       <div class="panel" tabindex="-1" bind:this={panel}>
         {#if newToken}
           <div class="token-reveal">
-            <strong>{$_('connectAgent.copy_now', { default: 'Copy this token now — it won\'t be shown again.' })}</strong>
+            <strong>{$_('connectAgent.copy_now')}</strong>
             <div class="copy-row">
               <code>{newToken}</code>
               <button class="copy-btn" on:click={() => copy(newToken, 'token')}>
-                {copied === 'token' ? $_('connectAgent.copied', { default: 'Copied' }) : $_('connectAgent.copy', { default: 'Copy' })}
+                {copied === 'token' ? $_('connectAgent.copied') : $_('connectAgent.copy')}
               </button>
             </div>
             <p>
-              {$_('connectAgent.token_hint', {
-                default:
-                  'In your AI agent, add the link above and give this token as its bearer token. If it asks for a header, use “Authorization: Bearer” followed by the token.',
-              })}
+              {$_('connectAgent.token_hint')}
             </p>
-            <button class="primary-btn" on:click={() => showInPanel('')}>{$_('connectAgent.done', { default: 'Done' })}</button>
+            <button class="primary-btn" on:click={() => showInPanel('')}>{$_('connectAgent.done')}</button>
           </div>
         {:else}
           <div class="generate-card">
-            <h4>{$_('connectAgent.generate', { default: 'Generate a token' })}</h4>
+            <h4>{$_('connectAgent.generate')}</h4>
             <div class="form-row">
               <label>
-                <span class="field-label">{$_('connectAgent.label', { default: 'Label' })}</span>
+                <span class="field-label">{$_('connectAgent.label')}</span>
                 <input
                   type="text"
                   bind:value={label}
-                  placeholder={$_('connectAgent.label_ph', { default: 'e.g. My AI agent' })}
+                  placeholder={$_('connectAgent.label_ph')}
                   disabled={creating}
                 />
               </label>
               <label class="ttl">
-                <span class="field-label">{$_('connectAgent.expiry', { default: 'Expires (days)' })}</span>
+                <span class="field-label">{$_('connectAgent.expiry')}</span>
                 <input type="number" min="1" max={MAX_TOKEN_TTL_DAYS} bind:value={ttlDays} placeholder={String(DEFAULT_TOKEN_TTL_DAYS)} disabled={creating} />
               </label>
             </div>
@@ -224,7 +212,7 @@
               {#if creating}
                 <span class="btn-spinner"></span>
               {:else}
-                {$_('connectAgent.generate_btn', { default: 'Generate token' })}
+                {$_('connectAgent.generate_btn')}
               {/if}
             </button>
           </div>
@@ -233,32 +221,32 @@
 
       <!-- Existing tokens -->
       <div class="tokens-list">
-        <h4>{$_('connectAgent.your_tokens', { default: 'Your tokens' })}</h4>
+        <h4>{$_('connectAgent.your_tokens')}</h4>
         {#if revokeError}<div class="error-message">{revokeError}</div>{/if}
         {#if loadingList}
           <div class="loading-placeholder"></div>
         {:else if listError}
           <div class="error-message">{listError}</div>
         {:else if tokens.length === 0}
-          <div class="empty">{$_('connectAgent.no_tokens', { default: 'No tokens yet.' })}</div>
+          <div class="empty">{$_('connectAgent.no_tokens')}</div>
         {:else}
           <ul>
             {#each tokens as t (t.id)}
               <li class="token-item" class:revoked={t.revoked}>
                 <div class="token-meta">
                   <span class="token-label">
-                    {t.label || $_('connectAgent.untitled', { default: 'Untitled' })}
-                    {#if t.revoked}<span class="revoked-pill">{$_('connectAgent.revoked', { default: 'revoked' })}</span>{/if}
+                    {t.label || $_('connectAgent.untitled')}
+                    {#if t.revoked}<span class="revoked-pill">{$_('connectAgent.revoked')}</span>{/if}
                   </span>
                   <span class="token-sub">
-                    {$_('connectAgent.created', { default: 'Created' })} {formatDate(t.created_at)}
-                    {#if t.last_used_at}· {$_('connectAgent.last_used', { default: 'last used' })} {formatDate(t.last_used_at)}{/if}
-                    {#if t.expires_at}· {$_('connectAgent.expires', { default: 'expires' })} {formatDate(t.expires_at)}{/if}
+                    {$_('connectAgent.created')} {formatDate(t.created_at)}
+                    {#if t.last_used_at}· {$_('connectAgent.last_used')} {formatDate(t.last_used_at)}{/if}
+                    {#if t.expires_at}· {$_('connectAgent.expires')} {formatDate(t.expires_at)}{/if}
                   </span>
                 </div>
                 {#if !t.revoked}
                   <button class="revoke-btn" on:click={() => revokeToken(t.id)}>
-                    {$_('connectAgent.revoke_btn', { default: 'Revoke' })}
+                    {$_('connectAgent.revoke_btn')}
                   </button>
                 {/if}
               </li>

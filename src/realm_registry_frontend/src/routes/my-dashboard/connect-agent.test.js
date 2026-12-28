@@ -109,8 +109,8 @@ test('the settings page links straight to the open token section', async (t) => 
 });
 
 test('the section says how to let the agent act, in plain words', () => {
-  const src = readFileSync(new URL('../../lib/components/ConnectAgent.svelte', import.meta.url), 'utf8');
-  const markup = src.slice(src.indexOf('</script>'), src.indexOf('<style>'));
-  assert.match(markup, /can read, but not act for you\. To let it act, ask it for a power of attorney link/);
-  assert.doesNotMatch(markup, /Node\.js|npx|Windows|macOS|mcpServers|pairing|your principal|one click/i);
+  const { connectAgent } = JSON.parse(readFileSync(new URL('../../lib/i18n/locales/en.json', import.meta.url), 'utf8'));
+  const texts = Object.values(connectAgent).join('\n');
+  assert.match(texts, /can read, but not act for you\. To let it act, ask it for a power of attorney link/);
+  assert.doesNotMatch(texts, /Node\.js|npx|Windows|macOS|mcpServers|pairing|your principal|one click/i);
 });

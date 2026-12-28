@@ -2234,6 +2234,10 @@
       font-size: 2.5rem;
     }
 
+    .tab {
+      padding: 0.75rem 0.25rem;
+    }
+
     .tab-content {
       padding: 1rem;
     }

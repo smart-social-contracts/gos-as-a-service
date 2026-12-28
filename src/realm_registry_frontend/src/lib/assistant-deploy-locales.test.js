@@ -44,9 +44,27 @@ test('no translation is left empty or copied from English by mistake', () => {
   }
 });
 
-test('the consent page sentence exists in every language', () => {
-  for (const locale of LOCALES) {
-    assert.ok(locales[locale].mcpConsent.prepare_desc.length > 10, locale);
+test('the AI agent tab, its settings steps and the consent page are translated in every language', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const screens = {
+    connectAgent: read('./components/ConnectAgent.svelte'),
+    mcpConsent: read('../routes/connect/authorize/+page.svelte'),
+  };
+  for (const [section, source] of Object.entries(screens)) {
+    const used = [...source.matchAll(new RegExp(`\\$_\\('${section}\\.(\\w+)'\\)`, 'g'))].map((m) => m[1]);
+    assert.deepEqual([...new Set(used)].sort(), Object.keys(locales.en[section]).sort(), section);
+  }
+  const texts = ({ connectAgent, mcpConsent, assistant, dashboard }) => {
+    const steps = Object.entries(assistant).filter(([key]) => /^connect_(?!connected)/.test(key));
+    return [connectAgent, mcpConsent, { ...Object.fromEntries(steps), connect_tab: dashboard.connect_tab }];
+  };
+  for (const locale of LOCALES.filter((l) => l !== 'en')) {
+    const translated = texts(locales[locale]);
+    texts(locales.en).forEach((english, i) => {
+      assert.deepEqual(Object.keys(translated[i]).sort(), Object.keys(english).sort(), locale);
+      const left = Object.keys(english).filter((key) => [english[key], ''].includes(translated[i][key].trim()));
+      assert.deepEqual(left, [], locale);
+    });
   }
 });
 
