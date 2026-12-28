@@ -22,7 +22,7 @@ const mockModules = {
   '$app/navigation': 'export async function goto() {}',
   '$app/stores': `
     import { readable } from 'svelte/store';
-    export const page = readable({ url: new URL('${PORTAL}/my-dashboard'), params: {} });`,
+    export const page = readable({ url: new URL(globalThis.dashboardMock.url), params: {} });`,
   'svelte-i18n': `
     import { readable, writable } from 'svelte/store';
     export const _ = readable((key) => key);
@@ -33,7 +33,12 @@ const mockModules = {
   '$lib/auth.js': `
     export async function isAuthenticated() { return true; }
     export async function getPrincipal() { return { toText: () => '${PRINCIPAL}' }; }
-    export async function getIdentity() { return null; }`,
+    export async function getIdentity() { return globalThis.dashboardMock.identity; }`,
+  '$lib/read-state-proof.js': `
+    export async function proveChallenge(_, url) {
+      const { origin, searchParams } = new URL(url);
+      return { nonce: searchParams.get('operation'), proof: origin };
+    }`,
   '$lib/canisters.js': `
     export const backend = new Proxy({}, {
       // Not a promise: \`await getAuthenticatedRegistryActor()\` must give the actor itself.
@@ -98,8 +103,9 @@ export async function waitFor(check, timeoutMs = 3000) {
  * The page, drawn from the installer's `jobs`; `call(method, args)` answers the registry's calls.
  * @returns {Promise<Window>} the page's window
  */
-export async function mountDashboard(t, { jobs, call }) {
-  const window = new Window({ url: `${PORTAL}/my-dashboard` });
+export async function mountDashboard(t, { jobs, call, identity = null, query = '' }) {
+  const url = `${PORTAL}/my-dashboard${query}`;
+  const window = new Window({ url });
   const globals = ['window', 'document', 'localStorage', 'sessionStorage', 'navigator', 'requestAnimationFrame'];
   const saved = Object.fromEntries(globals.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   for (const name of globals) {
@@ -107,7 +113,7 @@ export async function mountDashboard(t, { jobs, call }) {
   }
   const quiet = { error: console.error, warn: console.warn };
   console.error = console.warn = () => {};
-  globalThis.dashboardMock = { jobs, call };
+  globalThis.dashboardMock = { jobs, call, identity, url };
 
   const server = await createServer({
     configFile: false,

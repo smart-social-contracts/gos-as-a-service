@@ -19,7 +19,7 @@
   import { DEPLOY_WIZARD_STEP, wizardStepLabel } from '$lib/gos-implementations.js';
   import { stageLabel } from '$lib/realm-stages.js';
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
-  import ConnectClaude from '$lib/components/ConnectClaude.svelte';
+  import ConnectAgent from '$lib/components/ConnectAgent.svelte';
   import RequestInvitationButton from '$lib/components/RequestInvitationButton.svelte';
   import { awaitingInvitation, loadInvitationState, normalizeInvitationCode } from '$lib/invitation-state.js';
   import {
@@ -1249,7 +1249,10 @@
           </div>
 
         {:else if activeTab === 'connect'}
-          <ConnectClaude principal={userPrincipal ? userPrincipal.toText() : ''} />
+          <ConnectAgent
+            principal={userPrincipal ? userPrincipal.toText() : ''}
+            showTokens={$page.url.searchParams.has('tokens')}
+          />
         {/if}
       </div>
     {/if}
@@ -2217,6 +2220,12 @@
     color: #2563EB;
   }
 
+  @media (max-width: 350px) {
+    .tab :global(svg) {
+      display: none;
+    }
+  }
+
   /* Responsive */
   @media (max-width: 768px) {
     .dashboard-page {
@@ -2229,6 +2238,10 @@
 
     .balance-value {
       font-size: 2.5rem;
+    }
+
+    .tab {
+      padding: 0.75rem 0.25rem;
     }
 
     .tab-content {
