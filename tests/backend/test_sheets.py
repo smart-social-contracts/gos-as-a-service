@@ -93,3 +93,36 @@ def test_gos_earth_names_its_own_token_server():
     sheet = json.loads((ROOT / "casals.json").read_text())
     production = sheet["environments"]["production"]
     assert production["ggg_mcp_url"] == "https://mcp.gos.earth"
+
+
+@pytest.mark.parametrize("path", SHEETS, ids=lambda p: p.name)
+def test_a_new_realm_is_offered_the_sites_test_money_and_no_real_token(path):
+    sheet = json.loads(path.read_text())
+    canisters = {
+        canister["name"]: canister
+        for section in sheet["sections"]
+        for stand in section.get("stands") or []
+        for canister in stand["canisters"]
+    }
+    for args in _installer_configure_args(sheet):
+        tokens = dict(args["shared_tokens"])
+        assert tokens.pop("TEST") == {
+            "ledger": "$canister:test-money-ledger",
+            "decimals": 8,
+            "name": "Test money",
+            "monetary": False,
+            "page": "$env.test_money_url",
+        }
+        assert tokens == {
+            symbol: {"available": False} for symbol in ("ckBTC", "ckUSDC", "ckEURC")
+        }
+    assert "test = opt true" in canisters["test-money-ledger"]["install_arg"]
+    page = canisters["test-money-page"]["files"]["/canister_ids.js"]
+    assert '"$stand.ledger"' in page and '"$env.portal_url"' in page
+    portal = canisters["realm-registry-frontend"]["files"]
+    origins = json.loads(portal["/.well-known/ii-alternative-origins"])
+    assert origins == {"alternativeOrigins": ["$env.test_money_url"]}
+    hosts = {row["host"]: row["canister"] for row in sheet["domains"]}
+    for env in sheet["environments"].values():
+        host = env["test_money_url"].removeprefix("https://")
+        assert env["network"] == "local" or hosts[host] == "test-money-page"

@@ -13,6 +13,7 @@
         "ttl": 300
       },
       "portal_url": "https://demo.gos.earth",
+      "test_money_url": "https://test-money.demo.gos.earth",
       "$comment_ggg_mcp_url": "The ggg-mcp server the demo's members connect their AI to (Connect an AI agent, the OAuth consent page). One server knows one registry and one consent page, so each platform has its own.",
       "ggg_mcp_url": "https://mcp.demo.gos.earth",
       "gos_environment": "demo",
@@ -101,6 +102,10 @@
     {
       "host": "casals.demo.gos.earth",
       "canister": "casals-frontend"
+    },
+    {
+      "host": "test-money.demo.gos.earth",
+      "canister": "test-money-page"
     }
   ],
   "registry": {
@@ -164,6 +169,12 @@
         "version": "main",
         "source": "release:smart-social-contracts/realms-gos@v0.8.1:realm-backend-test-v0.8.1.wasm.gz",
         "sha256": "939ccb479fcb93cc72a99b1914b257ad1ca8b7b6f2222c6f33dafd0fc650c1f1"
+      },
+      {
+        "family": "token-ledger",
+        "version": "0.7.0",
+        "source": "release:smart-social-contracts/ic-python-token@v0.7.0:token_backend.wasm.gz",
+        "sha256": "70bd27987a13a39deed8c92f18ea23353d09da306e2c8a9c7c75770d86385516"
       }
     ],
     "bundles": [
@@ -182,6 +193,11 @@
         "path": "frontend/casals-ui/main",
         "source": "release:smart-social-contracts/Casals@v0.7.2:casals_frontend.tar.gz",
         "sha256": "e5d3764f39c25fcadfade75f0a4565a5d668858b0403aba5799ab7331508e8cc"
+      },
+      {
+        "path": "frontend/test-money/0.8.0-rc1",
+        "source": "release:smart-social-contracts/ic-python-token@v0.8.0-rc1:token_frontend_dist.tar.gz",
+        "sha256": ""
       }
     ]
   },
@@ -263,7 +279,25 @@
                     "casals_section": "Deployments",
                     "portal_url": "$env.portal_url",
                     "marketplace_id": "$env.realms_product.marketplace_id",
-                    "provision_via_casals": true
+                    "provision_via_casals": true,
+                    "shared_tokens": {
+                      "TEST": {
+                        "ledger": "$canister:test-money-ledger",
+                        "decimals": 8,
+                        "name": "Test money",
+                        "monetary": false,
+                        "page": "$env.test_money_url"
+                      },
+                      "ckBTC": {
+                        "available": false
+                      },
+                      "ckUSDC": {
+                        "available": false
+                      },
+                      "ckEURC": {
+                        "available": false
+                      }
+                    }
                   },
                   "converged_when": {
                     "query": "get_installer_config",
@@ -325,7 +359,39 @@
               ],
               "content": "frontend/realm-registry-frontend/main",
               "files": {
-                "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_registry_backend:\"$stand.backend\",realm_installer:\"$canister:realm-installer\",file_registry:\"$canister:file-registry\",casals_backend:\"$canister:casals-backend\",network:\"$env.network\",portal_url:\"$env.portal_url\",casals_url:\"$env.casals_url\",gos_environment:\"$env.gos_environment\",ggg_mcp_url:\"$env.ggg_mcp_url\"};\n"
+                "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_registry_backend:\"$stand.backend\",realm_installer:\"$canister:realm-installer\",file_registry:\"$canister:file-registry\",casals_backend:\"$canister:casals-backend\",network:\"$env.network\",portal_url:\"$env.portal_url\",casals_url:\"$env.casals_url\",gos_environment:\"$env.gos_environment\",ggg_mcp_url:\"$env.ggg_mcp_url\"};\n",
+                "/.well-known/ii-alternative-origins": "{\"alternativeOrigins\":[\"$env.test_money_url\"]}\n"
+              }
+            }
+          ]
+        },
+        {
+          "name": "test-money",
+          "description": "The play money of this site: a ledger where anyone can mint, and the page to mint, send and look at it. No real token during Alpha.",
+          "canisters": [
+            {
+              "name": "test-money-ledger",
+              "kind": "backend",
+              "mode": "managed",
+              "wasm": "token-ledger@0.7.0",
+              "install_arg": "(record { name = \"Test money\"; symbol = \"TEST\"; decimals = 8 : nat8; total_supply = 0 : nat; fee = 10_000 : nat; test = opt true })",
+              "controllers": [
+                "$self",
+                "$multisig"
+              ]
+            },
+            {
+              "name": "test-money-page",
+              "kind": "frontend",
+              "mode": "managed",
+              "wasm": "ic-frontend@1.0.1",
+              "controllers": [
+                "$self",
+                "$multisig"
+              ],
+              "content": "frontend/test-money/0.8.0-rc1",
+              "files": {
+                "/canister_ids.js": "globalThis.__CANISTER_IDS={token_backend:\"$stand.ledger\",derivation_origin:\"$env.portal_url\"};\n"
               }
             }
           ]
