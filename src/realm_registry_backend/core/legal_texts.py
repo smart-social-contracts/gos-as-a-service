@@ -91,7 +91,8 @@ def set_legal_text(doc: str, text: str, now: int) -> dict:
     """Make *text* the next version of *doc*; the text it already has changes nothing. Raises ValueError before anything
     is stored."""
     text = "\n".join(line.rstrip() for line in text.splitlines()).strip()
-    kinds = [block["kind"] for block in blocks(text)]
+    found = blocks(text)
+    kinds = [block["kind"] for block in found]
     if kinds[:1] != ["title"] or kinds.count("title") > 1:
         raise ValueError('the first line, and no other, is the title and starts with "# ", like "# Terms of Use"')
     if "text" not in kinds:
@@ -99,6 +100,10 @@ def set_legal_text(doc: str, text: str, now: int) -> dict:
     if kinds.count("box") != (doc in WITH_A_BOX):
         raise ValueError('one line must start with "☐ ": the box to tick' if doc in WITH_A_BOX else
                          'a line starts with "☐ ", but there is no box to tick on this page')
+    for block in found:
+        words = block.get("text") or "".join(run["text"] for run in block.get("runs", []))
+        if block["kind"] in ("title", "box", "button") and not words.strip():
+            raise ValueError(f"the {block['kind']} has no words")
     if len(text.encode("utf-8")) > MAX_BYTES:
         raise ValueError(f"a text holds at most {MAX_BYTES:,} bytes")
     dates = _dates(doc)
