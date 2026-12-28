@@ -207,12 +207,10 @@
                           class:done={subStep.state === 'done'}
                           class:active={subStep.state === 'active'}
                           class:failed={subStep.state === 'failed'}
+                          title={subStep.error}
                         >
                           {subStep.statusLabel}
                         </span>
-                        {#if subStep.state === 'failed' && subStep.error}
-                          <span class="sub-error" title={subStep.error}>failed</span>
-                        {/if}
                       </li>
                     {/each}
                   </ol>
@@ -515,12 +513,6 @@
 
   .sub-status.failed {
     color: #dc2626;
-  }
-
-  .sub-error {
-    font-size: 0.6875rem;
-    color: #b91c1c;
-    flex-shrink: 0;
   }
 
   .progress-step.done {

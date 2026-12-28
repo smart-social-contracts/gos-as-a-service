@@ -62,6 +62,12 @@ test('each realm shows one status, and a finished one no progress bar', async (t
   assert.deepEqual(texts('.visit-btn'), ['Visit Realm →', 'Visit Realm →', 'Continue setup →', 'Visit Realm →']);
 });
 
+test('the progress of a deployment does not depend on its place in the list', async (t) => {
+  const registering = (n) => ({ ...job(n, `Town ${n}`, 'registering'), assets_verified: 1, expected_step_count: 5 });
+  const { texts } = await mountList(t, [registering(1), registering(2)]);
+  assert.deepEqual(texts('.progress-percent'), ['92%', '92%']);
+});
+
 test('a realm is being checked, not registering, until the registry has answered', async (t) => {
   const answer = deferred();
   const { document } = await mountDashboard(t, {

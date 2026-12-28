@@ -147,7 +147,7 @@ test('a realm that is built but not launched: the page says so, next to the way 
   document.querySelector('.step-toggle').click();
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(document.querySelectorAll('.sub-status').length, 5);
-  assert.doesNotMatch(document.body.textContent, /Installing extensions|Installed|Alpha/);
+  assert.doesNotMatch(document.body.textContent, /Installing extensions|Installed|Alpha|Verifying software/);
   assert.equal(document.querySelectorAll('.sub-step').length, 8);
   assert.equal(document.querySelectorAll('.sub-step.done').length, 8, 'the canister sub-steps are done too');
 
@@ -177,9 +177,28 @@ test('a deployment that finished with errors shows them, and no way into the set
   assert.equal(links(document, 'Visit Realm →').length, 1);
 });
 
-test('a deployment that failed after its software was checked keeps that progress', async (t) => {
+test('a deployment that failed between its build and its setup keeps the progress of the build', async (t) => {
   const mock = deployed({ status: 'failed', error: 'no list', ext_deploy_task_id: '', expected_step_count: 0 });
   const document = await openDeployment(t, mock);
 
   assert.equal(text(document.querySelector('.progress-percent')), '42%');
+});
+
+test('a deployment whose setup failed crosses that stage and the step, and ticks nothing after it', async (t) => {
+  const mock = deployed({ status: 'failed', error: 'founder_admin: refused' });
+  Object.assign(mock.task, { status: 'partial', completed_count: 4 });
+  Object.assign(mock.task.steps[1], { status: 'failed', error: 'refused' });
+  const document = await openDeployment(t, mock);
+
+  const marked = (state) => [...document.querySelectorAll(`.progress-step.${state}`)].map(text);
+  assert.deepEqual(marked('failed'), ['✕ Preparing the setup 4/5 ▸']);
+  assert.deepEqual(marked('done'), ['✓ Queued', '✓ Creating canisters']);
+  assert.equal(text(document.querySelector('.sub-step.failed')), '✕ Make the founder an administrator Failed');
+  assert.equal(document.querySelector('.sub-status.failed').title, 'refused');
+});
+
+test('a software check that ran is listed', async (t) => {
+  const document = await openDeployment(t, deployed({ wasm_verified: 1, actual_wasm_hash: 'ab12' }));
+
+  assert.ok([...document.querySelectorAll('.progress-step.done')].map(text).includes('✓ Verifying software'));
 });
