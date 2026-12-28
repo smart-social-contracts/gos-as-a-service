@@ -5,7 +5,6 @@ import {
   installerJobToDeploymentRow,
 } from '$lib/installer-queue.js';
 import { isActiveQueueStatus } from '$lib/job-status.js';
-import { recordDeploymentStageObservation } from '$lib/deployment-stage-timing.js';
 import { deploymentJobUrl } from '$lib/deployment-url.js';
 
 export { deploymentJobUrl };
@@ -43,7 +42,6 @@ export function startDeploymentJobPolling(jobId, onUpdate, intervalMs = 5000) {
     try {
       const row = await loadDeploymentRow(jobId);
       if (!row) return;
-      recordDeploymentStageObservation(jobId, row);
       onUpdate(row);
       const st = (row.raw_status || '').toLowerCase();
       // Keep polling `failed` — the installer heartbeat may reopen the same job_id.

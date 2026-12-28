@@ -2,7 +2,6 @@
   import { onDestroy } from 'svelte';
   import { browser } from '$app/environment';
   import { withLiveProgressTiming } from '$lib/deployment-progress.js';
-  import { getObservedStageStarts } from '$lib/deployment-stage-timing.js';
 
   /** @type {import('$lib/deployment-progress.js').getDeploymentProgress extends (j: infer J) => infer R ? R : never} */
   export let progress;
@@ -10,8 +9,6 @@
   export let variant = 'full';
   /** @type {boolean} */
   export let showSteps = true;
-  /** Job id — enables live stage timers from session observations. */
-  export let jobId = '';
   /** Updated every second while active; bind from parent for meta rows. */
   export let liveTotalDurationLabel = '';
 
@@ -26,11 +23,8 @@
   /** @type {ReturnType<typeof setInterval>|null} */
   let clockTimer = null;
 
-  $: observedStarts = browser && jobId
-    ? getObservedStageStarts(jobId, progress?.startedAtMs ?? null)
-    : null;
   $: displayProgress = progress?.isActive
-    ? withLiveProgressTiming(progress, nowMs, observedStarts)
+    ? withLiveProgressTiming(progress, nowMs)
     : progress;
   $: liveTotalDurationLabel = displayProgress?.totalDurationLabel || '';
 
@@ -103,6 +97,7 @@
       ></div>
     </div>
     <p class="progress-description">{displayProgress.currentDescription}</p>
+    <slot />
   </div>
 
   {#if displayProgress.error && displayProgress.error !== displayProgress.currentDescription}
@@ -154,18 +149,6 @@
                 <span class="step-detail">{displayProgress.extensionCompleted}/{displayProgress.extensionTotal}</span>
               {/if}
             {/if}
-            {#if stage.durationLabel && stage.state !== 'upcoming'}
-              <span
-                class="step-duration"
-                class:estimated={stage.durationEstimated}
-                class:ticking={stage.state === 'active'}
-                title={stage.durationEstimated ? 'Estimated stage duration' : 'Stage duration'}
-              >
-                {stage.durationLabel}{#if stage.durationEstimated}~{/if}
-              </span>
-            {:else if stage.state === 'active'}
-              <span class="step-duration active ticking">&lt;1s</span>
-            {/if}
           </li>
           {#if stage.id === 'provision' && displayProgress.provisionSubSteps?.length && (stage.state === 'active' || stage.state === 'done')}
             <li class="sub-steps-wrap" aria-label="Canister provisioning steps">
@@ -182,7 +165,7 @@
                       {/if}
                     </span>
                     <span class="sub-label">
-                      {subStep.label}{#if subStep.detail} ({subStep.detail}){/if}
+                      {subStep.label}{subStep.detail ? ` (${subStep.detail})` : ''}
                     </span>
                   </li>
                 {/each}
@@ -190,7 +173,7 @@
             </li>
           {/if}
           {#if stage.id === 'extensions' && hasExtensionSteps && extensionsStageVisible && extensionsExpanded}
-            <li class="sub-steps-wrap" id="extension-install-steps" aria-label="Extension install steps">
+            <li class="sub-steps-wrap" id="extension-install-steps" aria-label={stage.label}>
               {#each displayProgress.extensionInstallGroups as group (group.id)}
                 <div class="install-group">
                   {#if displayProgress.extensionInstallGroups.length > 1}
@@ -538,31 +521,6 @@
     font-size: 0.6875rem;
     color: #b91c1c;
     flex-shrink: 0;
-  }
-
-  .step-duration {
-    margin-left: auto;
-    font-size: 0.75rem;
-    font-variant-numeric: tabular-nums;
-    color: #737373;
-    flex-shrink: 0;
-  }
-
-  .step-duration.estimated {
-    color: #a3a3a3;
-  }
-
-  .step-duration.active,
-  .step-duration.ticking {
-    color: #2563eb;
-  }
-
-  .progress-step.done .step-duration {
-    color: #15803d;
-  }
-
-  .progress-step.failed .step-duration {
-    color: #b91c1c;
   }
 
   .progress-step.done {
