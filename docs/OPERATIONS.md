@@ -149,30 +149,38 @@ icp canister call "$GAAS_MULTISIG" propose \
 icp canister call "$REGISTRY_BACKEND" get_runtime_flags '()' -n ic --query     # alpha_message
 ```
 
-## The legal texts, without a new portal build
+## The legal texts
 
-`/terms` and `/privacy` show the text the registry's controllers set with `set_terms` and `set_privacy`, live at the
-visitor's next page load, or the portal's own (`src/realm_registry_frontend/src/lib/legal/terms.md` and `privacy.md`)
-until they set one. Realms and the marketplace link to these pages. Each site has its own registry, so its own texts.
+No legal text is in the code. The registry's controllers set four, and may change each at any time without a release:
 
-1. The first time on a site, set the text it shows now, unchanged, as version 1: the versions the page lists start with
-   what you set, so that text would be missing. It is the `.md` file of the release the site runs, on staging and the demo
-   with the additions of `lib/legal/demo.js`. Its date becomes the day you set it.
-2. Change the text, in a file you keep. It is plain text of at most 60,000 bytes: `# ` and the title on the first line and
-   nowhere else, `## ` before a heading, `> ` before a notice (all are shown under the title), and each other line a
-   paragraph. Links, bold and `### ` are not drawn.
-3. Set it with `set_terms` or `set_privacy`. On Casals' `/commanders`, as for the Alpha message, paste the whole text, with
-   no JSON or quotes. Through the committee, let Python quote the file for the command:
+| Method | Text | Shown |
+|---|---|---|
+| `set_terms` | Terms of Use | `/terms` of the portal and of realmsgos.org |
+| `set_privacy` | Privacy Policy | `/privacy` of the portal and of realmsgos.org |
+| `set_signin_screen` | the screen before Internet Identity | the portal's "Sign in"; a browser asks again when it changes |
+| `set_join_screen` | the screen before joining a realm | the join page of the realms the registry lists |
+
+Each site has its own registry, so its own four texts. A change shows at the visitor's next page load.
+
+1. In Google Docs, select the whole text and choose Edit > Copy as Markdown. The first line is the title (`# `), and `## `
+   starts a heading. Bold and links are drawn; a link must start with `https://` or `mailto:`. In the two screens, one line
+   starts with `☐ `, the box to tick, and a line `Button: …` gives the button's words. At most 60,000 bytes.
+2. Set it. On Casals' `/commanders`, as for the Alpha message, paste the whole text, with no JSON or quotes. Through the
+   committee, let Python quote a file with the text for the command:
 
 ```sh
 text=$(python3 -c 'import json, sys; print(json.dumps(sys.stdin.read(), ensure_ascii=False))' < terms.md)
 icp canister call "$GAAS_MULTISIG" propose \
   "(variant { CallCanister = record { canister = principal \"<realm-registry-backend>\"; method = \"set_terms\"; arg_json = $text } }, null)" \
   -n ic --identity <operator identity>
+icp canister call "$REGISTRY_BACKEND" get_legal_text '("{\"doc\": \"terms\"}")' -n ic --query     # or privacy, signin, join
 ```
 
-Every version stays, with its date, at `/terms?version=1` and so on. To undo a change, set the earlier text again. On
-staging and the demo, keep the demo's additions in each text you set: the page adds none to it.
+A text with a mistake is refused with the reason, and the one before stays. Every version stays, with its date, at
+`/terms?version=1` and so on. To undo a change, set the earlier text again.
+
+Until a text is set, `/terms` and `/privacy` say that it has not been published, and nobody is asked to accept anything. So on a
+site that runs a release from before these methods: upgrade the registry, set the four texts, then deploy the portal.
 
 ## Checks
 

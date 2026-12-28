@@ -426,5 +426,13 @@
   },
   "alpha_access": {
     "request": "申请邀请"
+  },
+  "signin_screen": {
+    "title": "登录之前",
+    "loading": "正在加载…",
+    "failed": "无法加载此内容，因此您暂时无法登录。",
+    "retry": "重试",
+    "cancel": "取消",
+    "continue": "继续"
   }
 }

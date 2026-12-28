@@ -431,5 +431,13 @@
   },
   "realm_subnet": {
     "label": "Subred"
+  },
+  "signin_screen": {
+    "title": "Antes de iniciar sesión",
+    "loading": "Cargando…",
+    "failed": "No se ha podido cargar, así que todavía no puedes iniciar sesión.",
+    "retry": "Volver a intentarlo",
+    "cancel": "Cancelar",
+    "continue": "Continuar"
   }
 }

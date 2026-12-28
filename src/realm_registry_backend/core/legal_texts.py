@@ -1,17 +1,23 @@
-"""The Terms of Use and the Privacy Policy, which a controller may change without a new portal build.
+"""The platform's legal texts. None is in the code: a controller sets each one, and may change it without a release.
 
-A controller sets one with ``set_terms`` or ``set_privacy``, and the portal's page reads it with ``get_legal_text``. Until
-then the portal shows its own text (src/realm_registry_frontend/src/lib/legal). A text is plain: the first line is
-``# `` and the title, a line that starts with ``## `` is a heading, one with ``> `` a notice shown under the title, any
-other a paragraph.
+``terms`` and ``privacy`` are pages, ``signin`` is the screen before Internet Identity, ``join`` the one before joining a
+realm. The portal, the realms and realmsgos.org read them with ``get_legal_text`` and draw its ``blocks``.
+
+A text is what Google Docs gives with "Copy as Markdown": ``# `` and the title on the first line, ``## `` before a
+heading, ``**bold**``, ``[words](https://…)``. A line that starts with ``☐ `` is the box to tick, which ``signin`` and
+``join`` must have, and ``Button: `` the words of the button. Any other line is a paragraph.
 
 Every version stays with its date, so that anyone can see which text applied on a day.
 """
 
 import json
 
-DOCS = ("terms", "privacy")
+DOCS = ("terms", "privacy", "signin", "join")
+WITH_A_BOX = ("signin", "join")
 MAX_BYTES = 60_000  # of one text, in UTF-8: the map's max_value_size (main.py)
+LINKS = ("https://", "mailto:")
+KINDS = (("# ", "title"), ("## ", "heading"), ("☐ ", "box"), ("- [ ] ", "box"), ("Button: ", "button"))
+ESCAPED = "\\`*_{}[]()<>#+-.!~|&="
 
 _texts = None
 
@@ -23,6 +29,57 @@ def init_legal_texts(storage) -> None:
     _texts = storage
 
 
+def _link(line: str, start: int):
+    """The words, the address and the end of the link that starts at *start*, or None."""
+    middle = line.find("](", start)
+    end = line.find(")", middle)
+    if middle < 0 or end < 0 or "[" in line[start + 1:middle].replace("\\[", ""):
+        return None
+    return line[start + 1:middle], line[middle + 2:end].strip(), end + 1
+
+
+def runs(line: str) -> list:
+    """*line* as pieces of text: ``{"text", "bold"?: true, "href"?}``. Raises ValueError for a link that is not https or
+    an email address."""
+    pieces, words, bold, i = [], "", False, 0
+
+    def add(text, **more):
+        if text:
+            pieces.append({"text": text, **({"bold": True} if bold else {}), **more})
+
+    while i < len(line):
+        if line[i] == "\\" and line[i + 1:i + 2] and line[i + 1] in ESCAPED:
+            words, i = words + line[i + 1], i + 2
+        elif line.startswith("**", i) and (bold or "**" in line[i + 2:]):
+            add(words)
+            words, bold, i = "", not bold, i + 2
+        elif line[i] == "[" and _link(line, i):
+            label, href, end = _link(line, i)
+            if not href.startswith(LINKS):
+                raise ValueError(f"the link of “{label}” must start with https:// or mailto:")
+            add(words)
+            add(plain(label), href=href)
+            words, i = "", end
+        else:
+            words, i = words + line[i], i + 1
+    add(words)
+    return pieces
+
+
+def plain(line: str) -> str:
+    return "".join(piece["text"] for piece in runs(line)).strip()
+
+
+def blocks(text: str) -> list:
+    """*text* line by line: ``{"kind": "title" | "heading" | "button", "text"}`` or ``{"kind": "box" | "text", "runs"}``."""
+    found = []
+    for line in filter(None, (line.strip() for line in text.split("\n"))):
+        mark, kind = next(((mark, kind) for mark, kind in KINDS if line.startswith(mark)), ("", "text"))
+        rest = line[len(mark):]
+        found.append({"kind": kind, "runs": runs(rest)} if kind in ("box", "text") else {"kind": kind, "text": plain(rest)})
+    return found
+
+
 def _dates(doc: str) -> list:
     return json.loads(_texts.get(doc) or "[]")
 
@@ -30,14 +87,15 @@ def _dates(doc: str) -> list:
 def set_legal_text(doc: str, text: str, now: int) -> dict:
     """Make *text* the next version of *doc*; the text it already has changes nothing. Raises ValueError before anything
     is stored."""
-    text = "\n".join(text.splitlines()).strip()
-    lines = [line for line in text.split("\n") if line.strip()]
-    if not lines or not lines[0].startswith("# ") or not lines[0][2:].strip():
-        raise ValueError('the first line must be the title, like "# Terms of Use"')
-    if any(line.lstrip().startswith("# ") for line in lines[1:]):
-        raise ValueError('only the title starts with "# ": start a heading with "## "')
-    if all(line.startswith("#") for line in lines):
+    text = "\n".join(line.rstrip() for line in text.splitlines()).strip()
+    kinds = [block["kind"] for block in blocks(text)]
+    if kinds[:1] != ["title"] or kinds.count("title") > 1:
+        raise ValueError('the first line, and no other, is the title and starts with "# ", like "# Terms of Use"')
+    if "text" not in kinds:
         raise ValueError("there is no text under the title")
+    if kinds.count("box") != (doc in WITH_A_BOX):
+        raise ValueError('one line must start with "☐ ": the box to tick' if doc in WITH_A_BOX else
+                         'a line starts with "☐ ", but there is no box to tick on this page')
     if len(text.encode("utf-8")) > MAX_BYTES:
         raise ValueError(f"a text holds at most {MAX_BYTES:,} bytes")
     dates = _dates(doc)
@@ -49,12 +107,13 @@ def set_legal_text(doc: str, text: str, now: int) -> dict:
 
 
 def get_legal_text(doc: str, version=None) -> dict:
-    """*doc* as of *version*, the latest unless given, and in ``versions`` the second each one was set at. Version 0, with
-    no text, is the portal's own."""
+    """*doc* as of *version*, the latest unless given: its ``text``, the same as ``blocks`` to draw, and in ``versions``
+    the second each one was set at. Version 0, with no text, says that none was set."""
     if doc not in DOCS:
         raise ValueError(f"doc is one of {', '.join(DOCS)}")
     dates = _dates(doc)
     version = len(dates) if version is None else version
     if type(version) is not int or not 0 <= version <= len(dates):
         raise ValueError(f"{doc} has no version {version}")
-    return {"doc": doc, "version": version, "text": _texts.get(f"{doc}:{version}") or "", "versions": dates}
+    text = _texts.get(f"{doc}:{version}") or ""
+    return {"doc": doc, "version": version, "text": text, "blocks": blocks(text), "versions": dates}

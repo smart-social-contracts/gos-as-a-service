@@ -2,12 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { deferred, mountPage, waitFor } from '../../routes/my-dashboard/dashboard-harness.js';
 
-const SET = ['# Terms of Use\n## 1. Who\nWe are <b>us</b>.', '# Terms of Use\n## 1. Who\nWe moved.'];
+const text = (words) => [
+  { kind: 'title', text: 'Terms of Use' },
+  { kind: 'heading', text: '1. Who' },
+  { kind: 'text', runs: [{ text: words }, { text: ' Write to ', bold: true }, { text: 'us', href: 'mailto:us@example.org' }] },
+];
+const SET = [text('We are <b>us</b>.'), text('We moved.')];
 const DATES = [Date.UTC(2026, 11, 28) / 1000, Date.UTC(2027, 0, 5) / 1000];
 
 const answer = (args, texts = SET) => {
   const { version = texts.length } = JSON.parse(args);
-  return JSON.stringify({ success: true, version, text: texts[version - 1] ?? '', versions: DATES.slice(0, texts.length) });
+  return JSON.stringify({ success: true, version, blocks: texts[version - 1] ?? [], versions: DATES.slice(0, texts.length) });
 };
 
 async function open(t, address, call) {
@@ -26,7 +31,10 @@ test('the legal page: an earlier version says so, and a link to the current text
   const first = await read();
   assert.match(first, /This is an earlier version, replaced on 2027-01-05\./);
   assert.ok(first.includes('We are <b>us</b>.') && !article().querySelector('b'), 'markup is shown as text');
-  assert.deepEqual([...article().querySelectorAll('a')].map((a) => a.getAttribute('href')), ['/terms', '?version=1', '?version=2']);
+  assert.equal(article().querySelector('h1').textContent, 'Terms of Use');
+  assert.equal(article().querySelector('h2').textContent, '1. Who');
+  const links = [...article().querySelectorAll('a')].map((a) => a.getAttribute('href'));
+  assert.deepEqual(links, ['/terms', 'mailto:us@example.org', '?version=1', '?version=2']);
 
   visit('/terms');
   const current = await read();
@@ -46,21 +54,19 @@ test('the legal page: an answer that comes after the visitor went on is not show
   assert.match(await read(), /We moved\./);
 });
 
-test('the legal page: what it says when a version is missing, the registry is older, or it is down', async (t) => {
-  await t.test('missing', async (t) => {
-    const { read } = await open(t, '/terms?version=9', async (method, [args]) =>
-      JSON.parse(args).version ? '{"success": false, "error": "terms has no version 9"}' : answer(args));
-    assert.match(await read(), /The version you asked for could not be shown\. This is the current text\./);
-  });
-  for (const [name, message, alert] of [
-    ['older', "Canister abc has no query method 'get_legal_text'.", false],
-    ['down', 'offline', true],
+test('the legal page: what it says when a version is missing, no text is set, the registry is older, or it is down', async (t) => {
+  const noVersion = async (method, [args]) =>
+    JSON.parse(args).version ? '{"success": false, "error": "terms has no version 9"}' : answer(args);
+  const throws = (message) => async () => { throw new Error(message); };
+  for (const [name, address, call, says] of [
+    ['missing', '/terms?version=9', noVersion, 'The version you asked for could not be shown. This is the current text.'],
+    ['none', '/terms', async (method, [args]) => answer(args, []), 'This text has not been published here yet.'],
+    ['older', '/privacy', throws("Canister abc has no query method 'get_legal_text'."), 'This text has not been published here yet.'],
+    ['down', '/terms', throws('offline'), 'This text could not be loaded. Please reload the page.'],
   ]) {
     await t.test(name, async (t) => {
-      const { read } = await open(t, '/terms', async () => { throw new Error(message); });
-      const text = await read();
-      assert.equal(text.includes('could not be loaded'), alert, text);
-      assert.ok(text.includes('Access is by invitation'), "the portal's own text");
+      const shown = await (await open(t, address, call)).read();
+      assert.ok(shown.includes(says), shown);
     });
   }
 });

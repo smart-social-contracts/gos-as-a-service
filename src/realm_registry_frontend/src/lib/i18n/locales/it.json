@@ -426,5 +426,13 @@
   },
   "alpha_access": {
     "request": "Richiedi un invito"
+  },
+  "signin_screen": {
+    "title": "Prima di accedere",
+    "loading": "Caricamento…",
+    "failed": "Non è stato possibile caricare il testo, quindi non puoi ancora accedere.",
+    "retry": "Riprova",
+    "cancel": "Annulla",
+    "continue": "Continua"
   }
 }

@@ -9,9 +9,12 @@
   import TestModeBanner from '$lib/components/TestModeBanner.svelte';
   import EnvironmentBars from '$lib/components/EnvironmentBars.svelte';
   import { CONFIG } from '$lib/config.js';
+  import { backend } from '$lib/canisters.js';
+  import { readSignInText } from '$lib/legal/signin-screen.js';
   import { environmentBars } from '$lib/environment-bars.js';
   import RegistryAssistant from '$lib/components/RegistryAssistant.svelte';
   import DeployProgressModal from '$lib/components/DeployProgressModal.svelte';
+  import SignInScreen from '$lib/components/SignInScreen.svelte';
   import { assistantChrome } from '$lib/assistant-chrome.js';
   import { deployProgress, closeDeployProgress } from '$lib/stores/deployProgress.js';
   import '../index.scss';
@@ -41,6 +44,7 @@
   }
 
   onMount(async () => {
+    void readSignInText((args) => backend.get_legal_text(args));
     await ensureRegistryRuntimeFlags();
     await syncAuthSession();
     // Initialize i18n and wait for translations to load
@@ -78,6 +82,7 @@
     errorMessage={$deployProgress.errorMessage}
     on:dismiss={closeDeployProgress}
   />
+  <SignInScreen />
 {:else}
   <div class="loading-screen">
     <div class="spinner"></div>

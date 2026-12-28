@@ -395,7 +395,7 @@ activity_snapshots = StableBTreeMap[str, str](memory_id=4, max_key_size=64, max_
 # Each account's transactions in order (api.credits): keys "<principal>#<n>", values row ids.
 account_history = StableBTreeMap[str, str](memory_id=5, max_key_size=96, max_value_size=32)
 init_history(account_history)
-# The Terms of Use and the Privacy Policy a controller set (core.legal_texts).
+# The legal texts a controller set (core.legal_texts).
 legal_texts = StableBTreeMap[str, str](memory_id=6, max_key_size=32, max_value_size=60_000)
 init_legal_texts(legal_texts)
 activity_poll.init_poll(activity_due, activity_snapshots)
@@ -1511,20 +1511,32 @@ def _set_legal_text(doc: str, value: str) -> str:
 
 @update
 def set_terms(value: text) -> text:
-    """Controller-only. The portal's Terms of Use from now on, as plain text and not as JSON (core/legal_texts.py)."""
+    """Controller-only. The Terms of Use from now on, as plain text and not as JSON (core/legal_texts.py)."""
     return _set_legal_text("terms", value)
 
 
 @update
 def set_privacy(value: text) -> text:
-    """Controller-only. The portal's Privacy Policy from now on, as plain text and not as JSON (core/legal_texts.py)."""
+    """Controller-only. The Privacy Policy from now on, as plain text and not as JSON (core/legal_texts.py)."""
     return _set_legal_text("privacy", value)
+
+
+@update
+def set_signin_screen(value: text) -> text:
+    """Controller-only. What people accept before they sign in, from now on (core/legal_texts.py)."""
+    return _set_legal_text("signin", value)
+
+
+@update
+def set_join_screen(value: text) -> text:
+    """Controller-only. What people accept before they join a realm of this platform, from now on (core/legal_texts.py)."""
+    return _set_legal_text("join", value)
 
 
 @query
 def get_legal_text(args: text) -> text:
-    """Public. A legal text of the portal: ``{"doc": "terms" | "privacy", "version"?: n}``, the latest unless given.
-    Returns: {"success": bool, "doc", "version", "text", "versions"} (core/legal_texts.py)."""
+    """Public. A legal text of the platform: ``{"doc": "terms" | "privacy" | "signin" | "join", "version"?: n}``, the
+    latest unless given. Returns: {"success": bool, "doc", "version", "text", "blocks", "versions"} (core/legal_texts.py)."""
     try:
         return json.dumps({"success": True, **read_legal_text(**json.loads(args))})
     except Exception as e:
