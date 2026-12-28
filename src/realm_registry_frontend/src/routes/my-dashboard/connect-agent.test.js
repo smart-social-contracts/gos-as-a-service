@@ -40,7 +40,7 @@ test('the link comes first and copies; tokens stay folded away, with no choice o
   const link = find('.link-card code').textContent;
   assert.match(link, /^https:\/\/.+\/mcp$/);
   find('.link-card .copy-btn').click();
-  await waitFor(() => button('connectClaude.copied'));
+  await waitFor(() => button('connectAgent.copied'));
   assert.equal(await clipboard.readText(), link);
   assert.equal(find('details.advanced').open, false);
   assert.ok(has('details .generate-card') && has('details .tokens-list'));
@@ -51,7 +51,7 @@ test('a new token comes from the server of the link, and takes the place of the 
   const { document, clipboard, find, has, button, type, calls } = await openTab(t);
   type('.generate-card input[type="text"]', ' My agent ');
   type('.generate-card input[type="number"]', '7');
-  button('connectClaude.generate_btn').click();
+  button('connectAgent.generate_btn').click();
   await waitFor(() => has('.token-item'));
 
   const api = find('.link-card code').textContent.replace(/\/mcp$/, '/api/mcp/tokens');
@@ -66,38 +66,38 @@ test('a new token comes from the server of the link, and takes the place of the 
   assert.doesNotMatch(find('.token-item').textContent, /full/);
 
   find('.token-reveal .copy-btn').click();
-  await waitFor(() => button('connectClaude.copied'));
+  await waitFor(() => button('connectAgent.copied'));
   assert.equal(await clipboard.readText(), TOKEN);
 
-  button('connectClaude.done').click();
+  button('connectAgent.done').click();
   await waitFor(() => has('.generate-card'));
   assert.equal(has('.token-reveal'), false);
   await waitFor(() => document.activeElement === find('.panel'));
   assert.ok(document.activeElement === find('.panel'), 'the focus is not on the form');
   assert.equal(find('.generate-card input[type="number"]').value, '30');
 
-  button('connectClaude.revoke_btn').click();
+  button('connectAgent.revoke_btn').click();
   await waitFor(() => has('.revoked-pill'));
   assert.equal(calls.find((c) => c.nonce === 'revoke').url, `${api}/7/revoke`);
-  assert.equal(button('connectClaude.revoke_btn') === undefined, true);
+  assert.equal(button('connectAgent.revoke_btn') === undefined, true);
 });
 
 test('what the server refuses is said where the member asked for it', async (t) => {
   const { find, has, button } = await openTab(t, { refuse: ['revoke'] });
-  button('connectClaude.generate_btn').click();
+  button('connectAgent.generate_btn').click();
   await waitFor(() => has('.token-item'));
-  button('connectClaude.revoke_btn').click();
+  button('connectAgent.revoke_btn').click();
   await waitFor(() => has('.tokens-list .error-message'));
-  assert.equal(find('.tokens-list .error-message').textContent, 'connectClaude.revoke_error');
+  assert.equal(find('.tokens-list .error-message').textContent, 'connectAgent.revoke_error');
   assert.equal(has('.revoked-pill'), false);
 });
 
 test('a refused token leaves the form in place, and a list that fails says so', async (t) => {
   const { find, has, button } = await openTab(t, { refuse: ['mint', 'list'] });
-  assert.equal(find('.tokens-list .error-message').textContent, 'connectClaude.list_error');
-  button('connectClaude.generate_btn').click();
+  assert.equal(find('.tokens-list .error-message').textContent, 'connectAgent.list_error');
+  button('connectAgent.generate_btn').click();
   await waitFor(() => has('.generate-card .error-message'));
-  assert.equal(find('.generate-card .error-message').textContent, 'connectClaude.create_error');
+  assert.equal(find('.generate-card .error-message').textContent, 'connectAgent.create_error');
   assert.equal(has('.token-reveal'), false);
 });
 
@@ -109,7 +109,7 @@ test('the settings page links straight to the open token section', async (t) => 
 });
 
 test('the section says how to let the agent act, in plain words', () => {
-  const src = readFileSync(new URL('../../lib/components/ConnectClaude.svelte', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../../lib/components/ConnectAgent.svelte', import.meta.url), 'utf8');
   const markup = src.slice(src.indexOf('</script>'), src.indexOf('<style>'));
   assert.match(markup, /can read, but not act for you\. To let it act, ask it for a power of attorney link/);
   assert.doesNotMatch(markup, /Node\.js|npx|Windows|macOS|mcpServers|pairing|your principal|one click/i);

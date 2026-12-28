@@ -87,7 +87,7 @@ test('English copy says AI agent, names no product and never says Cloud', () => 
     assistant.connect_mark,
     assistant.connect_agent_step1,
     dashboard.connect_tab,
-    ...Object.values(en.connectClaude || {}),
+    ...Object.values(en.connectAgent || {}),
     ...Object.values(en.mcpConsent || {}),
   ].join('\n');
   assert.doesNotMatch(blob, PRODUCTS);
@@ -101,7 +101,7 @@ test('English copy says AI agent, names no product and never says Cloud', () => 
 test('the connect screens default to no product name either', () => {
   const src = join(dirname(fileURLToPath(import.meta.url)), '../..');
   const files = [
-    'lib/components/ConnectClaude.svelte',
+    'lib/components/ConnectAgent.svelte',
     'lib/components/ConnectPersonalProviders.svelte',
     'routes/my-dashboard/+page.svelte',
     'routes/assistant/settings/+page.svelte',
