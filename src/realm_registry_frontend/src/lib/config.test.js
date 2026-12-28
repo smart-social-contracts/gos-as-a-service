@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-	DEFAULT_GEISTER_API_ORIGIN,
 	DEFAULT_GGG_MCP_ORIGIN,
 	resolveBillingServiceUrl,
 	resolveDeployServiceUrl,
@@ -11,37 +10,19 @@ import {
 	resolvePortalBaseUrl
 } from './config-resolvers.js';
 
-test('resolveGeisterApiOrigin: a local network has no assistant service unless it names one', () => {
-	assert.equal(resolveGeisterApiOrigin({}, { network: 'local' }, 'local'), '');
-	assert.equal(resolveGeisterApiOrigin({}, undefined, 'local'), '');
-	assert.equal(
-		resolveGeisterApiOrigin({}, { network: 'local', geister_api_url: 'http://geister.localhost:8000/' }, 'local'),
-		'http://geister.localhost:8000'
-	);
-});
-
-test('resolveGeisterApiOrigin: every other deployment keeps the host it has always used', () => {
-	for (const network of ['ic', 'production', 'staging', 'demo', 'test', '']) {
-		assert.equal(resolveGeisterApiOrigin({}, { network }, network), DEFAULT_GEISTER_API_ORIGIN);
+test('resolveGeisterApiOrigin: a deployment that names no ggg-ai server has no assistant, whatever its network', () => {
+	for (const runtime of [undefined, {}, { network: 'ic' }, { network: 'local' }, { geister_api_url: '' }, { geister_api_url: true }]) {
+		assert.equal(resolveGeisterApiOrigin({}, runtime), '');
 	}
-	assert.equal(resolveGeisterApiOrigin({}, undefined, 'ic'), 'https://geister-api.realmsgos.dev');
 });
 
-test('resolveGeisterApiOrigin: a deployment can declare another host, or none with an empty one', () => {
-	assert.equal(
-		resolveGeisterApiOrigin({}, { geister_api_url: ' https://geister.example.test/ ' }, 'ic'),
-		'https://geister.example.test'
-	);
-	assert.equal(resolveGeisterApiOrigin({}, { geister_api_url: '' }, 'ic'), '');
+test('resolveGeisterApiOrigin: a deployment names its own server in /canister_ids.js', () => {
+	assert.equal(resolveGeisterApiOrigin({}, { geister_api_url: ' https://ai.staging.gos.earth/ ' }), 'https://ai.staging.gos.earth');
 });
 
 test('resolveGeisterApiOrigin: the VITE override wins, as for the other services', () => {
 	assert.equal(
-		resolveGeisterApiOrigin(
-			{ VITE_GEISTER_API_ORIGIN: 'http://localhost:9000' },
-			{ geister_api_url: 'https://geister.example.test' },
-			'local'
-		),
+		resolveGeisterApiOrigin({ VITE_GEISTER_API_ORIGIN: 'http://localhost:9000' }, { geister_api_url: 'https://geister.example.test' }),
 		'http://localhost:9000'
 	);
 });
