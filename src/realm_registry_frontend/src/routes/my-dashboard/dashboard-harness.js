@@ -33,12 +33,15 @@ const mockModules = {
   '$lib/auth.js': `
     export async function isAuthenticated() { return true; }
     export async function getPrincipal() { return { toText: () => '${PRINCIPAL}' }; }
-    export async function getIdentity() { return globalThis.dashboardMock.identity; }`,
+    export async function getIdentity() { return globalThis.dashboardMock.identity; }
+    export async function login() {}`,
   '$lib/read-state-proof.js': `
     export async function proveChallenge(_, url) {
       const { origin, searchParams } = new URL(url);
       return { nonce: searchParams.get('operation'), proof: origin };
-    }`,
+    }
+    export const requestIdNonce = async (id) => id;
+    export const signProof = async (_, nonce) => 'proof of ' + nonce;`,
   '$lib/canisters.js': `
     export const backend = new Proxy({}, {
       // Not a promise: \`await getAuthenticatedRegistryActor()\` must give the actor itself.
@@ -105,11 +108,12 @@ export async function waitFor(check, timeoutMs = 3000) {
 }
 
 /**
- * The page, drawn from the installer's `jobs`; `call(method, args)` answers the registry's calls.
+ * The page, drawn from the installer's `jobs`; `call(method, args)` answers the registry's calls. `route` mounts another
+ * page of the portal in its place.
  * @returns {Promise<Window>} the page's window
  */
-export async function mountDashboard(t, { jobs, call, identity = null, query = '' }) {
-  const url = `${PORTAL}/my-dashboard${query}`;
+export async function mountDashboard(t, { jobs, call, identity = null, query = '', route = 'my-dashboard' }) {
+  const url = `${PORTAL}/${route}${query}`;
   const window = new Window({ url });
   const globals = ['window', 'document', 'localStorage', 'sessionStorage', 'navigator', 'requestAnimationFrame'];
   const saved = Object.fromEntries(globals.map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
@@ -145,7 +149,7 @@ export async function mountDashboard(t, { jobs, call, identity = null, query = '
     }
   });
 
-  const { default: Page } = await server.ssrLoadModule('/src/routes/my-dashboard/+page.svelte');
+  const { default: Page } = await server.ssrLoadModule(`/src/routes/${route}/+page.svelte`);
   page = new Page({ target: window.document.body });
   return window;
 }

@@ -17,8 +17,10 @@
   import { requestIdNonce, signProof } from '$lib/read-state-proof.js';
   import { MCP_ORIGIN as MCP_HOST } from '$lib/geister/constants.js';
   import { followRedirect } from '$lib/consent-redirect.js';
+  import AskForAccess from '$lib/components/AskForAccess.svelte';
 
-  let phase = 'loading'; // loading | error | consent | redirecting
+  let phase = 'loading'; // loading | error | consent | ask | redirecting
+  let askAt = ''; // where a user the server has not approved can ask for access
   let errorMsg = '';
   let requestId = '';
   let info = null; // { client_name, redirect_uri_host, requested_scopes, valid_scopes }
@@ -81,6 +83,11 @@
         body: JSON.stringify({ request_id: requestId, proof, scope: 'read', approve }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 403 && data?.contact) {
+        askAt = data.contact;
+        phase = 'ask';
+        return;
+      }
       if (!res.ok || !data?.redirect_to) {
         throw new Error(data?.error || `HTTP ${res.status}`);
       }
@@ -116,6 +123,9 @@
     {:else if phase === 'error'}
       <h1>{$_('mcpConsent.error_title')}</h1>
       <div class="error">{errorMsg}</div>
+    {:else if phase === 'ask'}
+      <h1>{$_('mcpConsent.error_title')}</h1>
+      <AskForAccess contact={askAt} {principal} />
     {:else if phase === 'redirecting'}
       <div class="center muted">
         <span class="spinner"></span>
