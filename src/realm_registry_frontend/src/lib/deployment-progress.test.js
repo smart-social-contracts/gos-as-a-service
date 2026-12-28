@@ -31,6 +31,7 @@ const PARTIAL_JOB = {
   frontend_canister_id: 'ifvij-qyaaa-aaaac-bfrxq-cai',
   assets_verified: 1,
   wasm_verified: 1,
+  actual_wasm_hash: 'ab12',
   expected_step_count: 18,
   error: "partial extension install (1 failed): syntropia: module 'ast' has no attribute 'parse'",
 };
@@ -70,6 +71,39 @@ test('completed job with a failed step blames the stage that actually failed', (
 
   assert.equal(progress.stages.find((s) => s.id === 'extensions')?.state, 'failed');
   assert.equal(progress.stages.find((s) => s.id === 'verify')?.state, 'done');
+});
+
+const stageStates = (job, deployTask = null) =>
+  getDeploymentProgress(job, { deployTask }).stages.map((stage) => `${stage.id} ${stage.state}`).join(', ');
+
+test('a failed job crosses the stage that failed: earlier ones are ticked, later ones are not', () => {
+  const failed = { status: 'failed', raw_status: 'failed', error: 'x', expected_step_count: 5, assets_verified: 0 };
+  const built = { ...failed, assets_verified: 1, wasm_verified: 2 };
+  const steps = (status, completed_count) => ({ status, completed_count, total_count: 5, steps: [] });
+
+  const build = 'queue done, provision failed, extensions upcoming, register upcoming, complete upcoming';
+  const setup = 'queue done, provision done, extensions failed, register upcoming, complete upcoming';
+  assert.equal(stageStates(failed), build);
+  const rebuilt = { ...failed, wasm_verified: 2, backend_canister_id: 'abc', frontend_canister_id: 'def' };
+  assert.equal(stageStates(rebuilt), build, 'a retry whose build stopped');
+  assert.equal(stageStates(built), setup, 'failed before its first setup step');
+  assert.equal(stageStates(built, steps('partial', 4)), setup);
+  assert.equal(stageStates(built, steps('failed', 0)), setup);
+  assert.equal(
+    stageStates(built, steps('completed', 5)),
+    'queue done, provision done, extensions done, register failed, complete upcoming',
+  );
+  assert.ok(computeDeploymentPercent(failed, null) < 10, 'nothing is built yet');
+});
+
+test('the software check is listed only when the installer checks', () => {
+  const at = (job) => stageStates(job).match(/verify \w+/)?.[0];
+  assert.equal(at({ status: 'completed', wasm_verified: 2, assets_verified: 1 }), undefined);
+  assert.equal(at({ status: 'completed', wasm_verified: 1, assets_verified: 1, actual_wasm_hash: '' }), undefined, 'before 0.8.0');
+  assert.equal(at({ status: 'provisioning', wasm_verified: 0 }), undefined);
+  assert.equal(at({ status: 'verifying', wasm_verified: 0 }), 'verify active');
+  assert.equal(at({ status: 'failed_verification', wasm_verified: -1 }), 'verify failed');
+  assert.equal(at({ status: 'extensions', wasm_verified: 1, assets_verified: 1, actual_wasm_hash: 'ab12' }), 'verify done');
 });
 
 test('cleanly completed job is still reported as complete', () => {
@@ -143,7 +177,7 @@ test('extension steps increase percent proportionally', () => {
   assert.ok(early >= 42 && later <= 92);
 });
 
-test('withLiveProgressTiming ticks total and active stage duration', () => {
+test('withLiveProgressTiming ticks the total, and no stage claims a time', () => {
   const now = 1_700_000_000_000;
   const progress = getDeploymentProgress(
     {
@@ -154,10 +188,10 @@ test('withLiveProgressTiming ticks total and active stage duration', () => {
     },
     null,
   );
-  const live = withLiveProgressTiming(progress, now, { 1: now - 45000 });
-  assert.equal(live.totalDurationLabel, '2m 5s');
-  const activeStage = live.stages.find((s) => s.state === 'active');
-  assert.equal(activeStage?.durationLabel, '45s');
+  assert.equal(withLiveProgressTiming(progress, now).totalDurationLabel, '2m 5s');
+  assert.equal(withLiveProgressTiming(progress, now + 1000).totalDurationLabel, '2m 6s');
+  assert.ok(progress.stages.every((stage) => !Object.keys(stage).some((key) => key.startsWith('duration'))));
+  assert.equal(withLiveProgressTiming(null, now), null);
 });
 
 test('getDeploymentProgress exposes provision and extension sub-steps', () => {
@@ -216,9 +250,45 @@ test('ui in_progress status does not mask raw extensions stage', () => {
       deployTask: { total_count: 18, completed_count: 2, steps: [] },
     },
   );
-  assert.equal(progress.currentLabel, 'Installing extensions');
+  assert.equal(progress.currentLabel, 'Preparing the setup');
   assert.notEqual(progress.stages[0].state, 'active');
   assert.equal(progress.stages.find((s) => s.id === 'extensions')?.state, 'active');
+});
+
+const deploying = (...kinds) =>
+  getDeploymentProgress(
+    { status: 'extensions', raw_status: 'extensions', backend_canister_id: 'abc', assets_verified: 1 },
+    { deployTask: { total_count: kinds.length, completed_count: 1, steps: kinds.map((kind) => ({ kind, label: kind })) } },
+  );
+
+test('the stage says "Installing extensions" only when the deployment installs some', () => {
+  const setup = deploying('setup_install', 'founder_admin', 'setup_infrastructure', 'grant_frontend_access', 'trust_pins');
+  assert.equal(setup.currentLabel, 'Preparing the setup');
+  assert.match(setup.currentDescription, /setup can start\. 1\/5 steps complete\.$/);
+
+  for (const kind of ['extension', 'codex']) {
+    const packages = deploying('setup_install', kind);
+    assert.equal(packages.currentLabel, 'Installing extensions');
+    assert.match(packages.currentDescription, /^Installing the codex and the extensions\. 1\/2/);
+  }
+});
+
+test('setup steps have readable names and are done, not installed', () => {
+  const kinds = ['setup_install', 'founder_admin', 'setup_infrastructure', 'grant_frontend_access', 'trust_pins', 'enter_setup'];
+  const steps = buildExtensionSubSteps({ steps: kinds.map((kind) => ({ kind, label: kind, status: 'completed' })) });
+  assert.equal(steps.length, kinds.length);
+  for (const step of steps) {
+    assert.doesNotMatch(step.label, /_/);
+    assert.equal(step.statusLabel, 'Done');
+  }
+});
+
+test('a finished deployment asks for the setup only while the realm waits for it', () => {
+  const job = { ...PARTIAL_JOB, error: '' };
+  const said = (options) => getDeploymentProgress(job, options).currentDescription;
+  assert.equal(said({ inSetup: true }), 'Your realm is built. Set it up to launch it.');
+  assert.equal(said({ inSetup: false }), 'Your realm is built.');
+  assert.match(getDeploymentProgress(PARTIAL_JOB, { inSetup: true }).currentDescription, /syntropia/);
 });
 
 test('buildExtensionInstallGroups separates setup, extensions, and codex', () => {
@@ -325,9 +395,6 @@ test('auto-reopened job says Retrying automatically and keeps one copy of the la
     assert.equal(progress.startedAtMs, createdAt * 1000);
     assert.equal(progress.attemptStartedAtMs, attemptStart);
     assert.equal(progress.totalDurationLabel, '8s');
-    const queue = progress.stages.find((s) => s.id === 'queue');
-    assert.ok(queue?.durationMs != null);
-    assert.ok(queue.durationMs <= 8000, `queue duration should be this attempt, got ${queue.durationMs}`);
   } finally {
     Date.now = realNow;
   }
@@ -359,10 +426,7 @@ test('withLiveProgressTiming uses this-attempt start, not first enqueue', () => 
     },
     { attemptStartedAtMs: now - 8000 },
   );
-  const live = withLiveProgressTiming(progress, now, { 1: now - 8000 });
-  assert.equal(live.totalDurationLabel, '8s');
-  const activeStage = live.stages.find((s) => s.state === 'active');
-  assert.equal(activeStage?.durationLabel, '8s');
+  assert.equal(withLiveProgressTiming(progress, now).totalDurationLabel, '8s');
 });
 
 // job_20260828152332_870e on test.gos.earth: the installer was refused
@@ -476,5 +540,5 @@ test('a first-attempt job in extensions is neither stalled nor retrying', () => 
   assert.equal(isStalledJob(job), false);
   const progress = getDeploymentProgress(job);
   assert.equal(progress.isStalled, false);
-  assert.equal(progress.currentLabel, 'Installing extensions');
+  assert.equal(progress.currentLabel, 'Preparing the setup');
 });

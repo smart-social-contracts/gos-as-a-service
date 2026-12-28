@@ -19,8 +19,8 @@ export const DEPLOYMENT_PIPELINE = [
   },
   {
     id: 'extensions',
-    label: 'Installing extensions',
-    description: 'Deploying codex, extensions, and realm configuration.',
+    label: 'Preparing the setup',
+    description: 'Adding the founder and connecting the realm, so that its setup can start.',
   },
   {
     id: 'register',
@@ -30,9 +30,25 @@ export const DEPLOYMENT_PIPELINE = [
   {
     id: 'complete',
     label: 'Complete',
-    description: 'Your realm is live.',
+    description: 'Your realm is built.',
   },
 ];
+
+/** The installer's `extensions` stage when the deployment itself installs packages; else the realm's own wizard does. */
+const PACKAGES_STAGE = {
+  label: 'Installing extensions',
+  description: 'Installing the codex and the extensions.',
+};
+
+const STEP_LABELS = {
+  configure_canister_ids: 'Configure canister IDs',
+  enter_setup: 'Open the realm for setup',
+  setup_install: 'Set the founder and the network',
+  founder_admin: 'Make the founder an administrator',
+  setup_infrastructure: 'Connect the realm to its canisters',
+  grant_frontend_access: 'Grant frontend access',
+  trust_pins: 'List the packages the setup may install',
+};
 
 const STATUS_STAGE_INDEX = {
   pending: 0,
@@ -43,7 +59,6 @@ const STATUS_STAGE_INDEX = {
   extensions: 3,
   registering: 4,
   completed: 5,
-  failed: 5,
   failed_verification: 2,
   cancelled: 0,
 };
@@ -134,9 +149,6 @@ export function deploymentFinishedWithErrors(job) {
   const status = (job?.raw_status || job?.status || '').toLowerCase();
   return status === 'completed' && Boolean((job?.error || '').trim());
 }
-
-/** Relative effort per pipeline stage (queue → register). Used when we lack live observations. */
-const STAGE_DURATION_WEIGHTS = [1, 3, 2, 4, 3];
 
 /** Weighted work units for percent calculation (not wall-clock). */
 const UNITS = {
@@ -300,7 +312,7 @@ export function computeDeploymentPercent(job, deployTask) {
     status === 'deploying' ||
     status === 'retrying' ||
     (status === 'pending' && backend) ||
-    (!assets && !['extensions', 'registering', 'completed', 'failed', 'failed_verification', 'cancelled'].includes(status))
+    (!assets && !['extensions', 'registering', 'completed', 'failed_verification', 'cancelled'].includes(status))
   ) {
     let fraction = 0.05;
     if (backend) fraction += 0.3;
@@ -347,8 +359,14 @@ export function formatDuration(ms) {
   return remMin > 0 ? `${hr}h ${remMin}m` : `${hr}h`;
 }
 
-function stageIndexForJob(job) {
+function failedStageIndex(job, deployTask) {
+  if (Number(job.assets_verified) !== 1) return STATUS_STAGE_INDEX.provisioning;
+  return deployTask?.status === 'completed' ? STATUS_STAGE_INDEX.registering : STATUS_STAGE_INDEX.extensions;
+}
+
+function stageIndexForJob(job, deployTask) {
   const status = (job.raw_status || job.status || '').toLowerCase();
+  if (status === 'failed') return { status, index: failedStageIndex(job, deployTask) };
   let index = STATUS_STAGE_INDEX[status] ?? 0;
 
   if (status === 'pending' && (job.backend_canister_id || job.frontend_canister_id)) {
@@ -358,11 +376,14 @@ function stageIndexForJob(job) {
   return { status, index };
 }
 
-/** @param {string} state */
-export function extensionStatusLabel(state) {
+/**
+ * @param {string} state
+ * @param {string} [group]
+ */
+export function extensionStatusLabel(state, group) {
   switch (state) {
     case 'done':
-      return 'Installed';
+      return group === 'setup' ? 'Done' : 'Installed';
     case 'active':
       return 'In progress';
     case 'failed':
@@ -376,7 +397,7 @@ export function extensionStatusLabel(state) {
 function withStatusLabel(step) {
   return {
     ...step,
-    statusLabel: extensionStatusLabel(step.state),
+    statusLabel: extensionStatusLabel(step.state, step.group),
   };
 }
 
@@ -396,14 +417,10 @@ export function buildExtensionSubSteps(deployTask, codexDependencies = []) {
         else if (st === 'running') state = 'active';
 
         const kind = (step.kind || '').toLowerCase();
-        let label = step.label || step.kind || 'step';
+        let label = STEP_LABELS[kind] || step.label || step.kind || 'step';
         let group = 'setup';
 
-        if (kind === 'configure_canister_ids') {
-          label = 'Configure canister IDs';
-        } else if (kind === 'grant_frontend_access') {
-          label = 'Grant frontend access';
-        } else if (kind === 'extension') {
+        if (kind === 'extension') {
           label = step.label || 'unknown';
           group = 'extension';
         } else if (kind === 'codex') {
@@ -523,10 +540,9 @@ function stageDescription(status, job, stage, deployTask) {
   }
 
   if (status === 'extensions') {
-    if (extensionTotal > 0) {
-      return `Installing extensions and codex (${extensionCompleted}/${extensionTotal} steps complete).`;
-    }
-    return 'Installing codex, extensions, and realm configuration.';
+    return extensionTotal > 0
+      ? `${stage.description} ${extensionCompleted}/${extensionTotal} steps complete.`
+      : stage.description;
   }
 
   if (status === 'registering') {
@@ -541,86 +557,15 @@ function stageDescription(status, job, stage, deployTask) {
 }
 
 /**
- * @param {Array<{ id: string, state: string }>} stages
- * @param {number} totalMs
- * @param {number} terminalStageIndex - last stage that ran (inclusive)
- */
-function estimateStageDurationsMs(stages, totalMs, terminalStageIndex) {
-  const indices = stages
-    .map((stage, i) => ({ stage, i }))
-    .filter(
-      ({ stage, i }) =>
-        stage.id !== 'complete' &&
-        i <= terminalStageIndex &&
-        (stage.state === 'done' || stage.state === 'failed' || stage.state === 'active'),
-    );
-
-  if (!indices.length || totalMs <= 0) return {};
-
-  const weights = indices.map(({ i }) => STAGE_DURATION_WEIGHTS[i] ?? 1);
-  const weightSum = weights.reduce((a, b) => a + b, 0);
-  const out = {};
-  indices.forEach(({ i }, idx) => {
-    out[i] = Math.max(0, Math.round((totalMs * weights[idx]) / weightSum));
-  });
-  return out;
-}
-
-/**
- * @param {Array<{ id: string, state: string }>} stages
- * @param {number} startMs
- * @param {number} endMs
- * @param {Record<number, number>|null} observedStarts - stage index → timestamp ms
- */
-function resolveStageDurationsMs(stages, startMs, endMs, observedStarts) {
-  const durations = {};
-  const pipelineStages = stages.filter((s) => s.id !== 'complete');
-
-  if (observedStarts && Object.keys(observedStarts).length > 0) {
-    const sorted = pipelineStages
-      .map((stage, i) => ({ stage, i }))
-      .filter(({ stage }) => stage.state !== 'upcoming');
-
-    for (let k = 0; k < sorted.length; k++) {
-      const { i, stage } = sorted[k];
-      const stageStart = observedStarts[i] ?? (k === 0 ? startMs : observedStarts[sorted[k - 1].i]);
-      let stageEnd;
-      if (stage.state === 'active') {
-        stageEnd = endMs;
-      } else {
-        const next = sorted[k + 1];
-        stageEnd = next ? (observedStarts[next.i] ?? endMs) : endMs;
-      }
-      if (stageStart && stageEnd && stageEnd >= stageStart) {
-        durations[i] = stageEnd - stageStart;
-      }
-    }
-    if (Object.keys(durations).length) return { durations, estimated: false };
-  }
-
-  const terminalStageIndex = pipelineStages.reduce(
-    (max, stage, i) =>
-      stage.state === 'done' || stage.state === 'failed' || stage.state === 'active'
-        ? Math.max(max, i)
-        : max,
-    0,
-  );
-  return {
-    durations: estimateStageDurationsMs(stages, Math.max(0, endMs - startMs), terminalStageIndex),
-    estimated: true,
-  };
-}
-
-/**
  * @param {object} job - installer job view or deployment row
- * @param {{ observedStageStarts?: Record<number, number>|null, deployTask?: object|null }} [options]
+ * @param {{ deployTask?: object|null, inSetup?: boolean }} [options] - `inSetup`: the founder has yet to launch the realm
  * @returns {object} progress view model for UI
  */
 export function getDeploymentProgress(job, options = {}) {
   const deployTask = options?.deployTask ?? null;
   const codexDependencies = options?.codexDependencies ?? [];
   const memory = options?.attemptMemory ?? null;
-  const { status, index: stageIndex } = stageIndexForJob(job);
+  const { status, index: stageIndex } = stageIndexForJob(job, deployTask);
   const isTerminal = TERMINAL_STATUSES.has(status);
   const finishedWithErrors = deploymentFinishedWithErrors(job);
   const isFailed = FAILED_STATUSES.has(status) || finishedWithErrors;
@@ -635,20 +580,15 @@ export function getDeploymentProgress(job, options = {}) {
 
   // A run that finished with errors stalled where the work actually failed —
   // the extension/codex phase — not at the registration it went on to do.
-  const activeIndex = isComplete
-    ? DEPLOYMENT_PIPELINE.length - 1
-    : finishedWithErrors
-      ? EXTENSIONS_STAGE_INDEX
-      : isFailed
-        ? Math.min(stageIndex, DEPLOYMENT_PIPELINE.length - 2)
-        : stageIndex;
+  const activeIndex = finishedWithErrors ? EXTENSIONS_STAGE_INDEX : stageIndex;
 
-  const currentStage = DEPLOYMENT_PIPELINE[activeIndex] || DEPLOYMENT_PIPELINE[0];
   const percent = computeDeploymentPercent(job, deployTask);
   const { extensionTotal, extensionCompleted } = computeDeploymentUnits(job, deployTask);
   const subSteps = buildExtensionSubSteps(deployTask, codexDependencies);
   const extensionInstallGroups = buildExtensionInstallGroups(deployTask, codexDependencies);
   const provisionSubSteps = buildProvisionSubSteps(job);
+
+  const installsPackages = subSteps.some((step) => step.group !== 'setup');
 
   const stages = DEPLOYMENT_PIPELINE.map((stage, i) => {
     let state = 'upcoming';
@@ -661,8 +601,12 @@ export function getDeploymentProgress(job, options = {}) {
     } else if (i === activeIndex) {
       state = isFailed ? 'failed' : 'active';
     }
-    return { ...stage, state };
+    return { ...stage, ...(stage.id === 'extensions' && installsPackages ? PACKAGES_STAGE : {}), state };
   });
+  const currentStage = stages[activeIndex] || stages[0];
+  // Not wasm_verified: installers before 0.8.0 set it for realms whose hash they never read.
+  const softwareChecked =
+    Boolean(job.actual_wasm_hash) || status === 'verifying' || status === 'failed_verification';
 
   const startedAtMs = toTimestampMs(job.created_at);
   const attemptStartedAtMs =
@@ -673,21 +617,6 @@ export function getDeploymentProgress(job, options = {}) {
   const endMs = finishedAtMs ?? Date.now();
   const totalDurationMs =
     attemptStartedAtMs && endMs >= attemptStartedAtMs ? endMs - attemptStartedAtMs : null;
-
-  const { durations: stageDurationMs, estimated: durationsEstimated } =
-    attemptStartedAtMs != null
-      ? resolveStageDurationsMs(stages, attemptStartedAtMs, endMs, options?.observedStageStarts ?? null)
-      : { durations: {}, estimated: true };
-
-  const stagesWithTiming = stages.map((stage, i) => {
-    const durationMs = stageDurationMs[i];
-    return {
-      ...stage,
-      durationMs: durationMs ?? null,
-      durationLabel: durationMs != null ? formatDuration(durationMs) : '',
-      durationEstimated: durationsEstimated,
-    };
-  });
 
   return {
     status,
@@ -709,9 +638,11 @@ export function getDeploymentProgress(job, options = {}) {
         ? lastError || 'This deployment stopped making progress and is not retrying.'
         : isAutoRetrying
           ? lastError || currentStage.description
-          : stageDescription(status, job, currentStage, deployTask),
+          : isComplete && options?.inSetup
+            ? 'Your realm is built. Set it up to launch it.'
+            : stageDescription(status, job, currentStage, deployTask),
     percent,
-    stages: stagesWithTiming,
+    stages: softwareChecked ? stages : stages.filter((stage) => stage.id !== 'verify'),
     subSteps,
     extensionInstallGroups,
     provisionSubSteps,
@@ -732,58 +663,19 @@ export function getDeploymentProgress(job, options = {}) {
     finishedAtMs,
     totalDurationMs,
     totalDurationLabel: totalDurationMs != null ? formatDuration(totalDurationMs) : '',
-    durationsEstimated,
   };
 }
 
 /**
- * Recompute duration labels using a live clock (for ticking UI while polling).
+ * The total duration on a live clock, for a page that ticks between polls.
  *
  * @param {object} progress - output of getDeploymentProgress
  * @param {number} nowMs
- * @param {Record<number, number>|null} [observedStageStarts]
  * @returns {object}
  */
-export function withLiveProgressTiming(progress, nowMs, observedStageStarts = null) {
-  if (!progress) return progress;
-
-  const startedAtMs = progress.attemptStartedAtMs || progress.startedAtMs;
-  const endMs = progress.finishedAtMs ?? nowMs;
-  const totalDurationMs =
-    startedAtMs && endMs >= startedAtMs ? endMs - startedAtMs : progress.totalDurationMs;
-
-  const stages = (progress.stages || []).map((stage, i) => {
-    if (stage.state !== 'active' && stage.state !== 'done') {
-      return stage;
-    }
-
-    const stageStart =
-      observedStageStarts?.[i] ??
-      (i === 0 ? startedAtMs : observedStageStarts?.[i - 1]) ??
-      startedAtMs;
-
-    if (stage.state === 'active' && stageStart) {
-      const durationMs = Math.max(0, nowMs - stageStart);
-      return {
-        ...stage,
-        durationMs,
-        durationLabel: formatDuration(durationMs),
-        durationEstimated: false,
-      };
-    }
-
-    if (stage.state === 'done' && stage.durationMs != null && !stage.durationEstimated) {
-      return stage;
-    }
-
-    return stage;
-  });
-
-  return {
-    ...progress,
-    stages,
-    totalDurationMs: totalDurationMs ?? progress.totalDurationMs,
-    totalDurationLabel:
-      totalDurationMs != null ? formatDuration(totalDurationMs) : progress.totalDurationLabel,
-  };
+export function withLiveProgressTiming(progress, nowMs) {
+  const startedAtMs = progress?.attemptStartedAtMs || progress?.startedAtMs;
+  if (!startedAtMs || nowMs < startedAtMs) return progress;
+  const totalDurationMs = (progress.finishedAtMs ?? nowMs) - startedAtMs;
+  return { ...progress, totalDurationMs, totalDurationLabel: formatDuration(totalDurationMs) };
 }

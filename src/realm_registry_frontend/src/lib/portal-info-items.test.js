@@ -15,8 +15,7 @@ test('a realm asks for sign-out and the visitor confirms it before anything is f
 });
 
 test('step 3 of connecting an assistant says what the consent page gives: read-only access', () => {
-	const steps = read('./components/ConnectClaude.svelte');
-	const step3 = steps.match(/connectClaude\.oauth_step3', \{ default: '([^']+)'/)?.[1] ?? '';
+	const step3 = JSON.parse(read('./i18n/locales/en.json')).connectAgent.oauth_step3;
 	assert.match(step3, /read-only/);
 	assert.doesNotMatch(step3, /full access|choose/i);
 	const consent = read('../routes/connect/authorize/+page.svelte');

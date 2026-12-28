@@ -135,7 +135,7 @@ test('the dashboard card tags an unlisted realm, and the deployment page says so
   const card = readFileSync(join(here, '../routes/my-dashboard/+page.svelte'), 'utf8');
   assert.match(
     card,
-    /\{#if registryEntry\?\.unlisted === true\}\s*<span class="registry-badge unlisted"[^>]*>\s*\{\$_\('dashboard\.unlisted'\)\}/,
+    /\{#if entry\?\.unlisted === true\}· <span class="hint"[^>]*>\s*\{\$_\('dashboard\.unlisted'\)\}/,
   );
   const details = readFileSync(join(here, '../routes/my-dashboard/deployments/+page.svelte'), 'utf8');
   assert.match(details, /\{#if registryEntry && registryEntry\.unlisted !== null\}/);

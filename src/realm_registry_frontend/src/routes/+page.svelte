@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import { get } from 'svelte/store';
   import { browser } from '$app/environment';
+  import { goto } from '$app/navigation';
   import { _ } from 'svelte-i18n';
   import MapView from '$lib/components/MapView.svelte';
   import { casalsFrontendUrl } from '$lib/architecture-link.js';
@@ -46,6 +47,7 @@
   let isLoggedIn = false;
   let userPrincipal = null;
   let authLoading = true;
+  let left = false;
 
   let commitHash = '';
   let commitDatetime = '';
@@ -192,6 +194,7 @@
     if (result?.principal) {
       isLoggedIn = true;
       userPrincipal = result.principal;
+      if (!left) await goto('/my-dashboard');
     }
   }
 
@@ -210,7 +213,7 @@
     authLoading = session.loading;
   }
 
-  onMount(async () => {
+  onMount(() => {
     if (!browser) return;
 
     const layoutMq = window.matchMedia('(min-width: 768px)');
@@ -221,7 +224,18 @@
     layoutMq.addEventListener('change', syncLayout);
 
     window.addEventListener('keydown', handleKeydown);
+    void loadPage();
 
+    return () => {
+      left = true;
+      if (pageOverlayFadeTimer) clearTimeout(pageOverlayFadeTimer);
+      layoutMq.removeEventListener('change', syncLayout);
+      window.removeEventListener('keydown', handleKeydown);
+      clearTimeout(searchDebounceTimer);
+    };
+  });
+
+  async function loadPage() {
     const { backend: b } = await import('$lib/canisters');
     backend = b;
     await loadRealms();
@@ -258,14 +272,7 @@
     }
 
     await syncAuthState();
-
-    return () => {
-      if (pageOverlayFadeTimer) clearTimeout(pageOverlayFadeTimer);
-      layoutMq.removeEventListener('change', syncLayout);
-      window.removeEventListener('keydown', handleKeydown);
-      clearTimeout(searchDebounceTimer);
-    };
-  });
+  }
 </script>
 
 <svelte:head>

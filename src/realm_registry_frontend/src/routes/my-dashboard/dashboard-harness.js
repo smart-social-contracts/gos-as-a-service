@@ -1,7 +1,7 @@
 /**
  * Mounts a real page of the portal in a DOM (happy-dom), with its canisters mocked, for the tests of what My Dashboard's
- * cards and the legal pages show. Vite (already a dev dependency) resolves `$lib` and the mocks; Svelte's compiler builds the browser version of
- * each component.
+ * cards, the legal pages and the sign-in screen show. Vite (already a dev dependency) resolves `$lib` and the mocks;
+ * Svelte's compiler builds the browser version of each component.
  */
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +32,12 @@ const mockModules = {
   '$lib/auth.js': `
     export async function isAuthenticated() { return true; }
     export async function getPrincipal() { return { toText: () => '${PRINCIPAL}' }; }
-    export async function getIdentity() { return null; }`,
+    export async function getIdentity() { return globalThis.dashboardMock.identity; }`,
+  '$lib/read-state-proof.js': `
+    export async function proveChallenge(_, url) {
+      const { origin, searchParams } = new URL(url);
+      return { nonce: searchParams.get('operation'), proof: origin };
+    }`,
   '$lib/canisters.js': `
     export const backend = new Proxy({}, {
       // Not a promise: \`await getAuthenticatedRegistryActor()\` must give the actor itself.
@@ -41,11 +46,16 @@ const mockModules = {
     export async function getAuthenticatedRegistryActor() { return backend; }`,
   '$lib/installer-queue.js': `
     export * from '${join(libDir, 'installer-queue.js')}';
-    export async function fetchDeploymentJobsFromInstaller() { return globalThis.dashboardMock.jobs; }`,
+    // Answered by \`call\` too, like the realms' stages below.
+    const call = (method) => async (...args) => globalThis.dashboardMock.call(method, args);
+    export async function fetchDeploymentJobsFromInstaller() { return globalThis.dashboardMock.jobs; }
+    export const retryFailedDeployment = call('retry_deployment');
+    export const deleteDeploymentJob = call('delete_deployment_job');
+    export const destroyRealmJob = call('destroy_realm');`,
   '$lib/user-credits.js': `
     export async function fetchUserBillingSummary() { return { balance: 0, spentThisMonth: 0, predictedThisMonth: 0 }; }`,
-  '$lib/realm-stage-client.js': 'export async function fetchDeploymentRealmStages() { return {}; }',
-  '$lib/components/RealmSubnet.svelte': '<span></span>',
+  '$lib/realm-stage-client.js': `
+    export async function fetchDeploymentRealmStages() { return (await globalThis.dashboardMock.call('realm_stages', [])) ?? {}; }`,
 };
 
 /**
@@ -94,14 +104,14 @@ export async function waitFor(check, timeoutMs = 3000) {
 }
 
 /** My Dashboard's window, drawn from the installer's `jobs`. */
-export const mountDashboard = async (t, mock) => (await mountPage(t, '/my-dashboard', mock)).window;
+export const mountDashboard = async (t, { query = '', ...mock }) => (await mountPage(t, `/my-dashboard${query}`, mock)).window;
 
 /**
- * The page at `address`; `call(method, args)` answers the registry's calls.
- * @returns {Promise<{ window: Window, visit: (address: string) => void }>} the page's window, and what a link to
- *   another address of the same page does.
+ * The page at `address`, or the `component` of src/lib there; `call(method, args)` answers the registry's calls.
+ * @returns {Promise<{ window: Window, visit: (address: string) => void, load: (file: string) => Promise<any> }>} the
+ *   page's window, what a link to another address of the same page does, and a module as the page has it.
  */
-export async function mountPage(t, address, { jobs = [], call }) {
+export async function mountPage(t, address, { jobs = [], call, identity = null, component = '' }) {
   const at = (to) => ({ url: new URL(to, PORTAL), params: {} });
   const current = writable(at(address));
   const window = new Window({ url: at(address).url.href });
@@ -112,7 +122,7 @@ export async function mountPage(t, address, { jobs = [], call }) {
   }
   const quiet = { error: console.error, warn: console.warn };
   console.error = console.warn = () => {};
-  globalThis.dashboardMock = { jobs, call, page: current };
+  globalThis.dashboardMock = { jobs, call, identity, page: current };
 
   const server = await createServer({
     configFile: false,
@@ -139,7 +149,8 @@ export async function mountPage(t, address, { jobs = [], call }) {
     }
   });
 
-  const { default: Page } = await server.ssrLoadModule(`/src/routes${at(address).url.pathname}/+page.svelte`);
+  const load = (file) => server.ssrLoadModule(file);
+  const { default: Page } = await load(component || `/src/routes${at(address).url.pathname}/+page.svelte`);
   page = new Page({ target: window.document.body });
-  return { window, visit: (to) => current.set(at(to)) };
+  return { window, visit: (to) => current.set(at(to)), load };
 }

@@ -18,7 +18,6 @@ const mockModules = {
     export async function fetchDeploymentJobStatus() { return globalThis.trackerTest.answers.shift() ?? null; }
     export async function fetchDeployTaskStatus() { return null; }
     export function installerJobToDeploymentRow(job) { return { raw_status: job.status }; }`,
-  '$lib/deployment-stage-timing.js': 'export function recordDeploymentStageObservation() {}',
 };
 
 const aliases = [

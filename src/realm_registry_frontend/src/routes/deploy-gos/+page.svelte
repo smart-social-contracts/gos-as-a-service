@@ -1409,7 +1409,7 @@
                   </svg>
                   Refresh
                 </button>
-                <a href="/my-dashboard" class="btn btn-small btn-primary">
+                <a href="/my-dashboard?tab=billing" class="btn btn-small btn-primary">
                   Buy credits
                 </a>
               </div>

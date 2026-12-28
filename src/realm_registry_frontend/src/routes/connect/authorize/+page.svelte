@@ -30,17 +30,13 @@
       const params = new URLSearchParams(window.location.search);
       requestId = (params.get('request_id') || '').trim();
       if (!requestId) {
-        return fail($_('mcpConsent.no_request', {
-          default: 'Missing authorization request. Start the connection from your MCP client.',
-        }));
+        return fail($_('mcpConsent.no_request'));
       }
 
       const res = await fetch(`${MCP_HOST}/oauth/request?request_id=${encodeURIComponent(requestId)}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        return fail(data?.error || $_('mcpConsent.expired', {
-          default: 'This authorization request is invalid or has expired. Please try connecting again.',
-        }));
+        return fail($_(res.status === 400 ? 'mcpConsent.expired' : 'mcpConsent.load_error'));
       }
       info = data;
 
@@ -51,7 +47,7 @@
       phase = 'consent';
     } catch (err) {
       console.error('consent init failed:', err);
-      fail($_('mcpConsent.load_error', { default: 'Could not load the authorization request.' }));
+      fail($_('mcpConsent.load_error'));
     }
   });
 
@@ -90,15 +86,11 @@
       }
       phase = 'redirecting';
       if (!followRedirect(data.redirect_to, window.location, info?.redirect_uri_host)) {
-        return fail($_('mcpConsent.bad_redirect', {
-          default: 'Your client gave a return address this page does not open. Nothing was sent to it.',
-        }));
+        return fail($_('mcpConsent.bad_redirect'));
       }
     } catch (err) {
       console.error('consent decision failed:', err);
-      fail($_('mcpConsent.submit_error', {
-        default: 'Could not complete authorization. Please try again.',
-      }));
+      fail($_('mcpConsent.submit_error'));
     } finally {
       submitting = false;
     }
@@ -106,7 +98,7 @@
 </script>
 
 <svelte:head>
-  <title>{$_('mcpConsent.page_title', { default: 'Connect to your Realms account' })}</title>
+  <title>{$_('mcpConsent.page_title')}</title>
 </svelte:head>
 
 <div class="consent-wrap">
@@ -119,90 +111,74 @@
     {#if phase === 'loading'}
       <div class="center muted">
         <span class="spinner"></span>
-        {$_('mcpConsent.loading', { default: 'Preparing authorization…' })}
+        {$_('mcpConsent.loading')}
       </div>
     {:else if phase === 'error'}
-      <h1>{$_('mcpConsent.error_title', { default: 'Authorization unavailable' })}</h1>
+      <h1>{$_('mcpConsent.error_title')}</h1>
       <div class="error">{errorMsg}</div>
     {:else if phase === 'redirecting'}
       <div class="center muted">
         <span class="spinner"></span>
-        {$_('mcpConsent.redirecting', { default: 'Returning you to your client…' })}
+        {$_('mcpConsent.redirecting')}
       </div>
     {:else}
       <h1>
-        {$_('mcpConsent.title', { default: 'Authorize access' })}
+        {$_('mcpConsent.title')}
       </h1>
       <p class="lead">
-        <strong>{info?.client_name || 'An MCP client'}</strong>
-        {$_('mcpConsent.lead', {
-          default: 'wants read-only access to your Realms account through the Geister assistant.',
-        })}
+        <strong>{info?.client_name || $_('mcpConsent.unknown_client')}</strong>
+        {$_('mcpConsent.lead')}
       </p>
       <!-- The client name is whatever the client registered; the host is where approval sends you. -->
       {#if info?.redirect_uri_host}
         <div class="redirect-host">
-          <span class="who-label">{$_('mcpConsent.redirect_host', { default: 'After you approve, you return to' })}</span>
+          <span class="who-label">{$_('mcpConsent.redirect_host')}</span>
           <code title={info.redirect_uri_host}>{info.redirect_uri_host}</code>
-          <small>{$_('mcpConsent.redirect_host_hint', {
-            default: 'Approve only if you recognise this address.',
-          })}</small>
+          <small>{$_('mcpConsent.redirect_host_hint')}</small>
         </div>
       {/if}
 
       <div class="who">
         {#if principal}
           <div class="who-row">
-            <span class="who-label">{$_('mcpConsent.signed_in_as', { default: 'Signed in as' })}</span>
+            <span class="who-label">{$_('mcpConsent.signed_in_as')}</span>
             <code class="principal" title={principal}>{principal}</code>
           </div>
         {:else}
           <p class="muted small">
-            {$_('mcpConsent.need_signin', {
-              default: 'Sign in with Internet Identity to continue. This binds access to your stable principal.',
-            })}
+            {$_('mcpConsent.need_signin')}
           </p>
           <button class="ii-btn" on:click={signIn} disabled={submitting}>
-            {$_('mcpConsent.signin_btn', { default: 'Sign in with Internet Identity' })}
+            {$_('mcpConsent.signin_btn')}
           </button>
         {/if}
       </div>
 
       {#if principal}
         <div class="scope">
-          <strong>{$_('mcpConsent.scope_read', { default: 'Read-only' })}</strong>
-          <small>{$_('mcpConsent.readonly_desc', {
-            default: 'It can view realms, proposals, credits and balances. It cannot vote, submit proposals, deploy or move funds.',
-          })}</small>
-          <small>{$_('mcpConsent.prepare_desc', {
-            default: 'It can also prepare a new realm for you to approve and pay for.',
-          })}</small>
-          <small>{$_('mcpConsent.poa_desc', {
-            default: 'If you later want it to act for you in a realm, grant it power of attorney there (menu → Power of attorney): you choose what it may do and how long it lasts, and you can revoke it any time.',
-          })}</small>
-          <small>{$_('mcpConsent.approvals_desc', {
-            default: 'Some acts it prepares wait for your tap in the realm.',
-          })}</small>
+          <strong>{$_('mcpConsent.scope_read')}</strong>
+          <small>{$_('mcpConsent.readonly_desc')}</small>
+          <small>{$_('mcpConsent.prepare_desc')}</small>
+          <small>{$_('mcpConsent.poa_desc')}</small>
+          <small>{$_('mcpConsent.approvals_desc')}</small>
         </div>
       {/if}
 
       <div class="actions">
         <button class="deny" on:click={() => decide(false)} disabled={submitting}>
-          {$_('mcpConsent.deny', { default: 'Deny' })}
+          {$_('mcpConsent.deny')}
         </button>
         <button class="approve" on:click={() => decide(true)} disabled={submitting || !principal || !info?.redirect_uri_host}>
           {#if submitting}
             <span class="spinner small-spin"></span>
           {:else}
-            {$_('mcpConsent.approve', { default: 'Approve' })}
+            {$_('mcpConsent.approve')}
           {/if}
         </button>
       </div>
 
       <p class="footnote">
-        {$_('mcpConsent.footnote', {
-          default: 'You can revoke this access any time from your dashboard → Connect an AI agent.',
-        })}
+        {$_('mcpConsent.footnote')}
       </p>
     {/if}
   </div>
