@@ -171,7 +171,7 @@ test('a placeholder is never taken as the portal origin or another declared host
 		const runtime = runtimeCanisterIds();
 		assert.equal(resolvePortalBaseUrl({}, undefined, runtime), '');
 		// An undeclared Geister API on a local network is none, not a host named "$env.geister_api_url".
-		assert.equal(resolveGeisterApiOrigin({}, runtime, 'local'), '');
+		assert.equal(resolveGeisterApiOrigin({}, runtime), '');
 	} finally {
 		console.warn = warn;
 		delete globalThis.__CANISTER_IDS;
