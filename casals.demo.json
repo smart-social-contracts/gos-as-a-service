@@ -290,15 +290,6 @@
                         "name": "Test money",
                         "monetary": false,
                         "page": "$env.test_money_url"
-                      },
-                      "ckBTC": {
-                        "available": false
-                      },
-                      "ckUSDC": {
-                        "available": false
-                      },
-                      "ckEURC": {
-                        "available": false
                       }
                     }
                   },
@@ -370,7 +361,7 @@
         },
         {
           "name": "test-money",
-          "description": "The play money of this site: a ledger where anyone can mint, and the page to mint, send and look at it. No real token during Alpha.",
+          "description": "The play money of this site: a ledger where anyone can mint, and the page to mint, send and look at it.",
           "canisters": [
             {
               "name": "test-money-ledger",

@@ -106,7 +106,7 @@ def test_each_platform_names_its_own_servers():
 
 
 @pytest.mark.parametrize("path", SHEETS, ids=lambda p: p.name)
-def test_a_new_realm_is_offered_the_sites_test_money_and_no_real_token(path):
+def test_a_new_realm_is_offered_the_sites_test_money(path):
     sheet = json.loads(path.read_text())
     canisters = {
         canister["name"]: canister
@@ -115,16 +115,13 @@ def test_a_new_realm_is_offered_the_sites_test_money_and_no_real_token(path):
         for canister in stand["canisters"]
     }
     for args in _installer_configure_args(sheet):
-        tokens = dict(args["shared_tokens"])
-        assert tokens.pop("TEST") == {
+        assert args["shared_tokens"].keys() == {"TEST"}
+        assert args["shared_tokens"]["TEST"] == {
             "ledger": "$canister:test-money-ledger",
             "decimals": 8,
             "name": "Test money",
             "monetary": False,
             "page": "$env.test_money_url",
-        }
-        assert tokens == {
-            symbol: {"available": False} for symbol in ("ckBTC", "ckUSDC", "ckEURC")
         }
     assert "test = opt true" in canisters["test-money-ledger"]["install_arg"]
     page = canisters["test-money-page"]["files"]["/canister_ids.js"]

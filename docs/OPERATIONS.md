@@ -80,7 +80,9 @@ The e2e corpus' `dynamic-stands` orchestra runs exactly this shape.
    its value written out. Casals replaces the whole set, so a file left out is deleted: without `/canister_ids.js` the
    portal stops working, and without `/.well-known/ic-domains` it loses its domain. A conductor migrated from Casals 0.6
    may not list `ic-domains`: add it then, with the portal's host. Then deploy the portal's content.
-4. The installer's `configure` with `shared_tokens`: from then on new realms get test money and no real token.
+4. The installer's `configure` with `shared_tokens`: from then on new realms get test money. No setting turns the real
+   tokens off: the realm's release does while it is an alpha (`ALPHA_RELEASE` in realms-gos). To offer one all the same,
+   add `"ckBTC": {"available": true}` there.
 
 A realm made before keeps its tokens. It takes these with `realm_configure_tokens` and `shared_tokens_json`. In a
 federation the capital takes them and passes them on; do that before a realm with test money joins it as a quarter.
