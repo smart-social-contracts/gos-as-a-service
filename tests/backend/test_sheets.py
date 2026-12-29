@@ -103,6 +103,9 @@ def test_each_platform_names_its_own_servers():
     for key, servers in named.items():
         assert {"production", "staging", "demo"} <= set(servers), key
         assert len(set(servers.values())) == len(servers), f"two platforms share a {key}"
+    environments = [env for path in SHEETS for env in json.loads(path.read_text())["environments"].values()]
+    pages = [env["test_money_url"] for env in environments if env["test_money_url"]]
+    assert len(set(pages)) == len(pages), "two platforms share a test money page"
 
 
 @pytest.mark.parametrize("path", SHEETS, ids=lambda p: p.name)

@@ -67,7 +67,7 @@ already exist is a release: `casals upgrade casals.json --wasm realm-backend
 members come back as `pending` until the baton's other commanders approve.
 The e2e corpus' `dynamic-stands` orchestra runs exactly this shape.
 
-### Test money, on a site that already exists
+### Test money, the steps by hand
 
 `casals up` stops on a site that is already built, so there these parts of the sheet are applied by hand, in this order:
 
@@ -83,13 +83,15 @@ The e2e corpus' `dynamic-stands` orchestra runs exactly this shape.
    whole set, so a file left out is deleted: without `/canister_ids.js` the portal stops working, and without
    `/.well-known/ic-domains` it loses its domain. A conductor migrated from Casals 0.6 may not list `ic-domains`: add it
    then, with the portal's host. Then deploy the portal's content.
-5. The installer's `configure` with `shared_tokens`, the page's address written out: from then on new realms get test
-   money, and their invoices link the page. The real tokens need no setting: while the realms' release is an alpha
-   (`ALPHA_RELEASE` in realms-gos, after 0.8.3), it leaves them off. To offer one all the same, add
-   `"ckBTC": {"available": true}` there; on demo and test the realm's own switch `disable_monetary_tokens`, on by
-   default there, has to go off too.
+5. The installer's `configure` with `shared_tokens`, both the page's address and the ledger's canister id written out: a
+   call by hand fills in nothing, and the installer would hand `$canister:test-money-ledger` to every new realm as it
+   is. From then on new realms get test money, and their invoices link the page. The real tokens need no setting: while
+   the realms' release is an alpha (`ALPHA_RELEASE` in realms-gos, after 0.8.3), it leaves them off. To offer one all
+   the same, add `"ckBTC": {"available": true}` there; on demo and test the realm's own switch
+   `disable_monetary_tokens`, on by default there, has to go off too.
 
-A site that `casals up` builds from nothing has the first two already, and needs the other three.
+**A site that `casals up` builds from nothing** has the first two already, and needs steps 3 to 5 by hand: the address in
+the sheet alone changes nothing on it.
 
 A realm made before keeps its tokens. It takes these with `realm_configure_tokens` and `shared_tokens_json`. In a
 federation the capital takes them and passes them on; do that before a realm with test money joins it as a quarter.
