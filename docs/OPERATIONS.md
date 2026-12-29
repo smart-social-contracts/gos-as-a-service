@@ -165,9 +165,9 @@ Each site has its own registry, so its own three texts. A change shows at the vi
 the text in use, and of every change the date and the SHA-256 (`changes`). The old wording stays in Google Docs, under File >
 Version history.
 
-realmsgos.org keeps its own Terms of Use and Privacy Policy, and the Developer Terms, in the marketplace's backend, and each
-realm keeps its own join screen. So set a change of the first two there too, and check that both copies are the same: "The
-legal texts" in
+realmsgos.org keeps its own Terms of Use and Privacy Policy, the Developer Terms, and the standard join screen of the realms,
+in the marketplace's backend; a realm may have a join screen of its own. So set a change of the first two there too, and check
+that both copies are the same: "The legal texts" in
 [realms-gos](https://github.com/smart-social-contracts/realms-gos/blob/main/docs/deployment/README.md).
 
 1. In Google Docs, select the whole text and choose Edit > Copy as Markdown. The first line is the title (`# `), and `## `
