@@ -357,8 +357,6 @@ CALLS = {
     "set_terms": ("# Terms of Use\n\nBe kind.",),
     "set_privacy": ("# Privacy Policy\n\nWe keep little.",),
     "set_signin_screen": ("# Welcome\n\nBe kind.\n☐ I am kind.",),
-    "set_join_screen": ("# Before you join\n\nBe kind.\n☐ I am kind.",),
-    "set_developer_terms": ("# Developer Terms\n\nBe kind.\n☐ I am kind.",),
     "get_legal_text": (json.dumps({"doc": "terms"}),),
     "set_canister_config_json": (json.dumps({"network": "local"}),),
     "set_test_flags_json": (json.dumps({"test_flags": {"test_mode": False}}),),

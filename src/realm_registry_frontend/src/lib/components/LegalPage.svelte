@@ -1,7 +1,6 @@
 <script>
+  import { onMount } from 'svelte';
   import { _ } from 'svelte-i18n';
-  import { browser } from '$app/environment';
-  import { page } from '$app/stores';
   import { backend } from '$lib/canisters.js';
   import LegalText from '$lib/components/LegalText.svelte';
   import { dayOf, loadLegalText } from '$lib/legal/legal-text.js';
@@ -12,16 +11,10 @@
   /** @type {import('$lib/legal/legal-text.js').LegalText | null} null until the registry has answered */
   let shown = null;
   $: title = shown?.blocks[0]?.text ?? $_(`footer.${doc}`);
-  $: earlier = shown !== null && shown.version < shown.versions.length;
 
-  // Again at each address: a link from ?version=1 to the current text stays on this page.
-  $: if (browser) load($page.url);
-
-  async function load(url) {
-    shown = null;
-    const loaded = await loadLegalText((args) => backend.get_legal_text(args), doc, url.searchParams.get('version'));
-    if (url.href === $page.url.href) shown = loaded;
-  }
+  onMount(async () => {
+    shown = await loadLegalText((args) => backend.get_legal_text(args), doc);
+  });
 </script>
 
 <svelte:head>
@@ -42,22 +35,11 @@
         <p class="meta">Loading…</p>
       {:else if shown.failed}
         <p class="notice" role="alert">This text could not be loaded. Please reload the page.</p>
-      {:else if !shown.version}
+      {:else if !shown.blocks.length}
         <p class="notice" role="status">This text has not been published here yet.</p>
       {:else}
-        {#if earlier}
-          <p class="notice" role="status">
-            This is an earlier version, replaced on {dayOf(shown.versions[shown.version])}.
-            <a href={$page.url.pathname}>Read the current one</a>.
-          </p>
-        {:else if shown.missing}
-          <p class="notice" role="status">The version you asked for could not be shown. This is the current text.</p>
-        {/if}
         <LegalText blocks={shown.blocks} />
-        <p class="meta">
-          All versions:
-          {#each shown.versions as setAt, i}{i ? ', ' : ''}<a href="?version={i + 1}">{i + 1} ({dayOf(setAt)})</a>{/each}
-        </p>
+        <p class="meta">Last changed on {dayOf(shown.changes.at(-1).set_at)}.</p>
       {/if}
     </article>
   </div>

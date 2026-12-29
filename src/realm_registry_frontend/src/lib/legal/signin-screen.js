@@ -22,8 +22,8 @@ export async function readSignInText(question = ask) {
   signInText.set(await loadLegalText(ask, 'signin'));
 }
 
-/** The version with its date: a registry that is set up again counts from 1 again. */
-const nameOf = ({ version, versions }) => `${version}:${versions.at(-1)}`;
+/** The SHA-256 of the text in use. */
+const nameOf = ({ changes }) => changes.at(-1)?.sha256 ?? '';
 
 function accepted(text) {
   try {
@@ -43,7 +43,7 @@ function accepted(text) {
  */
 export function throughSignInScreen(signIn, cancelled) {
   const text = get(signInText);
-  if (text && !text.failed && (!text.version || accepted(text))) return signIn();
+  if (text && !text.failed && (!text.blocks.length || accepted(text))) return signIn();
   if (text?.failed) void readSignInText();
   return new Promise((resolve) => {
     signInScreen.set({
