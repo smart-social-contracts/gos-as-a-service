@@ -82,7 +82,8 @@ The e2e corpus' `dynamic-stands` orchestra runs exactly this shape.
    may not list `ic-domains`: add it then, with the portal's host. Then deploy the portal's content.
 4. The installer's `configure` with `shared_tokens`: from then on new realms get test money. The real tokens need no
    setting: while the realms' release is an alpha (`ALPHA_RELEASE` in realms-gos, after 0.8.3), it leaves them off. To
-   offer one all the same, add `"ckBTC": {"available": true}` there.
+   offer one all the same, add `"ckBTC": {"available": true}` there; on demo and test the realm's own switch
+   `disable_monetary_tokens`, on by default there, has to go off too.
 
 A realm made before keeps its tokens. It takes these with `realm_configure_tokens` and `shared_tokens_json`. In a
 federation the capital takes them and passes them on; do that before a realm with test money joins it as a quarter.
