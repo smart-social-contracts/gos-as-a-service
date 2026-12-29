@@ -7,8 +7,8 @@ import { ALPHA_INVITE_REQUEST_URL } from './invite-request-url.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-test('alpha invite request URL is the production Tally form', () => {
-	assert.equal(ALPHA_INVITE_REQUEST_URL, 'https://tally.so/r/GxQ8QL');
+test('alpha invite request URL is the Infomaniak form', () => {
+	assert.equal(ALPHA_INVITE_REQUEST_URL, 'https://va87xmcmgum.infomaniak.site');
 });
 
 test('a signed-out visitor can ask for an invitation on the deploy page, with the privacy line the form needs', () => {
