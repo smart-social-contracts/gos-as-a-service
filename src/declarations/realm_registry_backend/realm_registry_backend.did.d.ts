@@ -592,7 +592,6 @@ export interface _SERVICE {
   'revoke_invitation_code' : ActorMethod<[string], GenericResult>,
   'set_alpha_message' : ActorMethod<[string], string>,
   'set_canister_config_json' : ActorMethod<[string], string>,
-  'set_developer_terms' : ActorMethod<[string], string>,
   'set_invitation_mode' : ActorMethod<[string], GenericResult>,
   'set_join_screen' : ActorMethod<[string], string>,
   'set_pretty_hostname_status' : ActorMethod<[string, string], GenericResult>,

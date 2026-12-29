@@ -1533,16 +1533,10 @@ def set_join_screen(value: text) -> text:
     return _set_legal_text("join", value)
 
 
-@update
-def set_developer_terms(value: text) -> text:
-    """Controller-only. The Developer Terms of the marketplace, from now on (core/legal_texts.py)."""
-    return _set_legal_text("developer", value)
-
-
 @query
 def get_legal_text(args: text) -> text:
-    """Public. A legal text of the platform: ``{"doc": "terms" | "privacy" | "signin" | "join" | "developer", "version"?: n}``,
-    the latest unless given. Returns: {"success": bool, "doc", "version", "text", "blocks", "versions"} (core/legal_texts.py)."""
+    """Public. A legal text of the platform: ``{"doc": "terms" | "privacy" | "signin" | "join", "version"?: n}``, the
+    latest unless given. Returns: {"success": bool, "doc", "version", "text", "blocks", "versions"} (core/legal_texts.py)."""
     try:
         return json.dumps({"success": True, **read_legal_text(**json.loads(args))})
     except Exception as e:

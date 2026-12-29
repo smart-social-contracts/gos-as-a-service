@@ -1,8 +1,8 @@
 """The platform's legal texts. None is in the code: a controller sets each one, and may change it without a release.
 
-``terms`` and ``privacy`` are pages, ``signin`` is the screen before Internet Identity, ``join`` the one before joining a
-realm, and ``developer`` what people accept before they publish on the marketplace. The portal, the realms and
-realmsgos.org read them with ``get_legal_text`` and draw its ``blocks``.
+``terms`` and ``privacy`` are pages, ``signin`` is the screen before Internet Identity and ``join`` the one before joining a
+realm. The portal and the realms read them with ``get_legal_text`` and draw its ``blocks``. realmsgos.org keeps its own
+texts, with this same code, in its marketplace's backend (realms-gos).
 
 A text is what Google Docs gives with "Copy as Markdown": ``# `` and the title on the first line, ``## `` before a
 heading, ``**bold**``, ``[words](https://…)``. A line that starts with ``☐ `` is the box to tick, which all but the
@@ -13,8 +13,8 @@ Every version stays with its date, so that anyone can see which text applied on 
 
 import json
 
-DOCS = ("terms", "privacy", "signin", "join", "developer")
-WITH_A_BOX = ("signin", "join", "developer")
+DOCS = ("terms", "privacy", "signin", "join")
+WITH_A_BOX = ("signin", "join")
 MAX_BYTES = 60_000  # of one text, in UTF-8: the map's max_value_size (main.py)
 LINKS = ("https://", "mailto:")
 KINDS = (("# ", "title"), ("## ", "heading"), ("☐ ", "box"), ("- [ ] ", "box"), ("Button: ", "button"))
