@@ -22,18 +22,20 @@ const OWN_BARS = new Map([
 ]);
 
 const PRIVACY = { text: 'environment_bar.privacy', href: '/privacy' };
+const TERMS = { text: 'environment_bar.terms', href: '/terms' };
 
 /** The links after the message, by bar. `text` is a locale key. @type {Record<Bar, { text: string, href: string }[]>} */
 export const BAR_LINKS = {
   alpha: [
     { text: 'alpha_access.request', href: ALPHA_INVITE_REQUEST_URL },
     { text: 'hub.what_is_this', href: '/what-is-this/index.html' },
-    PRIVACY
+    PRIVACY,
+    TERMS
   ],
   staging: [],
   demo: [
     PRIVACY,
-    { text: 'environment_bar.terms', href: '/terms' },
+    TERMS,
     { text: 'environment_bar.report', href: `mailto:${LEGAL_CONTACT_EMAIL}` }
   ],
   unknown: []
