@@ -218,6 +218,7 @@ from _cdk import (
 )
 from ic_python_db import Database
 from ic_python_logging import get_logger
+from core.legal_texts import get_legal_text as read_legal_text, init_legal_texts, set_legal_text
 from core.models import ActivatedPrincipal, InvitationCode, RegistryConfig, VersionInfo
 from core.release_versions import (
     BRANCH_VERSION,
@@ -394,6 +395,9 @@ activity_snapshots = StableBTreeMap[str, str](memory_id=4, max_key_size=64, max_
 # Each account's transactions in order (api.credits): keys "<principal>#<n>", values row ids.
 account_history = StableBTreeMap[str, str](memory_id=5, max_key_size=96, max_value_size=32)
 init_history(account_history)
+# The legal texts a controller set (core.legal_texts).
+legal_texts = StableBTreeMap[str, str](memory_id=6, max_key_size=32, max_value_size=60_000)
+init_legal_texts(legal_texts)
 activity_poll.init_poll(activity_due, activity_snapshots)
 logger = get_logger("main")
 
@@ -1490,6 +1494,57 @@ def set_alpha_message(args: text) -> text:
         store_alpha_message(messages)
         logger.info(f"Alpha message set for: {', '.join(sorted(messages)) or 'none, the portal shows its own'}")
         return json.dumps({"success": True, "alpha_message": get_alpha_message()})
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)})
+
+
+def _set_legal_text(doc: str, value: str) -> str:
+    try:
+        if not ic.is_controller(ic.caller()):
+            return json.dumps({"success": False, "error": "Only controllers can change the legal texts"})
+        stored = set_legal_text(doc, value, _now_s())
+        logger.info(f"Legal text {doc}: version {stored['version']}")
+        return json.dumps({"success": True, **stored})
+    except Exception as e:
+        return json.dumps({"success": False, "error": str(e)})
+
+
+@update
+def set_terms(value: text) -> text:
+    """Controller-only. The Terms of Use from now on, as plain text and not as JSON (core/legal_texts.py)."""
+    return _set_legal_text("terms", value)
+
+
+@update
+def set_privacy(value: text) -> text:
+    """Controller-only. The Privacy Policy from now on, as plain text and not as JSON (core/legal_texts.py)."""
+    return _set_legal_text("privacy", value)
+
+
+@update
+def set_signin_screen(value: text) -> text:
+    """Controller-only. What people accept before they sign in, from now on (core/legal_texts.py)."""
+    return _set_legal_text("signin", value)
+
+
+@update
+def set_join_screen(value: text) -> text:
+    """Controller-only. What people accept before they join a realm of this platform, from now on (core/legal_texts.py)."""
+    return _set_legal_text("join", value)
+
+
+@update
+def set_developer_terms(value: text) -> text:
+    """Controller-only. The Developer Terms of the marketplace, from now on (core/legal_texts.py)."""
+    return _set_legal_text("developer", value)
+
+
+@query
+def get_legal_text(args: text) -> text:
+    """Public. A legal text of the platform: ``{"doc": "terms" | "privacy" | "signin" | "join" | "developer", "version"?: n}``,
+    the latest unless given. Returns: {"success": bool, "doc", "version", "text", "blocks", "versions"} (core/legal_texts.py)."""
+    try:
+        return json.dumps({"success": True, **read_legal_text(**json.loads(args))})
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)})
 

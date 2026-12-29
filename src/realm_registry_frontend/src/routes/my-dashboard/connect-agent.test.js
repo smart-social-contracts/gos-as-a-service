@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mountDashboard, PRINCIPAL, waitFor } from './dashboard-harness.js';
+import { mountDashboard, mountPage, PRINCIPAL, waitFor } from './dashboard-harness.js';
 
 const TOKEN = 'rgmcp_test-token';
 const REFUSED = () => Response.json({ error: 'no' }, { status: 429 });
@@ -153,9 +153,8 @@ test('the approval page tells a user who is not approved how to ask, and sends t
       ? Response.json({ error: 'You are not on the whitelist', allowed: false }, { status: 403 })
       : Response.json({ client_name: 'Claude', redirect_uri_host: 'claude.ai' }),
   );
-  const { document, location } = await mountDashboard(t, {
-    jobs: [], call: async () => null, identity: {}, route: 'connect/authorize', query: '?request_id=req-1',
-  });
+  const { window } = await mountPage(t, '/connect/authorize?request_id=req-1', { call: async () => null, identity: {} });
+  const { document, location } = window;
   const find = (selector) => document.querySelector(selector);
   await waitFor(() => find('.approve') && !find('.approve').disabled);
   const before = location.href;

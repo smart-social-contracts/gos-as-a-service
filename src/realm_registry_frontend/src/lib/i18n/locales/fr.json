@@ -435,5 +435,13 @@
   },
   "alpha_access": {
     "request": "Demander une invitation"
+  },
+  "signin_screen": {
+    "title": "Avant de vous connecter",
+    "loading": "Chargement…",
+    "failed": "Le texte n'a pas pu être chargé : vous ne pouvez pas encore vous connecter.",
+    "retry": "Réessayer",
+    "cancel": "Annuler",
+    "continue": "Continuer"
   }
 }

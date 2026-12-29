@@ -7,15 +7,15 @@ billing in Alpha: the buy button is disabled and reads "Buy credits", with
 
 ## The flow
 
-1. The applicant fills in the Tally form linked from gos.earth. Tally emails the
-   operator.
+1. The applicant fills in the Infomaniak form linked from gos.earth. Infomaniak
+   emails the operator.
 2. The operator reviews the request and runs `scripts/invite.py <email>`.
 3. The script stores the code's sha256 hash in the registry and emails the code
    from `contact@realmsgos.org`.
 4. The applicant signs in at gos.earth/deploy-gos (or the Billing tab of My
    Dashboard) and enters the code. The registry activates their account and adds
    the credits in one step. Until then both pages show a "Request an invitation"
-   button that opens the Tally form, and the Billing tab asks for the code where
+   button that opens the same form, and the Billing tab asks for the code where
    the voucher box will appear once they are activated.
 
 A code works once, expires after `--days` (default 30) and never leaves the

@@ -151,6 +151,41 @@ icp canister call "$GAAS_MULTISIG" propose \
 icp canister call "$REGISTRY_BACKEND" get_runtime_flags '()' -n ic --query     # alpha_message
 ```
 
+## The legal texts
+
+No legal text is in the code. The registry's controllers set five, and may change each at any time without a release:
+
+| Method | Text | Shown |
+|---|---|---|
+| `set_terms` | Terms of Use | `/terms` of the portal and of realmsgos.org |
+| `set_privacy` | Privacy Policy | `/privacy` of the portal and of realmsgos.org |
+| `set_signin_screen` | the screen before Internet Identity | the portal's "Sign in"; a browser asks again when it changes |
+| `set_join_screen` | the screen before joining a realm | the join page of the realms the registry lists |
+| `set_developer_terms` | Developer Terms, with their box to tick | `/developer-terms` of realmsgos.org; the box, before asking for a license and before publishing |
+
+Each site has its own registry, so its own five texts. A change shows at the visitor's next page load.
+
+1. In Google Docs, select the whole text and choose Edit > Copy as Markdown. The first line is the title (`# `), and `## `
+   starts a heading. Bold and links are drawn; a link must start with `https://` or `mailto:`. In all but the
+   first two, one line starts with `☐ `, the box to tick. In the two screens, a line `Button: …` gives the button's words. At
+   most 60,000 bytes.
+2. Set it. On Casals' `/commanders`, as for the Alpha message, paste the whole text, with no JSON or quotes. Through the
+   committee, let Python quote a file with the text for the command:
+
+```sh
+text=$(python3 -c 'import json, sys; print(json.dumps(sys.stdin.read(), ensure_ascii=False))' < terms.md)
+icp canister call "$GAAS_MULTISIG" propose \
+  "(variant { CallCanister = record { canister = principal \"<realm-registry-backend>\"; method = \"set_terms\"; arg_json = $text } }, null)" \
+  -n ic --identity <operator identity>
+icp canister call "$REGISTRY_BACKEND" get_legal_text '("{\"doc\": \"terms\"}")' -n ic --query     # or privacy, signin, join, developer
+```
+
+A text with a mistake is refused with the reason, and the one before stays. Every version stays, with its date, at
+`/terms?version=1` and so on, on the portal. To undo a change, set the earlier text again.
+
+Until a text is set, `/terms` and `/privacy` say that it has not been published, and nobody is asked to accept anything. So on a
+site that runs a release from before these methods: upgrade the registry, set the five texts, then deploy the portal.
+
 ## Checks
 
 After every portal deploy, check that each live portal shows its own bars. A daily workflow (`live-bars.yml`) does it too.

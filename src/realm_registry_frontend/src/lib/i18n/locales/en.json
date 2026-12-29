@@ -479,5 +479,13 @@
   },
   "realm_subnet": {
     "label": "Subnet"
+  },
+  "signin_screen": {
+    "title": "Before you sign in",
+    "loading": "Loading…",
+    "failed": "This could not be loaded, so you cannot sign in yet.",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "continue": "Continue"
   }
 }

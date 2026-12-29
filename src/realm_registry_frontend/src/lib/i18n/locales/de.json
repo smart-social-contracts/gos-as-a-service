@@ -438,5 +438,13 @@
   },
   "realm_subnet": {
     "label": "Subnetz"
+  },
+  "signin_screen": {
+    "title": "Bevor Sie sich anmelden",
+    "loading": "Wird geladen…",
+    "failed": "Der Text konnte nicht geladen werden, deshalb können Sie sich noch nicht anmelden.",
+    "retry": "Erneut versuchen",
+    "cancel": "Abbrechen",
+    "continue": "Weiter"
   }
 }
