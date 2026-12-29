@@ -129,13 +129,10 @@ def test_a_new_realm_is_offered_the_sites_test_money(path):
     portal = canisters["realm-registry-frontend"]["files"]
     origins = json.loads(portal["/.well-known/ii-alternative-origins"])
     assert origins == {"alternativeOrigins": ["$env.test_money_url"]}
-    hosts = {row["host"]: row["canister"] for row in sheet["domains"]}
-    for env in sheet["environments"].values():
-        if env["network"] == "local":  # Casals fills no canister id in an $env value
-            assert env["test_money_url"] == env["sign_in_origin"] == ""
-            continue
-        assert hosts[env["test_money_url"].removeprefix("https://")] == "test-money-page"
-        assert env["sign_in_origin"] == env["portal_url"]
+    assert "test-money-page" not in {row["canister"] for row in sheet["domains"]}
+    for env in sheet["environments"].values():  # written by hand once the page's canister exists (Casals#104)
+        assert re.fullmatch(r"(https://[a-z0-9-]+-cai\.icp0\.io)?", env["test_money_url"])
+        assert env["sign_in_origin"] == ("" if env["network"] == "local" else env["portal_url"])
 
 
 @pytest.mark.parametrize("path", SHEETS, ids=lambda p: p.name)

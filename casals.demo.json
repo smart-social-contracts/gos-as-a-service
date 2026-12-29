@@ -13,7 +13,8 @@
         "ttl": 300
       },
       "portal_url": "https://demo.gos.earth",
-      "test_money_url": "https://test-money.demo.gos.earth",
+      "$comment_test_money_url": "The address of the test money page's own canister: https://<canister id>.icp0.io. Empty until that canister exists, because Casals cannot fill it in (Casals#104): docs/OPERATIONS.md, Test money.",
+      "test_money_url": "",
       "sign_in_origin": "https://demo.gos.earth",
       "$comment_ggg_mcp_url": "The ggg-mcp server the demo's members connect their AI to (Connect an AI agent, the OAuth consent page). One server knows one registry and one consent page, so each platform has its own.",
       "ggg_mcp_url": "https://mcp.demo.gos.earth",
@@ -105,10 +106,6 @@
     {
       "host": "casals.demo.gos.earth",
       "canister": "casals-frontend"
-    },
-    {
-      "host": "test-money.demo.gos.earth",
-      "canister": "test-money-page"
     }
   ],
   "registry": {
@@ -200,7 +197,7 @@
       {
         "path": "frontend/test-money/0.8.0-rc2",
         "source": "release:smart-social-contracts/ic-python-token@v0.8.0-rc2:token_frontend_dist.tar.gz",
-        "sha256": ""
+        "sha256": "9527b00d7bc86dcdd539b1180845d04908ffb146e357002fc08b2176bee1d9c3"
       }
     ]
   },

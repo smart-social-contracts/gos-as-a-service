@@ -74,16 +74,22 @@ The e2e corpus' `dynamic-stands` orchestra runs exactly this shape.
 1. `casals upgrade casals.json --wasm token-ledger --content frontend/test-money/<version>` uploads both, though no
    canister runs them yet.
 2. The stand `test-money` as the sheet has it: the ledger with its `install_arg`, and the page with its `content` and
-   two `files`: its `/canister_ids.js`, and `/.well-known/ic-domains` with the host of `test_money_url`, which `up` would
-   add from `domains`. Write the values of `$env.…` out: only `up` fills them in. Then the DNS record of that host.
-3. The portal's `files`: take **all it has now** from `casals export`, and add `/.well-known/ii-alternative-origins` with
-   its value written out. Casals replaces the whole set, so a file left out is deleted: without `/canister_ids.js` the
-   portal stops working, and without `/.well-known/ic-domains` it loses its domain. A conductor migrated from Casals 0.6
-   may not list `ic-domains`: add it then, with the portal's host. Then deploy the portal's content.
-4. The installer's `configure` with `shared_tokens`: from then on new realms get test money. The real tokens need no
-   setting: while the realms' release is an alpha (`ALPHA_RELEASE` in realms-gos, after 0.8.3), it leaves them off. To
-   offer one all the same, add `"ckBTC": {"available": true}` there; on demo and test the realm's own switch
-   `disable_monetary_tokens`, on by default there, has to go off too.
+   its `/canister_ids.js`. Write the values of `$env.…` out: only `up` fills them in.
+3. The page's address into the sheet: `test_money_url` is `https://<canister id of test-money-page>.icp0.io`. Casals
+   cannot fill it in ([Casals#104](https://github.com/smart-social-contracts/Casals/issues/104)), so it is empty until
+   somebody writes it. The page has no domain of its own and needs no DNS record.
+4. The portal's `files`: take **all it has now** from `casals export`, and add `/.well-known/ii-alternative-origins` with
+   that address written out. Until then Internet Identity refuses to sign anybody in on the page. Casals replaces the
+   whole set, so a file left out is deleted: without `/canister_ids.js` the portal stops working, and without
+   `/.well-known/ic-domains` it loses its domain. A conductor migrated from Casals 0.6 may not list `ic-domains`: add it
+   then, with the portal's host. Then deploy the portal's content.
+5. The installer's `configure` with `shared_tokens`, the page's address written out: from then on new realms get test
+   money, and their invoices link the page. The real tokens need no setting: while the realms' release is an alpha
+   (`ALPHA_RELEASE` in realms-gos, after 0.8.3), it leaves them off. To offer one all the same, add
+   `"ckBTC": {"available": true}` there; on demo and test the realm's own switch `disable_monetary_tokens`, on by
+   default there, has to go off too.
+
+A site that `casals up` builds from nothing has the first two already, and needs the other three.
 
 A realm made before keeps its tokens. It takes these with `realm_configure_tokens` and `shared_tokens_json`. In a
 federation the capital takes them and passes them on; do that before a realm with test money joins it as a quarter.
