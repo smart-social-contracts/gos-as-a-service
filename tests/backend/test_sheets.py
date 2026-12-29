@@ -103,3 +103,46 @@ def test_each_platform_names_its_own_servers():
     for key, servers in named.items():
         assert {"production", "staging", "demo"} <= set(servers), key
         assert len(set(servers.values())) == len(servers), f"two platforms share a {key}"
+    environments = [env for path in SHEETS for env in json.loads(path.read_text())["environments"].values()]
+    pages = [env["test_money_url"] for env in environments if env["test_money_url"]]
+    assert len(set(pages)) == len(pages), "two platforms share a test money page"
+
+
+@pytest.mark.parametrize("path", SHEETS, ids=lambda p: p.name)
+def test_a_new_realm_is_offered_the_sites_test_money(path):
+    sheet = json.loads(path.read_text())
+    canisters = {
+        canister["name"]: canister
+        for section in sheet["sections"]
+        for stand in section.get("stands") or []
+        for canister in stand["canisters"]
+    }
+    for args in _installer_configure_args(sheet):
+        assert args["shared_tokens"].keys() == {"TEST"}
+        assert args["shared_tokens"]["TEST"] == {
+            "ledger": "$canister:test-money-ledger",
+            "decimals": 8,
+            "name": "Test money",
+            "monetary": False,
+            "page": "$env.test_money_url",
+        }
+    assert "test = opt true" in canisters["test-money-ledger"]["install_arg"]
+    page = canisters["test-money-page"]["files"]["/canister_ids.js"]
+    assert '"$stand.ledger"' in page and '"$env.sign_in_origin"' in page
+    portal = canisters["realm-registry-frontend"]["files"]
+    origins = json.loads(portal["/.well-known/ii-alternative-origins"])
+    assert origins == {"alternativeOrigins": ["$env.test_money_url"]}
+    assert "test-money-page" not in {row["canister"] for row in sheet["domains"]}
+    for env in sheet["environments"].values():  # written by hand once the page's canister exists (Casals#104)
+        assert re.fullmatch(r"(https://[a-z0-9-]+-cai\.icp0\.io)?", env["test_money_url"])
+        assert env["sign_in_origin"] == ("" if env["network"] == "local" else env["portal_url"])
+
+
+@pytest.mark.parametrize("path", SHEETS, ids=lambda p: p.name)
+def test_every_wasm_and_bundle_a_canister_names_has_its_row(path):
+    sheet = json.loads(path.read_text())
+    wasms = {f"{row['family']}@{row['version']}" for row in sheet["registry"]["wasms"]}
+    bundles = {row["path"] for row in sheet["registry"]["bundles"]}
+    named = json.dumps(sheet["sections"])
+    assert set(re.findall(r'"wasm": "([^"]+@[^"]+)"', named)) <= wasms
+    assert set(re.findall(r'"content": "([^"]+)"', named)) <= bundles
