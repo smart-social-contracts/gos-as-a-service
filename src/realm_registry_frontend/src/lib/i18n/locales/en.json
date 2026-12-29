@@ -405,6 +405,15 @@
     "expires": "expires",
     "revoke_btn": "Revoke"
   },
+  "aiAccess": {
+    "title": "Not enabled for your account yet",
+    "text": "During the alpha version, connecting your own AI agent is off by default. To ask for access, write to us and include your user ID.",
+    "button": "Ask for access by email",
+    "email": "Email",
+    "user_id": "Your user ID",
+    "subject": "Access for my AI agent",
+    "body": "Hello, I would like to connect my own AI agent. My user ID is:"
+  },
   "mcpConsent": {
     "no_request": "Missing authorization request. Start the connection from your MCP client.",
     "expired": "This authorization request is invalid or has expired. Please try connecting again.",
@@ -470,5 +479,13 @@
   },
   "realm_subnet": {
     "label": "Subnet"
+  },
+  "signin_screen": {
+    "title": "Before you sign in",
+    "loading": "Loading…",
+    "failed": "This could not be loaded, so you cannot sign in yet.",
+    "retry": "Try again",
+    "cancel": "Cancel",
+    "continue": "Continue"
   }
 }

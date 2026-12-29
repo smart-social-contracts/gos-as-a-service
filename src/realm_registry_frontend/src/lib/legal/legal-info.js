@@ -1,5 +1,2 @@
-/** Facts shared by the Terms of Use and the Privacy Policy. */
+/** Where people write to us, for the bars. The legal texts themselves are not in the code (legal-text.js). */
 export const LEGAL_CONTACT_EMAIL = 'contact@realmsgos.org';
-
-/** Bump when either text changes; both pages show it as "last updated". */
-export const LEGAL_LAST_UPDATED = '2026-10-31';

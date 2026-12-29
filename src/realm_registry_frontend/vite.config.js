@@ -89,6 +89,7 @@ export default defineConfig({
   plugins: [
     sveltekit(),
     environment("all", { prefix: "CANISTER_" }),
+    environment({ CANISTER_ID_REALM_REGISTRY_BACKEND: "" }),
     environment("all", { prefix: "DFX_" }),
     environment("all", { prefix: "VITE_" }),
   ],

@@ -13,7 +13,7 @@ IDENTITY_INDEX = 5
 # Canister ids live in the conductor, never here: `casals -e ic export ../gos-as-a-service/casals.json --json`.
 REGISTRY_BACKEND = os.environ.get("REGISTRY_BACKEND") or sys.exit("set REGISTRY_BACKEND to the realm-registry-backend id from `casals export`")
 URL = "https://test.gos.earth/deploy-gos"
-TALLY_URL = "https://tally.so/r/GxQ8QL"
+FORM_URL = "https://va87xmcmgum.infomaniak.site"
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -122,7 +122,7 @@ async def main() -> None:
         checks = {
             "invitation_required_heading": "Invitation Required" in body,
             "request_invite_visible": await invite_btn.count() > 0,
-            "request_invite_href": (await invite_btn.get_attribute("href")) == TALLY_URL
+            "request_invite_href": (await invite_btn.get_attribute("href")) == FORM_URL
             if await invite_btn.count()
             else False,
             "no_openchat": "OpenChat" not in body,
@@ -135,11 +135,11 @@ async def main() -> None:
         if checks["request_invite_visible"] and checks["request_invite_href"]:
             async with context.expect_page() as new_page_info:
                 await invite_btn.click()
-            tally_page = await new_page_info.value
-            await tally_page.wait_for_load_state("domcontentloaded", timeout=30000)
-            tally_url = tally_page.url
-            print(f"  tally_navigation: {tally_url}")
-            checks["tally_navigation"] = tally_url.startswith(TALLY_URL)
+            form_page = await new_page_info.value
+            await form_page.wait_for_load_state("domcontentloaded", timeout=30000)
+            form_url = form_page.url
+            print(f"  form_navigation: {form_url}")
+            checks["form_navigation"] = form_url.startswith(FORM_URL)
 
         await browser.close()
 

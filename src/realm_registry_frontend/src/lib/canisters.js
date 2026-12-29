@@ -1,4 +1,7 @@
 import { building } from '$app/environment';
+import { HttpAgent } from '@icp-sdk/core/agent';
+import { createActor, canisterId as declaredCanisterId } from 'declarations/realm_registry_backend';
+import { getCanisterId } from '$lib/network.js';
 
 /** No-op actor for prerender/build — methods resolve to null instead of throwing. */
 function dummyActor() {
@@ -28,11 +31,6 @@ async function createBackendActor() {
     if (isBuildingOrTesting()) {
         return dummyActor();
     }
-
-    // Dynamically import to avoid SSR issues
-    const { createActor, canisterId: declaredCanisterId } = await import('declarations/realm_registry_backend');
-    const { getCanisterId } = await import('$lib/network.js');
-    const { HttpAgent } = await import('@icp-sdk/core/agent');
 
     const resolvedCanisterId = getCanisterId('realm_registry_backend') || declaredCanisterId;
     if (!resolvedCanisterId) {
@@ -88,9 +86,6 @@ export async function getAuthenticatedRegistryActor() {
     if (!identity) {
         throw new Error('Not authenticated');
     }
-    const { createActor, canisterId: declaredCanisterId } = await import('declarations/realm_registry_backend');
-    const { getCanisterId } = await import('$lib/network.js');
-    const { HttpAgent } = await import('@icp-sdk/core/agent');
     const agent = new HttpAgent({ identity });
     if (isLocalDevelopment()) {
         try {

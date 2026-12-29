@@ -358,6 +358,15 @@
     "expires": "expire",
     "revoke_btn": "Révoquer"
   },
+  "aiAccess": {
+    "title": "Pas encore activé pour votre compte",
+    "text": "Dans la version alpha, la connexion de votre propre agent IA est désactivée par défaut. Pour demander l'accès, écrivez-nous en indiquant votre identifiant utilisateur.",
+    "button": "Demander l'accès par e-mail",
+    "email": "E-mail",
+    "user_id": "Votre identifiant utilisateur",
+    "subject": "Accès pour mon agent IA",
+    "body": "Bonjour, je souhaite connecter mon propre agent IA. Mon identifiant utilisateur est :"
+  },
   "mcpConsent": {
     "no_request": "Demande d'autorisation manquante. Lancez la connexion depuis votre client MCP.",
     "expired": "Cette demande d'autorisation n'est pas valide ou a expiré. Veuillez essayer de vous connecter à nouveau.",
@@ -426,5 +435,13 @@
   },
   "alpha_access": {
     "request": "Demander une invitation"
+  },
+  "signin_screen": {
+    "title": "Avant de vous connecter",
+    "loading": "Chargement…",
+    "failed": "Le texte n'a pas pu être chargé : vous ne pouvez pas encore vous connecter.",
+    "retry": "Réessayer",
+    "cancel": "Annuler",
+    "continue": "Continuer"
   }
 }

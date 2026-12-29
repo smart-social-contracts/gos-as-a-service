@@ -22,7 +22,7 @@ casals.json                     # The environments (local, production): every id
 Canister ids, hosts and per-environment behaviour live in `casals.json` only
 (read live ids with `casals export`). Canisters get theirs at runtime —
 `configure` / `set_canister_config_json` for backends, the conductor-written
-`/canister_ids.js` (`network`, `portal_url`, ids; `geister_api_url` for the assistant service, which a local network has none of unless it names one; `ggg_mcp_url` for the ggg-mcp server members connect their AI to, the old shared host unless it names one) for frontends. Never add a
+`/canister_ids.js` (`network`, `portal_url`, ids; `geister_api_url` for the ggg-ai server the assistant asks, none unless it names one; `ggg_mcp_url` for the ggg-mcp server members connect their AI to, the old shared host unless it names one) for frontends. Never add a
 table keyed by network name to code, scripts, workflows or docs; CI rejects id
 literals outside `casals.json`.
 
@@ -196,10 +196,17 @@ the job may finish as a half-set-up realm (no founder admin, infrastructure or f
 each. They follow `gos_environment` of `/canister_ids.js`, which comes from the sheet: Alpha on `production`, Alpha and
 Staging on `staging`, Alpha and Demo on `demo`, none on `local` and `test`, and Alpha and "Unknown environment" for any
 other or missing value, so a portal that lost its environment never passes for production (`lib/environment-bars.js`).
+`ALPHA_RELEASE` in that file is the Alpha bar's switch: `false` takes the bar off every environment, with a new portal build.
+Invitation mode and card billing have settings of their own.
 Never decide them by host name. A registry controller changes the Alpha message, and only that, without a new portal build:
 `set_alpha_message('{"en": "…", "es": "…"}')`, `{}` for the portal's own (`core/alpha_message.py`; how to do it from Casals:
 `docs/OPERATIONS.md`). A unit test runs every `casals*.json` through the rule; the daily `live-bars.yml` opens the live
 portals (`scripts/check_live_bars.py`). Run that script after every portal deploy.
+
+**The legal texts.** Never write one in the code, not even as a fallback. A registry controller sets the Terms of Use, the
+Privacy Policy, the screen before Internet Identity, the one before joining a realm and the marketplace's Developer Terms
+(`core/legal_texts.py`, how: `docs/OPERATIONS.md`); the portal, the realms and realmsgos.org draw the `blocks` of `get_legal_text`. `login()` of
+`lib/auth.js` goes through the sign-in screen (`lib/legal/signin-screen.js`).
 
 **Minimum Realms GOS version.** New realms are deployed only on `main` or a release at or above the registry's
 minimum, 0.8.1 until a controller sets another: `configure('{"min_realms_gos_version": "0.8.2"}')`, or that key in the

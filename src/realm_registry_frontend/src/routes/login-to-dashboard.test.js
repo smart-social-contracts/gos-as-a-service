@@ -27,6 +27,7 @@ const mockModules = {
     export const getPrincipal = async () => session;`,
   '$lib/config.js': 'export const getTestModeIIBypass = () => false;',
   '$lib/canisters': 'export const backend = {};',
+  '$lib/canisters.js': 'export const backend = {};',
   '$lib/globe/listings.js': `export const fetchListings = async () => ({ realms: [], unlisted: 0 });`,
 };
 

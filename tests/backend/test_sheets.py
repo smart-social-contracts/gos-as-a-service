@@ -76,23 +76,33 @@ def test_the_installer_is_configured_with_the_environments_marketplace(path):
         assert (env.get("realms_product") or {}).get("marketplace_id")
 
 
+@pytest.mark.parametrize("key", ["ggg_mcp_url", "geister_api_url"])
 @pytest.mark.parametrize("path", SHEETS, ids=lambda p: p.name)
-def test_the_portal_may_call_the_token_server_its_sheet_names(path):
+def test_the_portal_may_call_the_servers_its_sheet_names(path, key):
     policy = (ROOT / "src/realm_registry_frontend/static/.ic-assets.json5").read_text()
     allowed = policy.split("connect-src", 1)[1].split(";", 1)[0].split()
     environments = json.loads(path.read_text())["environments"]
-    named = {k: v["ggg_mcp_url"] for k, v in environments.items() if "ggg_mcp_url" in v}
+    named = {k: v[key] for k, v in environments.items() if key in v}
 
     assert [url for url in named.values() if url and url not in allowed] == []
     if named:  # one file, shared by the sheet's environments, passes it on
         assert set(named) == set(environments)
-        assert r"ggg_mcp_url:\"$env.ggg_mcp_url\"" in path.read_text()
+        assert rf"{key}:\"$env.{key}\"" in path.read_text()
 
 
-def test_gos_earth_names_its_own_token_server():
-    sheet = json.loads((ROOT / "casals.json").read_text())
-    production = sheet["environments"]["production"]
-    assert production["ggg_mcp_url"] == "https://mcp.gos.earth"
+def test_each_platform_names_its_own_servers():
+    named = {}
+    for path in SHEETS:
+        for name, env in json.loads(path.read_text())["environments"].items():
+            for key in ("ggg_mcp_url", "geister_api_url"):
+                if env.get(key):
+                    named.setdefault(key, {})[name] = env[key]
+
+    assert named["ggg_mcp_url"]["production"] == "https://mcp.gos.earth"
+    assert named["geister_api_url"]["production"] == "https://ai.gos.earth"
+    for key, servers in named.items():
+        assert {"production", "staging", "demo"} <= set(servers), key
+        assert len(set(servers.values())) == len(servers), f"two platforms share a {key}"
 
 
 @pytest.mark.parametrize("path", SHEETS, ids=lambda p: p.name)

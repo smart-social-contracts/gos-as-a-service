@@ -1,6 +1,7 @@
 // src/lib/auth.js - Internet Identity authentication module
 import { AuthClient } from '@icp-sdk/auth/client';
 import { CONFIG, getTestModeIIBypass } from '$lib/config.js';
+import { throughSignInScreen } from '$lib/legal/signin-screen.js';
 import { clearAuthSession, setAuthSession } from '$lib/stores/authSession.js';
 import {
   TEST_BUILD_AUTH_SENTINEL,
@@ -161,7 +162,7 @@ export async function ensureTestAuth() {
       _publishTestAuth(_testIdentity, index);
       return { identity: _testIdentity, principal: _testIdentity.getPrincipal() };
     }
-    return login({ identityIndex: index });
+    return signIn({ identityIndex: index });
   })().finally(() => {
     _ensureTestAuthPromise = null;
   });
@@ -180,7 +181,7 @@ export async function switchTestIdentity(identityIndex) {
   _testIdentity = null;
   _testIdentityIndex = null;
   authClient = null;
-  return login({ identityIndex: idx });
+  return signIn({ identityIndex: idx });
 }
 
 export function initializeAuthClient() {
@@ -202,7 +203,12 @@ export function initializeAuthClient() {
   return authClient;
 }
 
-export async function login({ identityIndex = null, rememberMe = null } = {}) {
+/** Signs somebody in who asked to: after the sign-in screen, when it has something new to accept. */
+export function login(options) {
+  return throughSignInScreen(() => signIn(options), { identity: null, principal: null });
+}
+
+async function signIn({ identityIndex = null, rememberMe = null } = {}) {
   if (__GAAS_TEST_BUILD__ && getTestModeIIBypass()) {
     const urlParams = new URLSearchParams(window.location.search);
     const asParam = urlParams.get('as');
@@ -236,8 +242,8 @@ export async function login({ identityIndex = null, rememberMe = null } = {}) {
 
   // @icp-sdk/auth opens the Internet Identity window only in the tick of the
   // click that asked for it, and refuses once anything has been awaited: so
-  // nothing on the way to signIn() awaits, and callers call login() straight
-  // from their click handler.
+  // nothing on the way to client.signIn() awaits, and callers call login()
+  // straight from their click handler.
   const client = initializeAuthClient();
 
   // Persist remember-me choice so subsequent logins default to it.
