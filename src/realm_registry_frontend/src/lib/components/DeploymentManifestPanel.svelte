@@ -52,10 +52,6 @@
           <dd>{summary.gosImplementation}{summary.gosVersion ? `@${summary.gosVersion}` : ''}</dd>
         </div>
       {/if}
-      <div>
-        <dt>Registration</dt>
-        <dd>{summary.openRegistration ? 'Open' : 'Invitation only'}</dd>
-      </div>
       {#if summary.codex}
         <div><dt>Codex</dt><dd>{summary.codex}{summary.codexVersion ? `@${summary.codexVersion}` : ''}</dd></div>
       {/if}

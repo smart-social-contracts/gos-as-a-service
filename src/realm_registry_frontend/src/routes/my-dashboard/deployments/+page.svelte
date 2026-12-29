@@ -125,6 +125,7 @@
     : '/deploy-gos';
   $: retryDeployHref = linkedDraft ? draftResumeUrl(linkedDraft, 6) : '/deploy-gos';
   $: destroyAllowed = canDestroyRealm(deployment, realmStage) && !destroyState;
+  $: canVisit = deployment?.raw_status === 'completed' && visitUrl && !setupUrl;
   $: destroyProgress = destroyState
     ? getDestroyProgress({
         stageIndex: destroyState.stageIndex,
@@ -422,35 +423,32 @@
         </div>
       {/if}
 
-      <div class="actions">
-        {#if deployment.raw_status === 'completed' && visitUrl && !setupUrl}
-          <a href={visitUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-            Visit Realm →
-          </a>
-        {/if}
-        {#if isFailedDeployment(deployment)}
-          <a href={editDraftHref} class="btn btn-primary">Edit configuration</a>
-          <a href={retryDeployHref} class="btn btn-outline">Retry deployment</a>
-          <button type="button" class="btn btn-danger" disabled={deleting} on:click={removeFailedDeployment}>
-            {deleting ? 'Removing…' : 'Remove failed job'}
-          </button>
-        {/if}
-        {#if destroyAllowed}
-          <button type="button" class="btn btn-danger" on:click={requestDestroyRealm}>
-            Destroy live realm
-          </button>
-        {/if}
-        {#if deleteError}
-          <p class="delete-error">{deleteError}</p>
-        {/if}
-        {#if destroyError}
-          <p class="delete-error">{destroyError}</p>
-        {/if}
-        <a href="/my-dashboard?tab=realms" class="btn btn-outline">All deployments</a>
-      </div>
-
-      {#if deployment.progress?.isActive || deployment.raw_status === 'failed'}
-        <p class="refresh-note">This page refreshes automatically every 5 seconds.</p>
+      {#if canVisit || isFailedDeployment(deployment) || destroyAllowed || deleteError || destroyError}
+        <div class="actions">
+          {#if canVisit}
+            <a href={visitUrl} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+              Visit Realm →
+            </a>
+          {/if}
+          {#if isFailedDeployment(deployment)}
+            <a href={editDraftHref} class="btn btn-primary">Edit configuration</a>
+            <a href={retryDeployHref} class="btn btn-outline">Retry deployment</a>
+            <button type="button" class="btn btn-danger" disabled={deleting} on:click={removeFailedDeployment}>
+              {deleting ? 'Removing…' : 'Remove failed job'}
+            </button>
+          {/if}
+          {#if destroyAllowed}
+            <button type="button" class="btn btn-danger" on:click={requestDestroyRealm}>
+              Destroy live realm
+            </button>
+          {/if}
+          {#if deleteError}
+            <p class="delete-error">{deleteError}</p>
+          {/if}
+          {#if destroyError}
+            <p class="delete-error">{destroyError}</p>
+          {/if}
+        </div>
       {/if}
     </div>
   {/if}
@@ -610,12 +608,6 @@
     width: 100%;
     font-size: 0.8125rem;
     color: #b91c1c;
-  }
-
-  .refresh-note {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: #737373;
   }
 
   .failure-panel {
