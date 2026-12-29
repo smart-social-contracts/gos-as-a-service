@@ -366,6 +366,15 @@
     "expires": "caduca",
     "revoke_btn": "Revocar"
   },
+  "aiAccess": {
+    "title": "Aún no está activado para tu cuenta",
+    "text": "En la versión alfa, conectar tu propio agente de IA está desactivado de forma predeterminada. Para pedir acceso, escríbenos e incluye tu ID de usuario.",
+    "button": "Pedir acceso por correo",
+    "email": "Correo electrónico",
+    "user_id": "Tu ID de usuario",
+    "subject": "Acceso para mi agente de IA",
+    "body": "Hola, me gustaría conectar mi propio agente de IA. Mi ID de usuario es:"
+  },
   "mcpConsent": {
     "no_request": "Falta la solicitud de autorización. Inicia la conexión desde tu cliente MCP.",
     "expired": "Esta solicitud de autorización no es válida o ha caducado. Intenta conectarte de nuevo.",
