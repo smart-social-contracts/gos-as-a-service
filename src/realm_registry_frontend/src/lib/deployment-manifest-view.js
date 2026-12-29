@@ -30,7 +30,6 @@ export function summarizeManifest(manifest) {
   return {
     name: manifest.name || realm.name || '',
     network: manifest.network || '',
-    openRegistration: !!realm.open_registration,
     codex: realm.codex?.package || '',
     codexVersion: realm.codex?.version || '',
     extensions: Array.isArray(realm.extensions) ? realm.extensions : [],

@@ -31,7 +31,7 @@ const mockModules = {
     export * from '${join(libDir, 'installer-queue.js')}';
     export async function fetchDeploymentJobStatus() { return globalThis.deploymentMock.job; }
     export async function fetchDeployTaskStatus() { return globalThis.deploymentMock.task; }
-    export async function fetchDeploymentManifest() { return '{}'; }`,
+    export async function fetchDeploymentManifest() { return globalThis.deploymentMock.manifest || '{}'; }`,
   '$lib/canisters.js': `
     export const backend = { get_realm: async () => ({ Ok: globalThis.deploymentMock.realm }) };`,
   '$lib/wizard-drafts.js': `
@@ -201,4 +201,16 @@ test('a software check that ran is listed', async (t) => {
   const document = await openDeployment(t, deployed({ wasm_verified: 1, actual_wasm_hash: 'ab12' }));
 
   assert.ok([...document.querySelectorAll('.progress-step.done')].map(text).includes('✓ Verifying software'));
+});
+
+test('a running deployment shows no realm setting, no second way back and no empty row of buttons', async (t) => {
+  const manifest = JSON.stringify({ name: 'New Town', realm: { name: 'New Town', open_registration: false } });
+  const running = deployed({ status: 'provisioning', backend_canister_id: '', completed_at: 0n });
+  const document = await openDeployment(t, { ...running, manifest });
+
+  assert.match(document.querySelector('.summary-grid').textContent, /New Town/);
+  assert.doesNotMatch(document.querySelector('.summary-grid').textContent, /Registration|Invitation only/);
+  assert.equal(document.querySelectorAll('a[href="/my-dashboard?tab=realms"]').length, 1);
+  assert.doesNotMatch(document.body.textContent, /refreshes automatically/);
+  assert.equal(document.querySelector('.actions'), null);
 });
