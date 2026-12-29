@@ -8,7 +8,8 @@ const TEXT = [
   { kind: 'box', runs: [{ text: 'I accept the ' }, { text: 'Terms of Use', href: 'https://example.org/terms' }] },
   { kind: 'button', text: 'Go on' },
 ];
-const set = (version, day = 1) => async () => JSON.stringify({ success: true, version, blocks: version ? TEXT : [], versions: Array(version).fill(day) });
+/** A registry whose text has the checksum `sha256`, '' when it has no text. */
+const set = (sha256) => async () => JSON.stringify({ success: true, blocks: sha256 ? TEXT : [], changes: sha256 ? [{ set_at: 1, sha256 }] : [] });
 const CANCELLED = 'cancelled';
 
 /** The portal with its sign-in screen, which has asked `call` for the text; `signIn` presses "Sign in". */
@@ -31,7 +32,7 @@ async function portal(t, call, { read = true } = {}) {
 }
 
 test('with no text set, "Sign in" goes straight to Internet Identity', async (t) => {
-  const { signIn, signedIn, dialog } = await portal(t, set(0));
+  const { signIn, signedIn, dialog } = await portal(t, set(''));
   const result = signIn();
   assert.deepEqual(signedIn, ['in'], 'in the tick of the click');
   assert.equal(await result, 'in');
@@ -39,7 +40,7 @@ test('with no text set, "Sign in" goes straight to Internet Identity', async (t)
 });
 
 test('the text is accepted before Internet Identity, once, and again when it changes', async (t) => {
-  const { signIn, signedIn, dialog, button, become, tick } = await portal(t, set(1));
+  const { signIn, signedIn, dialog, button, become, tick } = await portal(t, set('first'));
   const result = signIn();
   await tick();
   assert.equal(dialog().querySelector('h1').textContent, 'Before you sign in');
@@ -58,22 +59,20 @@ test('the text is accepted before Internet Identity, once, and again when it cha
   signIn();
   assert.equal(signedIn.length, 2, 'accepted already');
 
-  await become(set(2));
+  await become(set('second'));
   signIn();
   await tick();
   assert.equal(signedIn.length, 2);
   assert.equal(dialog().querySelector('input').checked, false);
   button('cancel').click();
 
-  await become(set(1, 2));
+  await become(set('first'));
   signIn();
-  await tick();
-  assert.equal(signedIn.length, 2, 'version 1 of a registry set up again is another text');
-  assert.notEqual(dialog(), null);
+  assert.equal(signedIn.length, 3, 'the text accepted before is in use again');
 });
 
 test('Cancel and Escape sign nobody in', async (t) => {
-  const { window, signIn, signedIn, dialog, button, tick } = await portal(t, set(1));
+  const { window, signIn, signedIn, dialog, button, tick } = await portal(t, set('first'));
   for (const leave of [
     () => button('cancel').click(),
     () => window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' })),
@@ -98,7 +97,7 @@ test('a text that is still on its way is waited for, and one that does not come 
   slow.resolve(null);
   await waitFor(() => dialog().querySelector('[role=alert]'));
   assert.match(dialog().textContent, /signin_screen\.failed/);
-  answers(set(1));
+  answers(set('first'));
   button('go').click();
   await waitFor(() => dialog().querySelector('input'));
   assert.match(dialog().textContent, /This is a test\./);
@@ -110,7 +109,7 @@ test('when the registry turns out to have no text, the screen needs no box', asy
   const { signIn, signedIn, button, tick } = await portal(t, () => slow.promise, { read: false });
   const result = signIn();
   await tick();
-  slow.resolve(await set(0)());
+  slow.resolve(await set('')());
   await waitFor(() => !button('go').disabled);
   button('go').click();
   assert.equal(await result, 'in');
@@ -119,14 +118,14 @@ test('when the registry turns out to have no text, the screen needs no box', asy
 
 test('after a failure, the next "Sign in" asks the registry again', async (t) => {
   const { signIn, dialog, answers } = await portal(t, async () => { throw new Error('offline'); });
-  answers(set(1));
+  answers(set('first'));
   signIn();
   await waitFor(() => dialog()?.querySelector('input'));
   assert.match(dialog().textContent, /This is a test\./);
 });
 
 test('a browser that keeps nothing asks each time', async (t) => {
-  const { window, signIn, signedIn, dialog, button, tick } = await portal(t, set(1));
+  const { window, signIn, signedIn, dialog, button, tick } = await portal(t, set('first'));
   t.mock.method(Object.getPrototypeOf(window.localStorage), 'getItem', () => { throw new Error('no storage'); });
   t.mock.method(Object.getPrototypeOf(window.localStorage), 'setItem', () => { throw new Error('no storage'); });
   for (const times of [1, 2]) {

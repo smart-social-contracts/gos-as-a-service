@@ -54,6 +54,14 @@ test('every bar has its word and message, and every link its text, in English at
   assert.match(en.environment_bar.demo.message, /Simulated data.*real personal data/);
 });
 
+test('the Alpha and demo bars link the Privacy Policy and the Terms, one after the other', () => {
+  for (const bar of ['alpha', 'demo']) {
+    const hrefs = BAR_LINKS[bar].map(({ href }) => href);
+    const privacy = hrefs.indexOf('/privacy');
+    assert.deepEqual(hrefs.slice(privacy, privacy + 2), ['/privacy', '/terms'], bar);
+  }
+});
+
 test('one component shows them on every page, as text, above the page, each with its Hide for the visit only', () => {
   const layout = read('../routes/+layout.svelte');
   assert.match(layout, /const bars = environmentBars\(CONFIG\.gos_environment, CONFIG\.deploy_queue_network\)/);

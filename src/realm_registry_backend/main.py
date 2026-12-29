@@ -1503,7 +1503,7 @@ def _set_legal_text(doc: str, value: str) -> str:
         if not ic.is_controller(ic.caller()):
             return json.dumps({"success": False, "error": "Only controllers can change the legal texts"})
         stored = set_legal_text(doc, value, _now_s())
-        logger.info(f"Legal text {doc}: version {stored['version']}")
+        logger.info(f"Legal text {doc}: {stored['sha256']}")
         return json.dumps({"success": True, **stored})
     except Exception as e:
         return json.dumps({"success": False, "error": str(e)})
@@ -1527,22 +1527,10 @@ def set_signin_screen(value: text) -> text:
     return _set_legal_text("signin", value)
 
 
-@update
-def set_join_screen(value: text) -> text:
-    """Controller-only. What people accept before they join a realm of this platform, from now on (core/legal_texts.py)."""
-    return _set_legal_text("join", value)
-
-
-@update
-def set_developer_terms(value: text) -> text:
-    """Controller-only. The Developer Terms of the marketplace, from now on (core/legal_texts.py)."""
-    return _set_legal_text("developer", value)
-
-
 @query
 def get_legal_text(args: text) -> text:
-    """Public. A legal text of the platform: ``{"doc": "terms" | "privacy" | "signin" | "join" | "developer", "version"?: n}``,
-    the latest unless given. Returns: {"success": bool, "doc", "version", "text", "blocks", "versions"} (core/legal_texts.py)."""
+    """Public. A legal text of the portal: ``{"doc": "terms" | "privacy" | "signin"}``.
+    Returns: {"success": bool, "doc", "text", "blocks", "changes": [{"set_at", "sha256"}]} (core/legal_texts.py)."""
     try:
         return json.dumps({"success": True, **read_legal_text(**json.loads(args))})
     except Exception as e:
