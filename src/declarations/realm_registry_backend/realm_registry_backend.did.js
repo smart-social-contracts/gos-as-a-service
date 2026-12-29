@@ -168,7 +168,6 @@ export const idlFactory = ({ IDL }) => {
     'set_alpha_message' : IDL.Func([IDL.Text], [IDL.Text], []),
     'set_canister_config_json' : IDL.Func([IDL.Text], [IDL.Text], []),
     'set_invitation_mode' : IDL.Func([IDL.Text], [GenericResult], []),
-    'set_join_screen' : IDL.Func([IDL.Text], [IDL.Text], []),
     'set_pretty_hostname_status' : IDL.Func(
         [IDL.Text, IDL.Text],
         [GenericResult],

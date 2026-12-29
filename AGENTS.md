@@ -204,9 +204,9 @@ Never decide them by host name. A registry controller changes the Alpha message,
 portals (`scripts/check_live_bars.py`). Run that script after every portal deploy.
 
 **The legal texts.** Never write one in the code, not even as a fallback. A registry controller sets the Terms of Use, the
-Privacy Policy, the screen before Internet Identity and the one before joining a realm (`core/legal_texts.py`, how:
-`docs/OPERATIONS.md`); the portal and the realms draw the `blocks` of `get_legal_text`. realmsgos.org has its own texts. `login()` of
-`lib/auth.js` goes through the sign-in screen (`lib/legal/signin-screen.js`).
+Privacy Policy and the screen before Internet Identity (`core/legal_texts.py`, how: `docs/OPERATIONS.md`); the portal draws
+the `blocks` of `get_legal_text`. realmsgos.org and each realm have their own texts. `login()` of `lib/auth.js` goes through
+the sign-in screen (`lib/legal/signin-screen.js`).
 
 **Minimum Realms GOS version.** New realms are deployed only on `main` or a release at or above the registry's
 minimum, 0.8.1 until a controller sets another: `configure('{"min_realms_gos_version": "0.8.2"}')`, or that key in the

@@ -1,20 +1,21 @@
 """The platform's legal texts. None is in the code: a controller sets each one, and may change it without a release.
 
-``terms`` and ``privacy`` are pages, ``signin`` is the screen before Internet Identity and ``join`` the one before joining a
-realm. The portal and the realms read them with ``get_legal_text`` and draw its ``blocks``. realmsgos.org keeps its own
-texts, with this same code, in its marketplace's backend (realms-gos).
+``terms`` and ``privacy`` are pages, and ``signin`` is the screen before Internet Identity. The portal reads them with
+``get_legal_text`` and draws its ``blocks``. realmsgos.org and each realm keep texts of their own, with this same code
+(realms-gos).
 
 A text is what Google Docs gives with "Copy as Markdown": ``# `` and the title on the first line, ``## `` before a
 heading, ``**bold**``, ``[words](https://…)``. A line that starts with ``☐ `` is the box to tick, which all but the
 pages must have, and ``Button: `` the words of the button. Any other line is a paragraph.
 
-Every version stays with its date, so that anyone can see which text applied on a day.
+Only the text in use is kept. Of every change stay the second and the SHA-256 of the text, so that anyone who has a text can
+check whether, and from when, it applied.
 """
 
-import json
+import hashlib
 
-DOCS = ("terms", "privacy", "signin", "join")
-WITH_A_BOX = ("signin", "join")
+DOCS = ("terms", "privacy", "signin")
+WITH_A_BOX = ("signin",)
 MAX_BYTES = 60_000  # of one text, in UTF-8: the map's max_value_size (main.py)
 LINKS = ("https://", "mailto:")
 KINDS = (("# ", "title"), ("## ", "heading"), ("☐ ", "box"), ("- [ ] ", "box"), ("Button: ", "button"))
@@ -24,8 +25,8 @@ _texts = None
 
 
 def init_legal_texts(storage) -> None:
-    """Use *storage* (a StableBTreeMap[str, str] on the canister): ``<doc>`` holds the seconds each version was set at,
-    as a JSON list, and ``<doc>:<n>`` the text of version n, from 1."""
+    """Use *storage* (a StableBTreeMap[str, str] on the canister): ``<doc>`` holds the text, ``<doc>:0`` how many times it
+    was changed and ``<doc>:<n>`` the second and the SHA-256 of change n, from 1."""
     global _texts
     _texts = storage
 
@@ -83,13 +84,22 @@ def blocks(text: str) -> list:
     return found
 
 
-def _dates(doc: str) -> list:
-    return json.loads(_texts.get(doc) or "[]")
+def _count(doc: str) -> int:
+    return int(_texts.get(f"{doc}:0") or 0)
+
+
+def _change(doc: str, n: int) -> dict:
+    second, digest = _texts.get(f"{doc}:{n}").split()
+    return {"set_at": int(second), "sha256": digest}
+
+
+def last_change(doc: str) -> dict:
+    return _change(doc, _count(doc)) if _count(doc) else {}
 
 
 def set_legal_text(doc: str, text: str, now: int) -> dict:
-    """Make *text* the next version of *doc*; the text it already has changes nothing. Raises ValueError before anything
-    is stored."""
+    """Make *text* the text of *doc*; the one it already has changes nothing. Raises ValueError before anything is
+    stored."""
     text = "\n".join(line.rstrip() for line in text.splitlines()).strip()
     found = blocks(text)
     kinds = [block["kind"] for block in found]
@@ -106,22 +116,18 @@ def set_legal_text(doc: str, text: str, now: int) -> dict:
             raise ValueError(f"the {block['kind']} has no words")
     if len(text.encode("utf-8")) > MAX_BYTES:
         raise ValueError(f"a text holds at most {MAX_BYTES:,} bytes")
-    dates = _dates(doc)
-    if not dates or _texts.get(f"{doc}:{len(dates)}") != text:
-        dates.append(now)
-        _texts.insert(f"{doc}:{len(dates)}", text)
-        _texts.insert(doc, json.dumps(dates))
-    return {"doc": doc, "version": len(dates), "set_at": dates[-1]}
+    if _texts.get(doc) != text:
+        count = _count(doc) + 1
+        _texts.insert(doc, text)
+        _texts.insert(f"{doc}:{count}", f"{now} {hashlib.sha256(text.encode('utf-8')).hexdigest()}")
+        _texts.insert(f"{doc}:0", str(count))
+    return {"doc": doc, **last_change(doc)}
 
 
-def get_legal_text(doc: str, version=None) -> dict:
-    """*doc* as of *version*, the latest unless given: its ``text``, the same as ``blocks`` to draw, and in ``versions``
-    the second each one was set at. Version 0, with no text, says that none was set."""
+def get_legal_text(doc: str) -> dict:
+    """The ``text`` of *doc*, the same as ``blocks`` to draw, and its ``changes``, the oldest first: when each was made
+    (``set_at``) and the ``sha256`` of the text from then on. No changes, with no text, says that none was set."""
     if doc not in DOCS:
         raise ValueError(f"doc is one of {', '.join(DOCS)}")
-    dates = _dates(doc)
-    version = len(dates) if version is None else version
-    if type(version) is not int or not 0 <= version <= len(dates):
-        raise ValueError(f"{doc} has no version {version}")
-    text = _texts.get(f"{doc}:{version}") or ""
-    return {"doc": doc, "version": version, "text": text, "blocks": blocks(text), "versions": dates}
+    text = _texts.get(doc) or ""
+    return {"doc": doc, "text": text, "blocks": blocks(text), "changes": [_change(doc, n) for n in range(1, _count(doc) + 1)]}

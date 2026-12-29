@@ -84,8 +84,7 @@ holds an open cell to what the code does today, so it stays visible until the qu
 | set_terms | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only: the portal's Terms of Use |
 | set_privacy | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only: the portal's Privacy Policy |
 | set_signin_screen | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only: what people accept before they sign in |
-| set_join_screen | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only: what people accept before they join a realm |
-| get_legal_text | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public: the portal and the realms read it |
+| get_legal_text | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | allowed | public: the portal reads it |
 | set_canister_config_json | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | controller only |
 | set_test_flags_json | refused | refused | refused | refused | refused | refused | refused | refused | refused | refused | nobody in the production build: no test flags |
 | __shell__ | refused | refused | refused | refused | refused | refused | refused | refused | refused | allowed | built in by basilisk, controllers only; not called here |

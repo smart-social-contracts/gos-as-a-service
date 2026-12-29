@@ -153,25 +153,27 @@ icp canister call "$REGISTRY_BACKEND" get_runtime_flags '()' -n ic --query     #
 
 ## The legal texts
 
-No legal text is in the code. The registry's controllers set the portal's four, and may change each at any time without a release:
+No legal text is in the code. The registry's controllers set the portal's three, and may change each at any time without a release:
 
 | Method | Text | Shown |
 |---|---|---|
 | `set_terms` | Terms of Use | `/terms` |
 | `set_privacy` | Privacy Policy | `/privacy` |
 | `set_signin_screen` | the screen before Internet Identity | the portal's "Sign in"; a browser asks again when it changes |
-| `set_join_screen` | the screen before joining a realm | the join page of the realms the registry lists |
 
-Each site has its own registry, so its own four texts. A change shows at the visitor's next page load.
+Each site has its own registry, so its own three texts. A change shows at the visitor's next page load. The registry keeps only
+the text in use, and of every change the date and the SHA-256 (`changes`). The old wording stays in Google Docs, under File >
+Version history.
 
-realmsgos.org keeps its own Terms of Use and Privacy Policy, and the Developer Terms, in the marketplace's backend. So set a
-change of the first two there too, and check that both copies are the same: "The legal texts" in
+realmsgos.org keeps its own Terms of Use and Privacy Policy, and the Developer Terms, in the marketplace's backend, and each
+realm keeps its own join screen. So set a change of the first two there too, and check that both copies are the same: "The
+legal texts" in
 [realms-gos](https://github.com/smart-social-contracts/realms-gos/blob/main/docs/deployment/README.md).
 
 1. In Google Docs, select the whole text and choose Edit > Copy as Markdown. The first line is the title (`# `), and `## `
-   starts a heading. Bold and links are drawn; a link must start with `https://` or `mailto:`. In all but the
-   first two, one line starts with `☐ `, the box to tick. In the two screens, a line `Button: …` gives the button's words. At
-   most 60,000 bytes.
+   starts a heading. Bold and links are drawn; a link must start with `https://` or `mailto:`. In the
+   sign-in screen, one line starts with `☐ `, the box to tick, and a line `Button: …` gives the button's words. At most 60,000
+   bytes.
 2. Set it. On Casals' `/commanders`, as for the Alpha message, paste the whole text, with no JSON or quotes. Through the
    committee, let Python quote a file with the text for the command:
 
@@ -180,14 +182,13 @@ text=$(python3 -c 'import json, sys; print(json.dumps(sys.stdin.read(), ensure_a
 icp canister call "$GAAS_MULTISIG" propose \
   "(variant { CallCanister = record { canister = principal \"<realm-registry-backend>\"; method = \"set_terms\"; arg_json = $text } }, null)" \
   -n ic --identity <operator identity>
-icp canister call "$REGISTRY_BACKEND" get_legal_text '("{\"doc\": \"terms\"}")' -n ic --query     # or privacy, signin, join
+icp canister call "$REGISTRY_BACKEND" get_legal_text '("{\"doc\": \"terms\"}")' -n ic --query     # or privacy, signin
 ```
 
-A text with a mistake is refused with the reason, and the one before stays. Every version stays, with its date, at
-`/terms?version=1` and so on, on the portal. To undo a change, set the earlier text again.
+A text with a mistake is refused with the reason, and the one before stays. To undo a change, set the earlier text again.
 
 Until a text is set, `/terms` and `/privacy` say that it has not been published, and nobody is asked to accept anything. So on a
-site that runs a release from before these methods: upgrade the registry, set the four texts, then deploy the portal.
+site that runs a release from before these methods: upgrade the registry, set the three texts, then deploy the portal.
 
 ## Checks
 
