@@ -15,6 +15,7 @@ async function openTab(t, { refuse = [], query = '?tab=connect', allowed, tokens
     calls.push({ url: String(url), ...sent });
     if (refuse.includes(sent.nonce)) return REFUSED();
     if (sent.nonce === 'mint') {
+      if (allowed === false) return Response.json({ error: 'no', allowed }, { status: 403 });
       tokens.push({ id: 7, label: sent.label, scope: 'full', created_at: '2026-12-27T10:00:00Z', expires_at: 'soon' });
       return Response.json({ success: true, token: TOKEN });
     }
@@ -122,6 +123,14 @@ test('a user whose approval was taken back can still revoke a token, but not mak
   button('connectAgent.revoke_btn').click();
   await waitFor(() => has('.revoked-pill'));
   assert.match(calls.find((c) => c.nonce === 'revoke').url, /\/7\/revoke$/);
+});
+
+test('a user who is not approved sees how to ask when the list failed and a new token is refused', async (t) => {
+  const { find, has, button } = await openTab(t, { allowed: false, refuse: ['list'] });
+  button('connectAgent.generate_btn').click();
+  await waitFor(() => has('.ask-for-access'));
+  assertAsksForAccess(find);
+  assert.equal(find('.tokens-list .error-message').textContent, 'connectAgent.list_error');
 });
 
 test('a server that never answers does not keep the link from the user', async (t) => {

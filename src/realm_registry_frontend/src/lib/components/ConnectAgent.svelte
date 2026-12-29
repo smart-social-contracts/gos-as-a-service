@@ -98,6 +98,7 @@
 
       const res = await postProven('mint', '/api/mcp/tokens', body);
       const data = await res.json();
+      refused = data?.allowed === false;
       if (!res.ok || !data?.success) {
         throw new Error(data?.error || `HTTP ${res.status}`);
       }
@@ -182,7 +183,7 @@
     </div>
   {/if}
 
-  {#if !checkingAccess && (!refused || tokens.length)}
+  {#if !checkingAccess && (!refused || tokens.length || listError)}
     <details class="advanced" open={showTokens}>
       <summary>{$_(refused ? 'connectAgent.your_tokens' : 'connectAgent.alt_label')}</summary>
       {#if !principal}
