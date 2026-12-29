@@ -17,6 +17,7 @@
   import { getIdentity } from '$lib/auth.js';
   import { MCP_ORIGIN, MCP_URL } from '$lib/geister/constants.js';
   import { proveChallenge } from '$lib/read-state-proof.js';
+  import AskForAccess from './AskForAccess.svelte';
 
   /** The user's IC principal as text (passed from the dashboard page). */
   export let principal = '';
@@ -27,6 +28,10 @@
   let loadingList = true;
   let listError = '';
   let revokeError = '';
+  /** Until the server has said whether this user may connect, or 8 seconds. */
+  let checkingAccess = !!principal;
+  const stopWaiting = setTimeout(() => (checkingAccess = false), 8000);
+  let refused = false;
 
   // New-token form
   let label = '';
@@ -43,6 +48,7 @@
   onMount(() => {
     if (principal) loadTokens();
     else loadingList = false;
+    return () => clearTimeout(stopWaiting);
   });
 
   /**
@@ -68,12 +74,15 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       tokens = Array.isArray(data?.tokens) ? data.tokens : [];
+      refused = data?.allowed === false;
     } catch (err) {
       console.error('Failed to load MCP tokens:', err);
       listError = $_('connectAgent.list_error');
       tokens = [];
     } finally {
       loadingList = false;
+      checkingAccess = false;
+      clearTimeout(stopWaiting);
     }
   }
 
@@ -89,6 +98,7 @@
 
       const res = await postProven('mint', '/api/mcp/tokens', body);
       const data = await res.json();
+      refused = data?.allowed === false;
       if (!res.ok || !data?.success) {
         throw new Error(data?.error || `HTTP ${res.status}`);
       }
@@ -149,113 +159,123 @@
     </p>
   </div>
 
-  <div class="link-card">
-    <h4>{$_('connectAgent.oauth_title')}</h4>
-    <div class="copy-row">
-      <code>{MCP_URL}</code>
-      <button class="copy-btn" on:click={() => copy(MCP_URL, 'url')}>
-        {copied === 'url' ? $_('connectAgent.copied') : $_('connectAgent.copy')}
-      </button>
+  {#if checkingAccess}
+    <div class="loading-placeholder"></div>
+  {:else if refused}
+    <AskForAccess {principal} />
+  {:else}
+    <div class="link-card">
+      <h4>{$_('connectAgent.oauth_title')}</h4>
+      <div class="copy-row">
+        <code>{MCP_URL}</code>
+        <button class="copy-btn" on:click={() => copy(MCP_URL, 'url')}>
+          {copied === 'url' ? $_('connectAgent.copied') : $_('connectAgent.copy')}
+        </button>
+      </div>
+      <ol class="steps">
+        <li>{$_('connectAgent.oauth_step1')}</li>
+        <li>{$_('connectAgent.oauth_step2')}</li>
+        <li>{$_('connectAgent.oauth_step3')}</li>
+      </ol>
+      <p class="access-note">
+        {$_('connectAgent.access_note')}
+      </p>
     </div>
-    <ol class="steps">
-      <li>{$_('connectAgent.oauth_step1')}</li>
-      <li>{$_('connectAgent.oauth_step2')}</li>
-      <li>{$_('connectAgent.oauth_step3')}</li>
-    </ol>
-    <p class="access-note">
-      {$_('connectAgent.access_note')}
-    </p>
-  </div>
+  {/if}
 
-  <details class="advanced" open={showTokens}>
-    <summary>{$_('connectAgent.alt_label')}</summary>
-    {#if !principal}
-      <div class="notice">{$_('connectAgent.signin')}</div>
-    {:else}
-      <div class="panel" tabindex="-1" bind:this={panel}>
-        {#if newToken}
-          <div class="token-reveal">
-            <strong>{$_('connectAgent.copy_now')}</strong>
-            <div class="copy-row">
-              <code>{newToken}</code>
-              <button class="copy-btn" on:click={() => copy(newToken, 'token')}>
-                {copied === 'token' ? $_('connectAgent.copied') : $_('connectAgent.copy')}
-              </button>
-            </div>
-            <p>
-              {$_('connectAgent.token_hint')}
-            </p>
-            <button class="primary-btn" on:click={() => showInPanel('')}>{$_('connectAgent.done')}</button>
-          </div>
-        {:else}
-          <div class="generate-card">
-            <h4>{$_('connectAgent.generate')}</h4>
-            <div class="form-row">
-              <label>
-                <span class="field-label">{$_('connectAgent.label')}</span>
-                <input
-                  type="text"
-                  bind:value={label}
-                  placeholder={$_('connectAgent.label_ph')}
-                  disabled={creating}
-                />
-              </label>
-              <label class="ttl">
-                <span class="field-label">{$_('connectAgent.expiry')}</span>
-                <input type="number" min="1" max={MAX_TOKEN_TTL_DAYS} bind:value={ttlDays} placeholder={String(DEFAULT_TOKEN_TTL_DAYS)} disabled={creating} />
-              </label>
-            </div>
-
-            {#if createError}<div class="error-message">{createError}</div>{/if}
-
-            <button class="primary-btn" on:click={createToken} disabled={creating}>
-              {#if creating}
-                <span class="btn-spinner"></span>
-              {:else}
-                {$_('connectAgent.generate_btn')}
-              {/if}
-            </button>
-          </div>
-        {/if}
-      </div>
-
-      <!-- Existing tokens -->
-      <div class="tokens-list">
-        <h4>{$_('connectAgent.your_tokens')}</h4>
-        {#if revokeError}<div class="error-message">{revokeError}</div>{/if}
-        {#if loadingList}
-          <div class="loading-placeholder"></div>
-        {:else if listError}
-          <div class="error-message">{listError}</div>
-        {:else if tokens.length === 0}
-          <div class="empty">{$_('connectAgent.no_tokens')}</div>
-        {:else}
-          <ul>
-            {#each tokens as t (t.id)}
-              <li class="token-item" class:revoked={t.revoked}>
-                <div class="token-meta">
-                  <span class="token-label">
-                    {t.label || $_('connectAgent.untitled')}
-                    {#if t.revoked}<span class="revoked-pill">{$_('connectAgent.revoked')}</span>{/if}
-                  </span>
-                  <span class="token-sub">
-                    {$_('connectAgent.created')} {formatDate(t.created_at)}
-                    {#if t.last_used_at}· {$_('connectAgent.last_used')} {formatDate(t.last_used_at)}{/if}
-                    {#if t.expires_at}· {$_('connectAgent.expires')} {formatDate(t.expires_at)}{/if}
-                  </span>
-                </div>
-                {#if !t.revoked}
-                  <button class="revoke-btn" on:click={() => revokeToken(t.id)}>
-                    {$_('connectAgent.revoke_btn')}
+  {#if !checkingAccess && (!refused || tokens.length || listError)}
+    <details class="advanced" open={showTokens}>
+      <summary>{$_(refused ? 'connectAgent.your_tokens' : 'connectAgent.alt_label')}</summary>
+      {#if !principal}
+        <div class="notice">{$_('connectAgent.signin')}</div>
+      {:else}
+        {#if !refused}
+          <div class="panel" tabindex="-1" bind:this={panel}>
+            {#if newToken}
+              <div class="token-reveal">
+                <strong>{$_('connectAgent.copy_now')}</strong>
+                <div class="copy-row">
+                  <code>{newToken}</code>
+                  <button class="copy-btn" on:click={() => copy(newToken, 'token')}>
+                    {copied === 'token' ? $_('connectAgent.copied') : $_('connectAgent.copy')}
                   </button>
-                {/if}
-              </li>
-            {/each}
-          </ul>
+                </div>
+                <p>
+                  {$_('connectAgent.token_hint')}
+                </p>
+                <button class="primary-btn" on:click={() => showInPanel('')}>{$_('connectAgent.done')}</button>
+              </div>
+            {:else}
+              <div class="generate-card">
+                <h4>{$_('connectAgent.generate')}</h4>
+                <div class="form-row">
+                  <label>
+                    <span class="field-label">{$_('connectAgent.label')}</span>
+                    <input
+                      type="text"
+                      bind:value={label}
+                      placeholder={$_('connectAgent.label_ph')}
+                      disabled={creating}
+                    />
+                  </label>
+                  <label class="ttl">
+                    <span class="field-label">{$_('connectAgent.expiry')}</span>
+                    <input type="number" min="1" max={MAX_TOKEN_TTL_DAYS} bind:value={ttlDays} placeholder={String(DEFAULT_TOKEN_TTL_DAYS)} disabled={creating} />
+                  </label>
+                </div>
+
+                {#if createError}<div class="error-message">{createError}</div>{/if}
+
+                <button class="primary-btn" on:click={createToken} disabled={creating}>
+                  {#if creating}
+                    <span class="btn-spinner"></span>
+                  {:else}
+                    {$_('connectAgent.generate_btn')}
+                  {/if}
+                </button>
+              </div>
+            {/if}
+          </div>
         {/if}
-      </div>
-    {/if}
-  </details>
+
+        <!-- Existing tokens -->
+        <div class="tokens-list">
+          <h4>{$_('connectAgent.your_tokens')}</h4>
+          {#if revokeError}<div class="error-message">{revokeError}</div>{/if}
+          {#if loadingList}
+            <div class="loading-placeholder"></div>
+          {:else if listError}
+            <div class="error-message">{listError}</div>
+          {:else if tokens.length === 0}
+            <div class="empty">{$_('connectAgent.no_tokens')}</div>
+          {:else}
+            <ul>
+              {#each tokens as t (t.id)}
+                <li class="token-item" class:revoked={t.revoked}>
+                  <div class="token-meta">
+                    <span class="token-label">
+                      {t.label || $_('connectAgent.untitled')}
+                      {#if t.revoked}<span class="revoked-pill">{$_('connectAgent.revoked')}</span>{/if}
+                    </span>
+                    <span class="token-sub">
+                      {$_('connectAgent.created')} {formatDate(t.created_at)}
+                      {#if t.last_used_at}· {$_('connectAgent.last_used')} {formatDate(t.last_used_at)}{/if}
+                      {#if t.expires_at}· {$_('connectAgent.expires')} {formatDate(t.expires_at)}{/if}
+                    </span>
+                  </div>
+                  {#if !t.revoked}
+                    <button class="revoke-btn" on:click={() => revokeToken(t.id)}>
+                      {$_('connectAgent.revoke_btn')}
+                    </button>
+                  {/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      {/if}
+    </details>
+  {/if}
 </div>
 
 <style>

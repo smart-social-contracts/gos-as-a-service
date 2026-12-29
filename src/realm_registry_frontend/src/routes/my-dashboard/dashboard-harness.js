@@ -32,12 +32,15 @@ const mockModules = {
   '$lib/auth.js': `
     export async function isAuthenticated() { return true; }
     export async function getPrincipal() { return { toText: () => '${PRINCIPAL}' }; }
-    export async function getIdentity() { return globalThis.dashboardMock.identity; }`,
+    export async function getIdentity() { return globalThis.dashboardMock.identity; }
+    export async function login() {}`,
   '$lib/read-state-proof.js': `
     export async function proveChallenge(_, url) {
       const { origin, searchParams } = new URL(url);
       return { nonce: searchParams.get('operation'), proof: origin };
-    }`,
+    }
+    export const requestIdNonce = async (id) => id;
+    export const signProof = async (_, nonce) => 'proof of ' + nonce;`,
   '$lib/canisters.js': `
     export const backend = new Proxy({}, {
       // Not a promise: \`await getAuthenticatedRegistryActor()\` must give the actor itself.

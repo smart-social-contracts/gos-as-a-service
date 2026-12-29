@@ -364,6 +364,15 @@
     "expires": "läuft ab am",
     "revoke_btn": "Widerrufen"
   },
+  "aiAccess": {
+    "title": "Für Ihr Konto noch nicht aktiviert",
+    "text": "In der Alpha-Version ist die Verbindung mit einem eigenen KI-Agenten standardmäßig ausgeschaltet. Wenn Sie Zugang möchten, schreiben Sie uns und geben Sie Ihre Benutzer-ID an.",
+    "button": "Zugang per E-Mail anfragen",
+    "email": "E-Mail",
+    "user_id": "Ihre Benutzer-ID",
+    "subject": "Zugang für meinen KI-Agenten",
+    "body": "Guten Tag, ich möchte meinen eigenen KI-Agenten verbinden. Meine Benutzer-ID lautet:"
+  },
   "mcpConsent": {
     "no_request": "Es fehlt eine Autorisierungsanfrage. Starten Sie die Verbindung in Ihrem MCP-Client.",
     "expired": "Diese Autorisierungsanfrage ist ungültig oder abgelaufen. Bitte versuchen Sie erneut, die Verbindung herzustellen.",
