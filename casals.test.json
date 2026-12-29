@@ -159,8 +159,8 @@
       },
       {
         "family": "token-ledger",
-        "version": "0.7.0",
-        "source": "release:smart-social-contracts/ic-python-token@v0.7.0:token_backend.wasm.gz",
+        "version": "0.8.0-rc2",
+        "source": "release:smart-social-contracts/ic-python-token@v0.8.0-rc2:token_backend.wasm.gz",
         "sha256": "70bd27987a13a39deed8c92f18ea23353d09da306e2c8a9c7c75770d86385516"
       }
     ],
@@ -182,8 +182,8 @@
         "sha256": "37d1c6463f342f095b95013657fb4de10eea0340b388a6434f40dffe765bf8d0"
       },
       {
-        "path": "frontend/test-money/0.8.0-rc1",
-        "source": "release:smart-social-contracts/ic-python-token@v0.8.0-rc1:token_frontend_dist.tar.gz",
+        "path": "frontend/test-money/0.8.0-rc2",
+        "source": "release:smart-social-contracts/ic-python-token@v0.8.0-rc2:token_frontend_dist.tar.gz",
         "sha256": ""
       }
     ]
@@ -351,7 +351,7 @@
               "name": "test-money-ledger",
               "kind": "backend",
               "mode": "managed",
-              "wasm": "token-ledger@0.7.0",
+              "wasm": "token-ledger@0.8.0-rc2",
               "install_arg": "(record { name = \"Test money\"; symbol = \"TEST\"; decimals = 8 : nat8; total_supply = 0 : nat; fee = 10_000 : nat; test = opt true })",
               "controllers": [
                 "$self",
@@ -367,7 +367,7 @@
                 "$self",
                 "$multisig"
               ],
-              "content": "frontend/test-money/0.8.0-rc1",
+              "content": "frontend/test-money/0.8.0-rc2",
               "files": {
                 "/canister_ids.js": "globalThis.__CANISTER_IDS={token_backend:\"$stand.ledger\",derivation_origin:\"$env.sign_in_origin\"};\n"
               }
