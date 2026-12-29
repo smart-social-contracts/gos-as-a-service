@@ -4,12 +4,8 @@ import { runtimeCanisterIds } from '$lib/network.js';
 
 const viteEnv = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
 
-/** The Geister API this deployment's assistant talks to; "" when it has none (a local stack). */
-export const GEISTER_API_ORIGIN = resolveGeisterApiOrigin(
-  viteEnv,
-  runtimeCanisterIds(),
-  CONFIG.deploy_queue_network,
-);
+/** The ggg-ai server this deployment's assistant asks; "" when it names none (a local stack). */
+export const GEISTER_API_ORIGIN = resolveGeisterApiOrigin(viteEnv, runtimeCanisterIds());
 /** False when there is no Geister API: the assistant then makes no request at all. */
 export const GEISTER_API_AVAILABLE = GEISTER_API_ORIGIN !== '';
 export const GEISTER_API_UNAVAILABLE_MESSAGE =

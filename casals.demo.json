@@ -15,6 +15,8 @@
       "portal_url": "https://demo.gos.earth",
       "$comment_ggg_mcp_url": "The ggg-mcp server the demo's members connect their AI to (Connect an AI agent, the OAuth consent page). One server knows one registry and one consent page, so each platform has its own.",
       "ggg_mcp_url": "https://mcp.demo.gos.earth",
+      "$comment_geister_api_url": "The ggg-ai server the demo's assistant asks. It reads through the ggg-mcp server of the same platform, so each platform has its own; without one the assistant says that this deployment has no assistant service. The demo's still answers at the host every platform shared before.",
+      "geister_api_url": "https://geister-api.realmsgos.dev",
       "gos_environment": "demo",
       "casals_url": "https://casals.demo.gos.earth",
       "principals": {
@@ -325,7 +327,7 @@
               ],
               "content": "frontend/realm-registry-frontend/main",
               "files": {
-                "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_registry_backend:\"$stand.backend\",realm_installer:\"$canister:realm-installer\",file_registry:\"$canister:file-registry\",casals_backend:\"$canister:casals-backend\",network:\"$env.network\",portal_url:\"$env.portal_url\",casals_url:\"$env.casals_url\",gos_environment:\"$env.gos_environment\",ggg_mcp_url:\"$env.ggg_mcp_url\"};\n"
+                "/canister_ids.js": "globalThis.__CANISTER_IDS={realm_registry_backend:\"$stand.backend\",realm_installer:\"$canister:realm-installer\",file_registry:\"$canister:file-registry\",casals_backend:\"$canister:casals-backend\",network:\"$env.network\",portal_url:\"$env.portal_url\",casals_url:\"$env.casals_url\",gos_environment:\"$env.gos_environment\",ggg_mcp_url:\"$env.ggg_mcp_url\",geister_api_url:\"$env.geister_api_url\"};\n"
               }
             }
           ]
