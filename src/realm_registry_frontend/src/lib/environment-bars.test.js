@@ -17,6 +17,12 @@ test('the Alpha bar is on every environment, and below it staging and the demo e
   for (const env of ['local', 'test']) assert.deepEqual(environmentBars(env), [], env);
 });
 
+test('after the alpha release no environment shows the Alpha bar, and each keeps its own', () => {
+  const after = (env, network) => environmentBars(env, network, false);
+  assert.deepEqual(['production', 'staging', 'demo', 'test'].map((env) => after(env)), [[], ['staging'], ['demo'], []]);
+  assert.deepEqual([after('', 'ic'), after('', 'local')], [['unknown'], []]);
+});
+
 test('an environment that is missing or misspelled is said, never taken for production', () => {
   for (const env of ['', null, undefined, 'stagging', 'ic', 'prod', '$env.gos_environment']) {
     assert.deepEqual(environmentBars(env, 'ic'), ['alpha', 'unknown'], String(env));

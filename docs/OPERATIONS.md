@@ -136,7 +136,9 @@ visitor's next page load. The argument is JSON, by language (`en`, `de`, `es`, `
 - `{"en": "…", "es": "…"}`: this message. A language left out shows the English one. It replaces the whole setting.
 - `{}`: the portal's own message again.
 
-The words "Alpha version", the links after them and the second bar of staging and the demo stay as they are.
+The words "Alpha version", the links after them and the second bar of staging and the demo stay as they are. To take the
+Alpha bar off when the alpha ends, set `ALPHA_RELEASE` to `false` in `lib/environment-bars.js` and release the portal; the
+check below then runs without `--alpha`.
 
 From Casals, on `/commanders`: *Canister calls* gives a commander `realm-registry-backend` · `set_alpha_message`; that
 commander then runs it there with the JSON above. The grant covers this one method and nothing else of the registry.

@@ -1,23 +1,24 @@
 import { ALPHA_INVITE_REQUEST_URL } from './invite-request-url.js';
 import { LEGAL_CONTACT_EMAIL } from './legal/legal-info.js';
 
+/** Whether the software is an alpha release: the Alpha bar's switch. Realms GOS has switches of the same name. */
+export const ALPHA_RELEASE = true;
+
 /**
- * The bars at the top of every page, each a word, a message and a few links: the Alpha bar on every environment, and
- * below it a second one that names staging or the demo.
+ * The bars at the top of every page, each a word, a message and a few links: the Alpha bar on every environment during
+ * the alpha release, and below it a second one that names staging or the demo.
  *
  * The environment is `gos_environment` of `/canister_ids.js`, which the conductor writes from the environment's sheet
- * (casals*.json). It alone picks the bars. The Alpha message is the portal's own, or the one a registry controller set
+ * (casals*.json). It alone picks the second bar. The Alpha message is the portal's own, or the one a registry controller set
  * with `set_alpha_message`, which needs no new portal build (realm_registry_backend/core/alpha_message.py).
  *
  * @typedef {'alpha' | 'staging' | 'demo' | 'unknown'} Bar
  */
-/** @type {Map<string, Bar[]>} */
-const BARS = new Map([
-  ['production', ['alpha']],
-  ['staging', ['alpha', 'staging']],
-  ['demo', ['alpha', 'demo']],
-  ['local', []],
-  ['test', []]
+/** The bar that names each environment. @type {Map<string, Bar[]>} */
+const OWN_BARS = new Map([
+  ['production', []],
+  ['staging', ['staging']],
+  ['demo', ['demo']]
 ]);
 
 const PRIVACY = { text: 'environment_bar.privacy', href: '/privacy' };
@@ -44,11 +45,14 @@ export const BAR_LINKS = {
  *
  * @param {string | undefined | null} gosEnvironment the portal's `gos_environment` from /canister_ids.js
  * @param {string} [network] the portal's network: a local replica needs no name
+ * @param {boolean} [alphaRelease]
  * @returns {Bar[]}
  */
-export function environmentBars(gosEnvironment, network = '') {
+export function environmentBars(gosEnvironment, network = '', alphaRelease = ALPHA_RELEASE) {
   const environment = (gosEnvironment || '').trim().toLowerCase() || (network === 'local' ? 'local' : '');
-  return BARS.get(environment) ?? ['alpha', 'unknown'];
+  if (environment === 'local' || environment === 'test') return [];
+  const own = OWN_BARS.get(environment) ?? ['unknown'];
+  return alphaRelease ? ['alpha', ...own] : own;
 }
 
 /**

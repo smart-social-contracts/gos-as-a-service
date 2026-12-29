@@ -196,6 +196,8 @@ the job may finish as a half-set-up realm (no founder admin, infrastructure or f
 each. They follow `gos_environment` of `/canister_ids.js`, which comes from the sheet: Alpha on `production`, Alpha and
 Staging on `staging`, Alpha and Demo on `demo`, none on `local` and `test`, and Alpha and "Unknown environment" for any
 other or missing value, so a portal that lost its environment never passes for production (`lib/environment-bars.js`).
+`ALPHA_RELEASE` in that file is the Alpha bar's switch: `false` takes the bar off every environment, with a new portal build.
+Invitation mode and card billing have settings of their own.
 Never decide them by host name. A registry controller changes the Alpha message, and only that, without a new portal build:
 `set_alpha_message('{"en": "…", "es": "…"}')`, `{}` for the portal's own (`core/alpha_message.py`; how to do it from Casals:
 `docs/OPERATIONS.md`). A unit test runs every `casals*.json` through the rule; the daily `live-bars.yml` opens the live
