@@ -28,10 +28,10 @@
   let loadingList = true;
   let listError = '';
   let revokeError = '';
-  /** Until the server has said whether this user may connect, or 8 seconds; then, for one who may not, where to ask. */
+  /** Until the server has said whether this user may connect, or 8 seconds. */
   let checkingAccess = !!principal;
   const stopWaiting = setTimeout(() => (checkingAccess = false), 8000);
-  let askAt = '';
+  let refused = false;
 
   // New-token form
   let label = '';
@@ -74,7 +74,7 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       tokens = Array.isArray(data?.tokens) ? data.tokens : [];
-      askAt = data?.access?.allowed === false ? data.access.contact : '';
+      refused = data?.allowed === false;
     } catch (err) {
       console.error('Failed to load MCP tokens:', err);
       listError = $_('connectAgent.list_error');
@@ -160,8 +160,8 @@
 
   {#if checkingAccess}
     <div class="loading-placeholder"></div>
-  {:else if askAt}
-    <AskForAccess contact={askAt} {principal} />
+  {:else if refused}
+    <AskForAccess {principal} />
   {:else}
     <div class="link-card">
       <h4>{$_('connectAgent.oauth_title')}</h4>
@@ -182,13 +182,13 @@
     </div>
   {/if}
 
-  {#if !checkingAccess && (!askAt || tokens.length)}
+  {#if !checkingAccess && (!refused || tokens.length)}
     <details class="advanced" open={showTokens}>
-      <summary>{$_(askAt ? 'connectAgent.your_tokens' : 'connectAgent.alt_label')}</summary>
+      <summary>{$_(refused ? 'connectAgent.your_tokens' : 'connectAgent.alt_label')}</summary>
       {#if !principal}
         <div class="notice">{$_('connectAgent.signin')}</div>
       {:else}
-        {#if !askAt}
+        {#if !refused}
           <div class="panel" tabindex="-1" bind:this={panel}>
             {#if newToken}
               <div class="token-reveal">

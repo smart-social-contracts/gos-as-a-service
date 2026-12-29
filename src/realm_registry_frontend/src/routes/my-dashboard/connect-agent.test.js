@@ -8,7 +8,7 @@ const TOKEN = 'rgmcp_test-token';
 const REFUSED = () => Response.json({ error: 'no' }, { status: 429 });
 
 /** Opens the tab; `refuse` names the token operations the server turns down, and `calls` keeps what was sent. */
-async function openTab(t, { refuse = [], query = '?tab=connect', access, tokens = [] } = {}) {
+async function openTab(t, { refuse = [], query = '?tab=connect', allowed, tokens = [] } = {}) {
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, { body }) => {
     const sent = JSON.parse(body);
@@ -19,7 +19,7 @@ async function openTab(t, { refuse = [], query = '?tab=connect', access, tokens 
       return Response.json({ success: true, token: TOKEN });
     }
     if (sent.nonce === 'revoke') tokens[0].revoked = true;
-    return Response.json({ tokens, access });
+    return Response.json({ tokens, allowed });
   });
   const window = await mountDashboard(t, { jobs: [], call: async () => ({ Err: 'none' }), identity: {}, query });
   const { document } = window;
@@ -103,22 +103,21 @@ test('a refused token leaves the form in place, and a list that fails says so', 
 /** The box tells the user how to ask, with an email that is ready to send. */
 function assertAsksForAccess(find) {
   const mail = new URL(find('.ask-for-access a').getAttribute('href'));
-  assert.equal(mail.protocol + mail.pathname, 'mailto:ask@example.org');
+  assert.equal(mail.protocol + mail.pathname, 'mailto:contact@realmsgos.org');
   assert.equal(mail.searchParams.get('subject'), 'aiAccess.subject');
   assert.equal(mail.searchParams.get('body'), `aiAccess.body\r\n\r\n${PRINCIPAL}`);
   const shown = find('.ask-for-access').textContent;
-  for (const text of ['aiAccess.text', 'ask@example.org', PRINCIPAL]) assert.ok(shown.includes(text), text);
+  for (const text of ['aiAccess.text', 'contact@realmsgos.org', PRINCIPAL]) assert.ok(shown.includes(text), text);
 }
 
 test('a user who is not approved in the alpha sees how to ask by email, and no link or token form', async (t) => {
-  const { find, has } = await openTab(t, { access: { allowed: false, contact: 'ask@example.org' } });
+  const { find, has } = await openTab(t, { allowed: false });
   assertAsksForAccess(find);
   assert.equal(has('.link-card') || has('details.advanced'), false);
 });
 
 test('a user whose approval was taken back can still revoke a token, but not make one', async (t) => {
-  const access = { allowed: false, contact: 'ask@example.org' };
-  const { has, button, calls } = await openTab(t, { access, tokens: [{ id: 7, label: 'Old' }] });
+  const { has, button, calls } = await openTab(t, { allowed: false, tokens: [{ id: 7, label: 'Old' }] });
   assert.equal(has('.ask-for-access') && !has('.generate-card'), true);
   button('connectAgent.revoke_btn').click();
   await waitFor(() => has('.revoked-pill'));
@@ -135,14 +134,14 @@ test('a server that never answers does not keep the link from the user', async (
 });
 
 test('an approved user, and everyone on a server open to all, sees the link', async (t) => {
-  const { has } = await openTab(t, { access: { allowed: true, contact: 'ask@example.org' } });
+  const { has } = await openTab(t, { allowed: true });
   assert.equal(has('.link-card') && !has('.ask-for-access'), true);
 });
 
 test('the approval page tells a user who is not approved how to ask, and sends the browser nowhere', async (t) => {
   t.mock.method(globalThis, 'fetch', async (url, options) =>
     options
-      ? Response.json({ error: 'You are not on the list', contact: 'ask@example.org' }, { status: 403 })
+      ? Response.json({ error: 'You are not on the whitelist', allowed: false }, { status: 403 })
       : Response.json({ client_name: 'Claude', redirect_uri_host: 'claude.ai' }),
   );
   const { document, location } = await mountDashboard(t, {

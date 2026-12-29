@@ -1,13 +1,12 @@
-<!-- What a user sees while the AI server connects only the users approved for the alpha: how to ask for it. -->
+<!-- What a user sees who is not on the AI server's whitelist, which is on during the alpha: how to ask for access. -->
 <script>
   import { _ } from 'svelte-i18n';
+  import { LEGAL_CONTACT_EMAIL } from '$lib/legal/legal-info.js';
 
-  /** The email address the AI server gave. */
-  export let contact;
   /** The user's IC principal as text. */
   export let principal;
 
-  $: mail = `mailto:${contact}?subject=${encodeURIComponent($_('aiAccess.subject'))}&body=${encodeURIComponent(
+  $: mail = `mailto:${LEGAL_CONTACT_EMAIL}?subject=${encodeURIComponent($_('aiAccess.subject'))}&body=${encodeURIComponent(
     `${$_('aiAccess.body')}\r\n\r\n${principal}`,
   )}`;
 </script>
@@ -18,7 +17,7 @@
   <a class="ask-btn" href={mail}>{$_('aiAccess.button')}</a>
   <dl>
     <dt>{$_('aiAccess.email')}</dt>
-    <dd>{contact}</dd>
+    <dd>{LEGAL_CONTACT_EMAIL}</dd>
     <dt>{$_('aiAccess.user_id')}</dt>
     <dd>{principal}</dd>
   </dl>

@@ -20,7 +20,6 @@
   import AskForAccess from '$lib/components/AskForAccess.svelte';
 
   let phase = 'loading'; // loading | error | consent | ask | redirecting
-  let askAt = ''; // where a user the server has not approved can ask for access
   let errorMsg = '';
   let requestId = '';
   let info = null; // { client_name, redirect_uri_host, requested_scopes, valid_scopes }
@@ -83,8 +82,7 @@
         body: JSON.stringify({ request_id: requestId, proof, scope: 'read', approve }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.status === 403 && data?.contact) {
-        askAt = data.contact;
+      if (data?.allowed === false) {
         phase = 'ask';
         return;
       }
@@ -125,7 +123,7 @@
       <div class="error">{errorMsg}</div>
     {:else if phase === 'ask'}
       <h1>{$_('mcpConsent.error_title')}</h1>
-      <AskForAccess contact={askAt} {principal} />
+      <AskForAccess {principal} />
     {:else if phase === 'redirecting'}
       <div class="center muted">
         <span class="spinner"></span>
