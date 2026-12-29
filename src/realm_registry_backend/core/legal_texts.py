@@ -77,7 +77,7 @@ def blocks(text: str) -> list:
     """*text* line by line: ``{"kind": "title" | "heading" | "button", "text"}`` or ``{"kind": "box" | "text", "runs"}``."""
     found = []
     for line in filter(None, (line.strip() for line in text.split("\n"))):
-        mark, kind = next(((mark, kind) for mark, kind in KINDS if line.startswith(mark)), ("", "text"))
+        mark, kind = next(((mark, kind) for mark, kind in KINDS if f"{line} ".startswith(mark)), ("", "text"))
         rest = line[len(mark):]
         found.append({"kind": kind, "runs": runs(rest)} if kind in ("box", "text") else {"kind": kind, "text": plain(rest)})
     return found

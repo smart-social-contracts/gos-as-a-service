@@ -132,6 +132,7 @@ def test_an_address_may_hold_brackets():
     ("signin", FIRST, "the box to tick"), ("developer", FIRST, "the box to tick"),
     ("developer", FIRST + "\n☐ ****", "the box has no words"), ("signin", FIRST + "\n☐ [](https://a.b)", "the box has no words"),
     ("join", SCREEN + "\nButton: ** **", "the button has no words"), ("terms", "# ****\nBe kind.", "the title has no words"),
+    ("signin", SCREEN + "\nButton: ", "the button has no words"), ("developer", FIRST + "\n☐", "the box has no words"),
     ("join", SCREEN + "\n☐ And this.", "the box to tick"),
     ("terms", SCREEN, "no box to tick"), ("terms", FIRST + " [x](javascript:alert(1))", "must start with https://"),
     ("join", SCREEN.replace("https://example.org/terms", "http://example.org"), "must start with https://")])
