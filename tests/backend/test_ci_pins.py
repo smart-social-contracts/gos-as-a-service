@@ -20,7 +20,7 @@ def test_ci_checks_out_the_file_registry_casals_json_installs():
     assert "ref: ${{ steps.file_registry.outputs.ref }}" in ci
     assert "python3 scripts/file_registry_ref.py" in ci
     ref = _load("file_registry_ref").file_registry_ref()
-    assert ref == "v0.1.2"
+    assert ref == "v0.2.0"
     assert f"file-registry@{ref}:" in (ROOT / "casals.json").read_text()
 
 
