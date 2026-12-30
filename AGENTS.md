@@ -189,8 +189,7 @@ installer gives only blank or `realms-gos` the Realms GOS setup steps and every 
 new deployments only, not upgrades or `retry_deployment` of a job filed earlier. **Before turning Monad GOS on**, the
 platform's sheet needs a stand template that installs it: today every `casals*.json` has one `stand_template`, pinned to
 `realm-backend`, so a Monad GOS job would install Realms GOS and run Monad GOS's `enter_setup` on it. With `@main` (demo,
-test) that fails and releases the credits; the `@0.7.0` pin of production and staging still has `enter_setup`, so there
-the job may finish as a half-set-up realm (no founder admin, infrastructure or frontend access) and keep them.
+test) and the `@0.8.3` pin of production and staging, that fails and releases the credits.
 
 **The bars at the top.** One component (`EnvironmentBars.svelte`) shows them on every page: a word, a message and links
 each. They follow `gos_environment` of `/canister_ids.js`, which comes from the sheet: Alpha on `production`, Alpha and
