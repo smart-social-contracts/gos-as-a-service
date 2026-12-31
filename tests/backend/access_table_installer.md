@@ -35,7 +35,6 @@ decided.
 | get_deployment_manifest | refused | refused | allowed | refused | refused | refused | allowed | the job's owner or a controller |
 | list_deployment_jobs | allowed | allowed | allowed | allowed | allowed | allowed | allowed | answers everybody, each with only their own jobs; a controller with all |
 | cancel_deployment | refused | refused | refused | refused | allowed | refused | allowed | the configured registry or a controller (AGENTS.md) |
-| finalize_deployment | refused | refused | refused | refused | refused | refused | allowed | controller only |
 | delete_deployment_job | refused | refused | allowed | refused | refused | refused | refused | a failed job: its owner only |
 | list_abandoned_stands | refused | refused | refused | refused | refused | refused | allowed | controller only: the stands of deleted jobs, and of failed ones |
 | destroy_realm_job | refused | refused | open Q2: code fails | refused | refused | refused | refused | an alpha realm: its owner only; the conductor refuses (Q2) |

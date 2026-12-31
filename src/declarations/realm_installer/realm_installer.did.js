@@ -190,7 +190,6 @@ export const idlFactory = ({ IDL }) => {
     'delete_deployment_job' : IDL.Func([IDL.Text], [ResultJobCancel], []),
     'destroy_realm_job' : IDL.Func([IDL.Text], [ResultJobCancel], []),
     'enqueue_deployment' : IDL.Func([IDL.Text], [ResultEnqueue], []),
-    'finalize_deployment' : IDL.Func([IDL.Text], [ResultJobCancel], []),
     'get_canister_logs' : IDL.Func(
         [
           IDL.Opt(IDL.Nat),
