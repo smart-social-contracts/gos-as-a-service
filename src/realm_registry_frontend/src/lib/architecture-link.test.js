@@ -84,3 +84,13 @@ test('frontend prebuild verifies committed declarations instead of running dfx',
 	assert.equal((pkg.scripts?.prebuild || '').includes('dfx'), false);
 	assert.match(pkg.scripts.prebuild, /check-declarations/);
 });
+
+test('an actor of the committed declarations keeps the root key of the agent it is given', async () => {
+	// Only the portal's clients fetch one, and only on localhost.
+	for (const canister of ['casals_backend', 'realm_installer', 'realm_registry_backend']) {
+		const { createActor } = await import(`../../../declarations/${canister}/index.js`);
+		let fetched = 0;
+		createActor('aaaaa-aa', { agent: { fetchRootKey: async () => void (fetched += 1) } });
+		assert.equal(fetched, 0, canister);
+	}
+});
