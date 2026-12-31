@@ -172,6 +172,11 @@
   "dashboard": {
     "title": "我的仪表板",
     "back_to_realms": "返回领域列表",
+    "invitation_needed": "启动领域需要邀请",
+    "have_code": "我有邀请码",
+    "copy_principal": "复制",
+    "copied": "已复制",
+    "copy_failed": "复制失败",
     "billing_tab": "账单",
     "realms_tab": "我的领域",
     "loading": "加载中...",
@@ -434,6 +439,7 @@
     "label": "子网"
   },
   "alpha_access": {
+    "body": "请告诉我们您想创建什么，我们会尽快回复。获批的申请可获得 50 个免费积分。",
     "request": "申请邀请"
   },
   "signin_screen": {

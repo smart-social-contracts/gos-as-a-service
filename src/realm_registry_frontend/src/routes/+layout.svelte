@@ -97,13 +97,16 @@
   }
 
   .app-shell {
+    box-sizing: border-box;
     min-height: 100vh;
     min-height: 100dvh;
     padding-top: var(--test-mode-banner-height, 0px);
+    background: var(--bg);
     transition: padding-right 0.25s ease;
   }
   .app-shell.full-viewport {
     padding-top: 0;
+    background: none;
   }
   .app-shell.assistant-docked {
     padding-right: var(--assistant-width);

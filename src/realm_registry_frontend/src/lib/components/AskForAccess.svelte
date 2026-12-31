@@ -25,8 +25,8 @@
 
 <style>
   .ask-for-access {
-    border: 1px solid #ddd6fe;
-    background: #f5f4ff;
+    border: 1px solid #e5e5e5;
+    background: #fafafa;
     border-radius: 1rem;
     padding: 1.5rem;
     color: #171717;

@@ -172,6 +172,11 @@
   "dashboard": {
     "title": "La Mia Dashboard",
     "back_to_realms": "Torna ai Reami",
+    "invitation_needed": "Ti serve un invito per lanciare un reame",
+    "have_code": "Ho un codice",
+    "copy_principal": "Copia",
+    "copied": "Copiato",
+    "copy_failed": "Copia non riuscita",
     "billing_tab": "Fatturazione",
     "realms_tab": "I Miei Reami",
     "loading": "Caricamento...",
@@ -434,6 +439,7 @@
     "label": "Subnet"
   },
   "alpha_access": {
+    "body": "Dicci cosa vuoi creare e ti risponderemo presto. Le richieste approvate ricevono 50 crediti gratuiti.",
     "request": "Richiedi un invito"
   },
   "signin_screen": {

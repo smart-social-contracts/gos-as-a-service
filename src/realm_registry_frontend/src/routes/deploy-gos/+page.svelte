@@ -12,7 +12,7 @@
     buildRealmDeploymentManifest as buildManifestSync,
     escapedManifestSize,
   } from '$lib/deployment-manifest-core.js';
-  import AuthControls from '$lib/components/AuthControls.svelte';
+  import SiteHeader from '$lib/components/SiteHeader.svelte';
   import {
     GOS_IMPLEMENTATIONS,
     withEnabledGos,
@@ -864,17 +864,7 @@
   <title>Launch a new realm | Realms</title>
 </svelte:head>
 
-<div class="page-shell">
-  <header class="site-header">
-    <a href="/" class="site-home-link">Home</a>
-    <AuthControls
-      {authLoading}
-      {isLoggedIn}
-      {userPrincipal}
-      onLogin={handleLogin}
-      onLogout={handleLogout}
-    />
-  </header>
+<SiteHeader onLogin={handleLogin} onLogout={handleLogout} />
 
 {#if checkingActivation || authLoading}
   <div class="wizard-container">
@@ -1495,7 +1485,6 @@
 
 </div>
 {/if}
-</div>
 
 <style>
   .assistant-banner {
@@ -1522,31 +1511,6 @@
 
   .invitation-gate a.btn {
     text-decoration: none;
-  }
-
-  .page-shell {
-    min-height: 100vh;
-    background: #FAFAFA;
-  }
-
-  .site-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    max-width: 1200px;
-    margin: 0 auto;
-    padding: 1rem 2rem 0;
-  }
-
-  .site-home-link {
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: #171717;
-    text-decoration: none;
-  }
-
-  .site-home-link:hover {
-    color: #525252;
   }
 
   .invitation-gate {

@@ -178,6 +178,11 @@
   "dashboard": {
     "title": "Mein Dashboard",
     "back_to_realms": "Zurück zu Realms",
+    "invitation_needed": "Sie brauchen eine Einladung, um ein Realm zu starten",
+    "have_code": "Ich habe einen Code",
+    "copy_principal": "Kopieren",
+    "copied": "Kopiert",
+    "copy_failed": "Kopieren fehlgeschlagen",
     "billing_tab": "Abrechnung",
     "realms_tab": "Meine Realms",
     "loading": "Laden...",
