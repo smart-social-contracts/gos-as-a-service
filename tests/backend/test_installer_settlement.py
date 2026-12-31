@@ -337,10 +337,9 @@ def launched_during(installer, operation):
     return refuse
 
 
-@pytest.mark.parametrize("operation", ["role_assign", "frontend_pin"])  # before its last steps, and before it is named
-def test_a_job_that_ends_because_its_realm_has_launched_is_charged_once(installer, operation):
+def test_a_job_that_ends_because_its_realm_has_launched_is_charged_once(installer):
     results = []
-    sim = simulate(installer, realms=1, realm_refuses=launched_during(installer, operation),
+    sim = simulate(installer, realms=1, realm_refuses=launched_during(installer, "frontend_pin"),
                    setup=lambda sim: sim.at(600, retry_as_owner(installer, sim, results)))
 
     job = the_job(installer)
@@ -358,10 +357,10 @@ def test_a_job_that_ends_because_its_realm_has_launched_is_charged_once(installe
 
 
 def then_its_realm_answers(installer, *replies):
-    """The job fails at its founder's role, and from then on its realm answers the ``status`` reads with these."""
+    """The job fails at its infrastructure, and from then on its realm answers the ``status`` reads with these."""
 
     def refuse(call):
-        if call.args[0] == "role_assign":
+        if call.args[0] == "setup_step" and '"infrastructure"' in call.args[1]:
             installer.ic.script["status"] = installer_sim.in_turn(*replies)
             return "no"
 
@@ -385,7 +384,7 @@ def test_a_realm_known_to_have_launched_is_not_asked_again_when_its_job_is_retri
         sim.at(2600, lambda: sim.script.update(status={"Err": "the canister is stopped"}))
         sim.at(2600, retry_as_owner(installer, sim, results))
 
-    sim = simulate(installer, realms=1, realm_refuses=launched_during(installer, "role_assign"),
+    sim = simulate(installer, realms=1, realm_refuses=launched_during(installer, "frontend_pin"),
                    setup=registry_down_until_it_gives_up, run_s=3500)
 
     job = the_job(installer)
@@ -440,3 +439,37 @@ def test_a_failed_job_that_did_not_build_the_realm_is_refunded_whatever_its_stag
 
     assert sim.settlements[the_job(installer).name] == ["failed"]
     assert balance() == STARTING_CREDITS
+
+
+def named_the_founder(sim):
+    """How many times each operation that gives somebody a right in the realm was asked of it, in order."""
+    return [c.args[0] for c in sim.calls if c.args and (c.args[0] == "role_assign" or
+                                                        c.args[0] == "setup_step" and '"founder"' in c.args[1])]
+
+
+@pytest.mark.parametrize("fails_at", ["infrastructure", "frontend_pin", "realm", "register_realm"])
+def test_a_job_that_fails_leaves_a_realm_without_a_founder_and_its_retry_names_them(installer, fails_at):
+    results, trapped = [], {"Err": "IC0503: the canister trapped"}
+
+    def fail_once(sim):
+        if fails_at == "frontend_pin":  # the last step of the deploy task
+            sim.script["list_permitted"] = sim.script["grant_permission"] = trapped
+        elif fails_at == "register_realm":
+            sim.script["register_realm"] = trapped
+        else:
+            sim.script["setup_step"] = lambda call: (
+                installer_sim.refused("no") if f'"step": "{fails_at}"' in call.args[1] else installer_sim.said())
+
+    def failed_and_refunded(sim):
+        assert the_job(installer).status == "failed" and named_the_founder(sim) == []
+        assert balance() == STARTING_CREDITS
+        sim.script.clear()
+
+    sim = simulate(installer, realms=1, before=fail_once, setup=lambda sim: (
+        sim.at(600, lambda: failed_and_refunded(sim)), sim.at(601, retry_as_owner(installer, sim, results))))
+
+    job = the_job(installer)
+    assert "Ok" in results[0] and job.status == "completed"
+    assert named_the_founder(sim) == ["setup_step", "role_assign"]
+    assert sim.settlements[job.name] == ["failed", "retried", "succeeded"]
+    assert balance() == STARTING_CREDITS - DEPLOYMENT_COST

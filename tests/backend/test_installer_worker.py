@@ -214,7 +214,7 @@ def test_a_new_installer_takes_its_configuration_and_arms_its_heartbeat(installe
 
 
 def test_a_realm_whose_step_was_running_when_the_installer_was_upgraded_is_completed(installer):
-    sim = simulate(installer, realms=1, heartbeat_phase_s=600, run_s=125)
+    sim = simulate(installer, realms=1, heartbeat_phase_s=600, run_s=116)
     (job,), (task,) = installer.DeploymentJob.instances(), installer.DeployTask.instances()
     assert (job.status, task.status) == ("extensions", "running")
     assert "running" in [step.status for step in task.steps]

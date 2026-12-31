@@ -245,14 +245,14 @@ EXACT = {"realms-gos", " realms-gos ", "", None, "monad-gos", " monad-gos "}
 def test_what_the_gate_lets_through_the_installer_sets_up_as_a_gos_that_is_on(
     enabled, implementation
 ):
-    """Checked against the installer's own code (bootstrap.setup_entry_kind): only blank or realms-gos gets the
+    """Checked against the installer's own code (bootstrap.uses_realms_bootstrap): only blank or realms-gos gets the
     Realms GOS setup, every other value the Monad GOS enter_setup. So the gate allows only the exact ids, and an odd
     spelling is refused whatever is on."""
     manifest = _manifest(implementation)
     allowed = deployment_gos_error(manifest, enabled) is None
     set_up_as = (
         "realms-gos"
-        if bootstrap.setup_entry_kind(manifest) == "setup_install"
+        if bootstrap.uses_realms_bootstrap(manifest)
         else "monad-gos"
     )
     if allowed:
@@ -266,6 +266,6 @@ def test_what_the_gate_lets_through_the_installer_sets_up_as_a_gos_that_is_on(
 def test_a_manifest_without_a_gos_block_is_realms_gos():
     manifest = {"name": "Quiet Cove"}
     assert deployment_gos(manifest) == "realms-gos"
-    assert bootstrap.setup_entry_kind(manifest) == "setup_install"
+    assert bootstrap.uses_realms_bootstrap(manifest)
     assert deployment_gos_error(manifest, ["realms-gos"]) is None
     assert deployment_gos_error(manifest, ["monad-gos"])

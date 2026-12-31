@@ -20,12 +20,12 @@ from bootstrap import (
     gos_implementation,
     manifest_has_codex_block,
     needs_enter_setup_step,
+    open_registration_payload,
     package_install_call,
     realm_identity_payload,
     realm_reply,
     resolve_founder,
     resolve_legacy_install_lists,
-    setup_entry_kind,
     setup_infrastructure_args,
     setup_infrastructure_payload,
     setup_install_args,
@@ -38,7 +38,7 @@ from bootstrap import (
 from installer_config import InstallerConfig, apply_installer_config
 from installer_sim import empty, in_order, installer_source
 
-REALMS_GOS_STEPS = ["setup_install", "founder_admin", "setup_infrastructure", "grant_frontend_access"]
+REALMS_GOS_STEPS = ["setup_infrastructure", "grant_frontend_access"]
 
 
 @pytest.fixture(autouse=True)
@@ -158,22 +158,6 @@ def test_setup_install_payload_carries_network_test_mode_and_founder():
     }
 
 
-def test_setup_install_args_name_the_registry_that_lists_the_realm_but_not_the_realm_install_step():
-    """The realm keeps its listing in the registry up to date (realms-gos#736), so it is told which one lists it: with
-    ``host_registry``, after the install step, which refuses a field it does not know."""
-    ext_manifest = _ext_manifest_for_job(_bootstrap_manifest(realm_registry_canister_id="realm-registry-id"))
-    args = setup_install_args(ext_manifest, "backend-principal")
-    assert args["registry"] == "realm-registry-id"
-    assert "registry" not in setup_install_payload(args)
-
-
-def test_setup_install_does_not_take_the_file_registry_for_the_realm_registry():
-    """In a deploy task's manifest ``registry_canister_id`` is the file registry."""
-    ext_manifest = {**_ext_manifest_for_job(_bootstrap_manifest()), "registry_canister_id": "file-registry-id",
-                    "realm_registry_canister_id": ""}
-    assert setup_install_args(ext_manifest, "backend-principal")["registry"] == ""
-
-
 def test_the_founder_is_the_manifests_own_or_the_requesting_principal():
     """The portal's II principal founds the realm, not the billing caller. The realm's launch removes the founder
     profile, so the installer assigns the same principal admin."""
@@ -289,8 +273,7 @@ def test_test_flags_become_test_mode_and_test_mode_switches():
         can_test_mode=True,
         test_flags={"test_mode": True, "ii_bypass": True, "skip_terms": False},
     )
-    args, _payload = _infrastructure(_ext_manifest_for_job(manifest))
-    assert realm_test_mode_payload(args["test_flags"]) == {
+    assert realm_test_mode_payload(manifest["test_flags"]) == {
         "step": "realm",
         "test_mode": True,
         "test_flags": {"test_mode_ii_bypass": True, "test_mode_skip_terms": False},
@@ -306,8 +289,6 @@ def test_test_flags_already_prefixed_are_kept():
 def test_no_test_flags_no_test_step():
     assert realm_test_mode_payload({}) == {}
     assert realm_test_mode_payload(None) == {}
-    args, _payload = _infrastructure(_ext_manifest_for_job(_bootstrap_manifest()))
-    assert realm_test_mode_payload(args["test_flags"]) == {}
 
 
 def test_infrastructure_leaves_the_trust_policy_as_the_realm_has_it():
@@ -345,7 +326,14 @@ def test_identity_step_names_the_realm():
 def test_identity_step_leaves_registration_to_the_codex():
     payload = realm_identity_payload({"name": "r", "codex": {"package": "agora"}, "open_registration": True})
     assert "open_registration" not in payload
-    assert realm_identity_payload({"name": "r", "open_registration": True})["open_registration"] is True
+    assert open_registration_payload({"codex": {"package": "agora"}, "open_registration": True}) == {}
+
+
+def test_a_realm_without_a_codex_opens_in_a_step_of_its_own():
+    asked = {"name": "r", "open_registration": True}
+    assert realm_identity_payload(asked)["open_registration"] is False
+    assert open_registration_payload(asked) == {"step": "realm", "open_registration": True}
+    assert open_registration_payload({"name": "r"}) == {}
 
 
 def test_identity_step_does_not_send_codex_parameters():
@@ -435,7 +423,6 @@ def test_monad_gos_skips_realms_bootstrap_steps():
     assert gos_implementation(manifest) == "monad-gos"
     assert uses_monad_gos_bootstrap(manifest)
     assert not uses_realms_bootstrap(manifest)
-    assert setup_entry_kind(manifest) == "enter_setup"
     assert deploy_step_kinds(manifest) == ["enter_setup"]
     assert deploy_step_kinds({**manifest, "extensions": [{"id": "leftover-ext"}]}) == ["enter_setup", "extension"]
 
@@ -479,10 +466,9 @@ def test_enter_setup_candid_is_principal_plus_two_texts():
 
 
 @pytest.mark.parametrize("implementation", ["realms-gos", ""])
-def test_realms_gos_or_no_gos_named_gets_setup_install_and_infrastructure(implementation):
+def test_realms_gos_or_no_gos_named_gets_its_infrastructure(implementation):
     manifest = _bootstrap_manifest(gos={"implementation": implementation})
     assert uses_realms_bootstrap(manifest)
-    assert setup_entry_kind(manifest) == "setup_install"
     assert deploy_step_kinds(manifest) == REALMS_GOS_STEPS
 
 
@@ -510,36 +496,25 @@ def test_no_old_realm_method_is_called(old):
 
 @pytest.mark.parametrize("start,end,order", [
     # A missing founder is refused before the realm is called.
-    ("def _execute_setup_install", "def _execute_setup_infrastructure",
-     ["founder_error(", '_realm_call(backend_id, "setup_step"']),
-    ("def _execute_setup_install", "def _execute_founder_admin",
-     ['_realm_call(backend_id, "setup_step"', "_tell_realm_its_registry("]),
-    # The installer holds every permission: on a launched realm the realm's governance decides who administers.
-    ("def _execute_founder_admin", "def _setup_stage_problem",
-     ["founder_error(", "_setup_stage_problem(backend_id)", '_realm_call(backend_id, "role_assign"']),
+    ("def _hand_over_to_the_founder", "def _setup_stage_problem",
+     ["founder_error(", '_realm_call_tried_again(backend_id, "setup_step"', "_tell_realm_its_registry(",
+      '_realm_call_tried_again(backend_id, "role_assign"', "realm_test_mode_payload(", "open_registration_payload("]),
     ("def _setup_stage_problem", "def _execute_setup_infrastructure",
      ['_realm_call(backend_id, "status", {}, query=True)', '!= "setup"']),
     ("def _build_steps", "def _next_pending",
-     ["kind=kind, label=kind", 'kind="founder_admin"', 'kind="setup_infrastructure"']),
-    # Canisters first (a failure fails the step), then test flags.
-    (*INFRASTRUCTURE, ["setup_infrastructure_payload(args)", "realm_test_mode_payload("]),
+     ['kind="enter_setup"', 'kind="setup_infrastructure"']),
     # A nameless realm cannot launch; tokens and branding stay warnings.
     ("def schedule_registration", "def _count_expected_steps",
      ["uses_realms_bootstrap(manifest)", "realm_identity_payload(", "setup_step realm (name) failed",
-      "registry.register_realm("]),
+      "registry.register_realm(", "claim_slug", "_hand_over_to_the_founder(", '"completed"']),
 ])
 def test_a_step_does_its_work_in_order(start, end, order):
     assert in_order(installer_source(start, end), *order)
 
 
 def test_the_realms_refusal_of_its_registry_is_not_fatal():
-    tell = installer_source("def _tell_realm_its_registry", "def _execute_setup_install")
+    tell = installer_source("def _tell_realm_its_registry", "def _hand_over_to_the_founder")
     assert '"host_registry"' in tell and "(non-fatal)" in tell and "except Exception" in tell
-
-
-def test_founder_admin_step_is_counted():
-    count = installer_source("def _count_expected_steps", "def _build_steps")
-    assert "count += 2 if uses_realms_bootstrap(manifest) else 1" in count
 
 
 def test_package_step_never_asks_the_file_registry_for_a_latest_version():

@@ -129,15 +129,12 @@ def realm_network(manifest: dict) -> str:
 
 
 def setup_install_args(manifest: dict, backend_id: str) -> dict:
-    """Args for the setup_install deploy step: the facts the realm takes once, from the installer."""
+    """The facts the realm takes once, from the installer."""
     return {
         "backend_canister_id": backend_id,
         "founder": resolve_founder(manifest),
         "network": realm_network(manifest),
         "can_test_mode": bool(manifest.get("can_test_mode")),
-        # Not _resolve_realm_registry_canister_id: its fallback, ``registry_canister_id``, is the file registry in a deploy
-        # task's manifest, and the realm would publish its listing to a canister that has no listings.
-        "registry": (manifest.get("realm_registry_canister_id") or "").strip(),
     }
 
 
@@ -173,7 +170,7 @@ def setup_install_payload(args: dict) -> dict:
 
 
 def founder_admin_args(manifest: dict, backend_id: str) -> dict:
-    """Args for the founder_admin deploy step."""
+    """Who becomes the realm's administrator."""
     return {"backend_canister_id": backend_id, "founder": resolve_founder(manifest)}
 
 
@@ -193,7 +190,6 @@ def setup_infrastructure_args(manifest: dict, backend_id: str, frontend_id: str)
         "baton_canister_id": (manifest.get("baton_canister_id") or "").strip(),
         "conductor_canister_id": (manifest.get("conductor_canister_id") or "").strip(),
         "casals_stand": (manifest.get("casals_stand") or "").strip(),
-        "test_flags": manifest.get("test_flags") or {},
     }
 
 
@@ -314,7 +310,8 @@ def realm_identity_payload(realm_info: dict) -> dict:
 
     The name is the installer's to set: the wizard never asks for it and the
     realm will not launch without one. ``open_registration`` is left to the
-    codex when there is one, which decides its onboarding itself.
+    codex when there is one, which decides its onboarding itself; without one
+    the realm opens only once it has its founder (``open_registration_payload``).
     """
     payload = {
         "step": "realm",
@@ -323,8 +320,14 @@ def realm_identity_payload(realm_info: dict) -> dict:
         "welcome_message": realm_info.get("welcome_message", ""),
     }
     if not realm_info.get("codex"):
-        payload["open_registration"] = bool(realm_info.get("open_registration", False))
+        payload["open_registration"] = False
     return payload
+
+
+def open_registration_payload(realm_info: dict) -> dict:
+    """``setup_step`` realm that lets anyone join, or {} when the manifest does not ask for it or names a codex."""
+    wanted = realm_info.get("open_registration") and not realm_info.get("codex")
+    return {"step": "realm", "open_registration": True} if wanted else {}
 
 
 def is_unlisted(realm_info: dict) -> bool:
@@ -484,17 +487,15 @@ def build_enter_setup_candid(creator: str, registry_id: str, environment: str) -
 
 
 def needs_enter_setup_step(manifest: dict, backend_id: str = "") -> bool:
-    """True when the deploy includes a backend (or will deploy both canisters)."""
+    """True when the deploy includes a Monad GOS backend (or will deploy both canisters). A Realms GOS realm is set up
+    by the installer, and learns its founder last (main._hand_over_to_the_founder)."""
+    if uses_realms_bootstrap(manifest):
+        return False
     backend = (backend_id or manifest.get("target_canister_id") or "").strip()
     if backend:
         return True
     deploy_scope = (manifest.get("deploy_scope") or "both").strip()
     return deploy_scope == "both"
-
-
-def setup_entry_kind(manifest: dict) -> str:
-    """The first bootstrap step: ``setup_install`` on Realms GOS, ``enter_setup`` on Monad GOS."""
-    return "setup_install" if uses_realms_bootstrap(manifest) else "enter_setup"
 
 
 def deploy_step_kinds(manifest: dict) -> list[str]:
@@ -503,9 +504,7 @@ def deploy_step_kinds(manifest: dict) -> list[str]:
     frontend_id = manifest.get("frontend_canister_id", "")
     backend_id = manifest.get("target_canister_id", "")
     if needs_enter_setup_step(manifest, backend_id):
-        kinds.append(setup_entry_kind(manifest))
-        if uses_realms_bootstrap(manifest):
-            kinds.append("founder_admin")
+        kinds.append("enter_setup")
     if uses_realms_bootstrap(manifest) and frontend_id and backend_id:
         kinds.extend(["setup_infrastructure", "grant_frontend_access"])
 
