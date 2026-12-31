@@ -1316,7 +1316,6 @@
     border-bottom: 2px solid transparent;
     background: none;
     color: #525252;
-    font-family: inherit;
     font-size: 0.875rem;
     font-weight: 500;
     white-space: nowrap;
@@ -1342,11 +1341,6 @@
     border: 1px solid var(--border);
     border-radius: 0.875rem;
     background: var(--surface);
-  }
-
-  .dashboard-page :global(button),
-  .dashboard-page :global(input) {
-    font-family: inherit;
   }
 
   /* Credits Section */

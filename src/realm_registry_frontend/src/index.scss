@@ -5,6 +5,13 @@ body {
   font-size: 1.5rem;
 }
 
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 img {
   max-width: 50vw;
   max-height: 25vw;
