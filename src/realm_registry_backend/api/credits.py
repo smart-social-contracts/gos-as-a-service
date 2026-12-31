@@ -96,11 +96,17 @@ def get_user_credits(principal_id: str) -> dict:
 
 def add_user_credits(principal_id: str, amount: int,
                      stripe_session_id: str = "", description: str = "Credit top-up") -> dict:
+    """Add ``amount`` credits. A ``stripe_session_id`` counts once for the account: sent again, it is answered as done,
+    with the account as it is."""
     if amount <= 0:
         return {"success": False, "error": "Amount must be positive"}
     if amount > 1000:
         return {"success": False, "error": "Amount cannot exceed 1000"}
     try:
+        if stripe_session_id and any(tx["stripe_session_id"] == stripe_session_id
+                                     for tx in get_user_transactions(principal_id, 10**9)["transactions"]):
+            logger.info(f"the top-up {stripe_session_id} was added before")
+            return {**get_user_credits(principal_id), "idempotent": True}
         uc = UserCredits["principal_id", principal_id]
         if uc:
             uc.balance = (uc.balance or 0) + amount

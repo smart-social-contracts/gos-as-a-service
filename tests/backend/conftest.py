@@ -25,7 +25,7 @@ def registry():
     from api import credits
 
     history = credits._history
-    with mock.patch.object(Database, "init"):
+    with mock.patch.object(Database, "init") as module.database_init:
         spec.loader.exec_module(module)
     credits.init_history(history)
     return module

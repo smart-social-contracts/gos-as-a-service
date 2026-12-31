@@ -529,7 +529,6 @@ export interface _SERVICE {
   'delete_deployment_job' : ActorMethod<[string], ResultJobCancel>,
   'destroy_realm_job' : ActorMethod<[string], ResultJobCancel>,
   'enqueue_deployment' : ActorMethod<[string], ResultEnqueue>,
-  'finalize_deployment' : ActorMethod<[string], ResultJobCancel>,
   'get_canister_logs' : ActorMethod<
     [[] | [bigint], [] | [bigint], [] | [string], [] | [string]],
     Array<PublicLogEntry>

@@ -192,7 +192,8 @@ def test_the_snapshot_goes_once_the_registry_has_settled_the_deployment(installe
     for field, value in spoil.items():
         setattr(worker.job, field, value)
     worker.sim.script["deployment_succeeded"] = installer_sim.said(success=True)
-    assert "Ok" in installer.finalize_deployment(worker.job.name)
+    worker.job.status = "completed"
+    installer.schedule_registry_settlement(worker.job.name, success=True)
     worker.settle()
     assert worker.job.settlement_notified == 1
     assert worker.sent("delete_canister_snapshot") == deleted

@@ -7,7 +7,7 @@ import pytest
 import _cdk as basilisk
 
 from installer_sim import MemoryMap, empty
-from api import listings
+from api import activity_poll, listings
 from api.listings import (
     get_listing_details,
     list_listings,
@@ -390,6 +390,19 @@ def _register_by_installer(realm_id, name, unlisted):
     mock_ic.caller.return_value = INSTALLER
     result = register_realm_by_caller(name, "https://example.org", realm_id_override=realm_id, unlisted=unlisted)
     assert result["success"], result
+
+
+def test_a_realm_the_installer_registers_is_in_the_feed_however_many_register_themselves(monkeypatch):
+    def watched():
+        return {realm_id for realm_id, _reads in activity_poll.due_batch(2**40, 10)}
+
+    monkeypatch.setattr(activity_poll, "WATCHED_MAX", 0)
+    mock_ic.caller.return_value = OTHER_REALM
+    assert register_realm_by_caller("Harbour Town", "https://example.org")["success"]
+    _register_by_installer(REALM, "Quiet Cove", unlisted=None)
+    assert watched() == {REALM}
+    _register_by_installer(OTHER_REALM, "Harbour Town", unlisted=None)  # it had registered itself before
+    assert watched() == {REALM, OTHER_REALM}
 
 
 def _listed_ids():

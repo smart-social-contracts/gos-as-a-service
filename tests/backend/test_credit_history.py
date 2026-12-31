@@ -132,7 +132,7 @@ def test_rows_an_older_release_wrote_while_it_ran_again_are_taken_in(fresh_histo
     assert _descriptions(ALICE) == ["old 7", "new release"]
 
 
-def test_credits_go_only_to_a_principal_that_can_sign_in(registry, fresh_history):
+def test_credits_go_only_to_a_principal_that_can_sign_in_and_once_for_each_payment(registry, fresh_history):
     billing = basilisk.Principal(bytes=b"\x07" * 29).to_str()
     account = basilisk.Principal(bytes=b"\x02" * 29).to_str()
     apply_env_config({"billing_service_principal": billing})
@@ -143,6 +143,13 @@ def test_credits_go_only_to_a_principal_that_can_sign_in(registry, fresh_history
             assert "Err" in registry.add_credits(not_an_account, 5, "", "Credit top-up")
             assert UserCredits["principal_id", not_an_account] is None
         assert "Ok" in registry.add_credits(account, 5, "", "Credit top-up")
+        first = registry.add_credits(account, 5, "cs_1", "Credit top-up")
+        assert first["Ok"]["balance"] == 10
+        assert registry.add_credits(account, 5, "cs_1", "Credit top-up") == first  # sent again: done already
+        assert registry.add_credits(account, 5, "cs_2", "Credit top-up")["Ok"]["balance"] == 15
+        assert registry.add_credits(account, 5, "cs_1", "Credit top-up")["Ok"]["balance"] == 15
+        assert registry.add_credits(account, 5, "", "Credit top-up")["Ok"]["total_purchased"] == 20
+        assert len(get_user_transactions(account)["transactions"]) == 4
     finally:
         apply_env_config({"billing_service_principal": ""})
 

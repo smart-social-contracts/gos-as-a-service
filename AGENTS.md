@@ -112,7 +112,7 @@ Deployment billing uses a hold → capture/release pattern in `src/realm_registr
 
 | Function | Who calls | Effect |
 |---|---|---|
-| `add_user_credits(principal, amount, …)` | The billing service (`add_credits`, its Stripe webhook) | Increases balance (max 1000 per top-up) |
+| `add_user_credits(principal, amount, …)` | The billing service (`add_credits`, its Stripe webhook) | Increases balance (max 1000 per top-up), once for each `stripe_session_id`: a repeated one is answered as done |
 | `deduct_user_credits(principal, amount, …)` | The billing service (`deduct_credits`) | Direct spend (non-deploy) |
 | `create_deployment_hold(principal, job_id, amount)` | Registry (`request_deployment`) | Deducts from balance, creates `DeploymentCreditHold` with status `held` |
 | `capture_deployment_hold(job_id)` | Registry (`deployment_succeeded`) | Marks hold `captured`, adds to `total_spent` |
@@ -143,7 +143,7 @@ Federation slugs map realms to portal URLs (`/r/{slug}`). Logic lives in `src/re
 - Normalizes slug (lowercase, alphanumeric + hyphens, max 48 chars).
 - Rejects reserved slugs (`www`, `api`, `registry`, `create-realm`, …).
 - Requires the realm to already exist in `RealmRecord` (installer calls this after `register_realm`).
-- Caller must be the realm, the configured installer or a controller. A new slug is created only by the installer (once per realm) or a controller, so a self-registered realm cannot squat the slug of a pending deployment; a realm may only update a slug it holds. Changing the `frontend_canister_id` of an existing slug is for the realm or a controller only: the portal iframes it and delegates the visitor's login to it.
+- Caller must be the realm, the configured installer or a controller. A new slug is created only by the installer (once per realm) or a controller, so a self-registered realm cannot squat the slug of a pending deployment; a realm may only update a slug it holds. Changing the `frontend_canister_id` of an existing slug is for the realm or a controller only: the portal iframes it and delegates the visitor's login to it. `portal_base_url` and `pretty_hostname` are taken from the installer or a controller only; for a realm, the registry's own portal is used.
 - Stores metadata on `SlugRecord`:
 
 | Field | Default (Realms GOS) | Purpose |
@@ -235,7 +235,7 @@ name, department name or time of day; keep it so, since anyone can read the feed
 the feed's log lines. Keep them one line a day too: an entry for each realm would let one caller fill the feed.
 Because `list_realms` and `list_listings` leave unlisted realms out, ops tools that need every realm do not see them
 either: realms-gos `scripts/cycleops/generate_csv.py` (the CycleOps CSV) and the platform dashboard's
-`realms/[realmId]` page both read `list_realms`.
+`realms/[realmId]` page both read `list_realms`. Its answer is a page of the newest 500: such a tool pages to see more.
 
 **Settlement callbacks** (installer → registry, accepted only from the configured `installer_id`):
 
@@ -360,10 +360,10 @@ icp canister call <realm-registry-backend> __shell__ \
   -n ic --identity <controller identity>
 ```
 
-List realms quickly:
+List realms quickly, the newest 500 (`(opt "<last id>")` gives the next page):
 
 ```bash
-icp canister call <realm-registry-backend> list_realms '()' \
+icp canister call <realm-registry-backend> list_realms '(null)' \
   --query -n ic
 ```
 

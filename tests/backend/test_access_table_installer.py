@@ -189,7 +189,6 @@ CALLS = {
     "get_deployment_manifest": ("<completed>",),
     "list_deployment_jobs": (None, None),
     "cancel_deployment": ("<pending>",),
-    "finalize_deployment": ("<completed>",),
     "delete_deployment_job": ("<failed>",),
     "list_abandoned_stands": (),
     "destroy_realm_job": ("<completed>",),
@@ -284,7 +283,6 @@ ERRORS = [
     ("take_pre_upgrade_snapshot", {**NO_JOB, **REALM_CANISTERS}, "unknown job_id: job_none"),
     ("take_pre_upgrade_snapshot", {**FAILED, **REALM_CANISTERS}, "job in 'failed', expected 'pending'"),
     ("cancel_deployment", "job_none", "unknown job_id: job_none"),
-    ("finalize_deployment", "job_none", "unknown job_id: job_none"),
     ("destroy_realm_job", "<failed>", "cannot destroy job with status 'failed'"),
     ("report_deployment_failure", {}, "job_id required"),
     ("report_deployment_failure", NO_JOB, "unknown: job_none"),
@@ -365,6 +363,7 @@ def test_the_jobs_are_listed_newest_first_a_page_at_a_time(world):
 
     assert listed() == listed(-1, 500) == newest_first
     assert listed(1, 1) == newest_first[1:]
+    assert listed(0, -2) == newest_first[:1]  # a page holds from 1 to 50 jobs
 
 
 def test_a_pending_job_is_given_with_its_manifest(world):

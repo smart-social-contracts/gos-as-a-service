@@ -156,7 +156,7 @@ service : (text) -> {
   "status" : () -> (GetStatusResult) query;
   "http_request" : (HttpRequest) -> (HttpResponseIncoming) query;
   "http_request_update" : (HttpRequest) -> (HttpResponseIncoming);
-  "list_realms" : () -> (vec RealmRecord) query;
+  "list_realms" : (opt text) -> (vec RealmRecord) query;
   "register_realm" : (text, text, text, text, text) -> (AddRealmResult);
   "get_realm" : (text) -> (GetRealmResult) query;
   "remove_realm" : (text) -> (AddRealmResult);

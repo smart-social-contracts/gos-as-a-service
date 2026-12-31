@@ -28,3 +28,7 @@ def test_shell_is_the_only_built_in_feature(canister):
 @pytest.mark.parametrize("canister", CANISTERS)
 def test_the_candid_interface_has_no_browse_method(canister):
     assert "__browse__" not in (SRC / canister / f"{canister}.did").read_text()
+
+
+def test_the_registry_keeps_no_second_copy_of_what_it_writes(registry):
+    assert registry.database_init.call_args.kwargs["audit_enabled"] is False

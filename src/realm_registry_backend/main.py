@@ -386,7 +386,7 @@ class HttpResponseIncoming(Record):
 # ── Storage ────────────────────────────────────────────────────────────
 
 storage = StableBTreeMap[str, str](memory_id=1, max_key_size=200, max_value_size=2000)
-Database.init(db_storage=storage, audit_enabled=True)
+Database.init(db_storage=storage, audit_enabled=False)
 listing_details = StableBTreeMap[str, str](memory_id=2, max_key_size=64, max_value_size=400_000)
 init_listing_details(listing_details)
 # The activity poller's due times (one short row per realm) and the realm answers it keeps (api.activity_poll).
@@ -549,9 +549,11 @@ def http_request_update(req: HttpRequest) -> HttpResponseIncoming:
     return version_http_response(req)
 
 @query
-def list_realms() -> Vec[RealmRecord]:
+def list_realms(after: Opt[text] = None) -> Vec[RealmRecord]:
+    """At most 500 listed realms, newest first. ``after``, the id of the last one received, gives the next page; an
+    empty page is the end, or that realm is gone: start again."""
     try:
-        return [_realm_record(r) for r in list_registered_realms()]
+        return [_realm_record(r) for r in list_registered_realms(after or "")]
     except Exception:
         return []
 

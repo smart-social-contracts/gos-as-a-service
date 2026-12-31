@@ -143,6 +143,8 @@ def claim_slug_by_caller(
     ):
         return {"success": False, "error": f"Only the realm or a controller may change the frontend of '{normalized}'"}
 
+    if not is_installer(caller) and not is_controller:
+        portal_base_url = pretty_hostname = ""  # a realm is reached at the registry's own portal
     portal_base = _portal_base_url(portal_base_url)
     if not portal_base:
         return {"success": False, "error": "portal_url is not configured on this registry (configure it from casals.json)"}

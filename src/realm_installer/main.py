@@ -2678,9 +2678,7 @@ def list_deployment_jobs(offset: Opt[nat32] = None, limit: Opt[nat32] = None) ->
         caller = str(ic.caller())
         is_admin = ic.is_controller(ic.caller())
         off = int(offset or 0) if offset is not None else 0
-        page_size = int(limit or _LIST_JOBS_MAX) if limit is not None else _LIST_JOBS_MAX
-        if page_size > _LIST_JOBS_MAX:
-            page_size = _LIST_JOBS_MAX
+        page_size = max(1, min(int(limit or _LIST_JOBS_MAX), _LIST_JOBS_MAX))
         if off < 0:
             off = 0
 
@@ -2749,34 +2747,6 @@ def list_abandoned_stands() -> text:
     rows.sort(key=lambda r: r["deleted_at"] or r["failed_at"], reverse=True)
     return json.dumps({"success": True, "stands": rows})
 
-
-@update
-def finalize_deployment(job_id: text) -> ResultJobCancel:
-    """Controller-only: mark a job completed and clear residual step errors.
-
-    Use when the realm is already registered (slug claimed) but the job is
-    stuck in ``registering`` or ``completed`` with an error string — the
-    portal treats any error as unfinished.
-    """
-    try:
-        if not ic.is_controller(ic.caller()):
-            return ResultJobCancel(Err=ie("unauthorized: controller only"))
-        list(DeploymentJob.instances())
-        job = DeploymentJob["name", job_id]
-        if job is None:
-            return ResultJobCancel(Err=ie(f"unknown job_id: {job_id}"))
-        prev = job.status or "pending"
-        job.status = "completed"
-        job.error = ""
-        if not int(job.completed_at or 0):
-            job.completed_at = now_s()
-        schedule_registry_settlement(job_id, success=True)
-        jlog(job_id).info(f"finalized by controller (was {prev})")
-        return ResultJobCancel(Ok=JobStatusAck(
-            job_id=job_id, prev_status=prev, status="completed", noop=prev == "completed",
-        ))
-    except Exception as e:
-        return ResultJobCancel(Err=ie(str(e)))
 
 @update
 def delete_deployment_job(job_id: text) -> ResultJobCancel:

@@ -10,11 +10,21 @@ from ic_python_logging import get_logger
 logger = get_logger("registry")
 
 
-def list_registered_realms() -> list:
-    """Every listed realm, newest first: an unlisted one is left out (``RealmRecord.unlisted``)."""
+REALMS_PAGE = 500  # a row is at most 2,000 bytes (main.py), so a page fits one reply
+
+
+def list_registered_realms(after: str = "") -> list:
+    """A page of the listed realms, newest first: the newest ones, or those registered before the realm ``after``. An
+    unlisted one is left out (``RealmRecord.unlisted``). Empty when there are no more, or no realm ``after``."""
     try:
-        realms = [r.to_dict() for r in RealmRecord.instances() if not r.unlisted]
-        realms.sort(key=lambda r: r.get("created_at", 0), reverse=True)
+        last = RealmRecord["id", after] if after else None
+        row = int(last._id) - 1 if last else 0 if after else RealmRecord.max_id()
+        realms = []
+        while row > 0 and len(realms) < REALMS_PAGE:
+            realm = RealmRecord.load(str(row))
+            if realm and not realm.unlisted:
+                realms.append(realm.to_dict())
+            row -= 1
         return realms
     except Exception as e:
         logger.error(f"Error listing realms: {e}")
@@ -102,6 +112,8 @@ def register_realm_by_caller(
                 was = activity.standing(existing)
                 existing.unlisted = bool(unlisted)
                 activity_poll.listing_changed(existing, was, int(ic.time() / 1_000_000_000))
+            if realm_id != caller:
+                activity_poll.watch(realm_id, int(ic.time() / 1_000_000_000), not existing.unlisted, deployed=True)
             return {"success": True, "message": f"Realm '{realm_id}' updated"}
 
         record = RealmRecord(
@@ -113,7 +125,7 @@ def register_realm_by_caller(
             listing_status="setup",
             unlisted=bool(unlisted),
         )
-        activity_poll.listing_changed(record, None, int(ic.time() / 1_000_000_000))
+        activity_poll.listing_changed(record, None, int(ic.time() / 1_000_000_000), deployed=realm_id != caller)
         return {"success": True, "message": f"Realm '{realm_id}' registered"}
     except Exception as e:
         logger.error(f"Error registering realm {realm_id}: {e}")
