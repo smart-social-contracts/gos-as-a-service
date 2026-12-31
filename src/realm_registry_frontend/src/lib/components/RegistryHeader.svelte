@@ -4,11 +4,8 @@
   import { supportedLocales, setLocale } from '$lib/i18n';
   import { requestRegistryTour } from '$lib/registry-tour.js';
   import { architectureHref } from '$lib/architecture-link.js';
-  import { authSession } from '$lib/stores/authSession.js';
+  import AccountMenu from './AccountMenu.svelte';
 
-  export let isLoggedIn = false;
-  export let userPrincipal = null;
-  export let authLoading = false;
   export let casalsUrl = '';
   /** Whether the Activity panel (ActivityPanel.svelte) is open; its button asks the page with `toggleActivity`. */
   export let activityOpen = false;
@@ -21,37 +18,15 @@
 
   let showHub = false;
   let showLanguagePicker = false;
-  let showAuthMenu = false;
-  let avatarFailed = false;
-
-  $: effectiveLoggedIn = $authSession.isLoggedIn || isLoggedIn;
-  $: effectivePrincipal = $authSession.principal ?? userPrincipal;
-  $: effectiveAuthLoading = $authSession.loading || authLoading;
-  $: principalText = effectivePrincipal?.toText?.() || '';
-  $: principalShort = principalText
-    ? `${principalText.slice(0, 5)}…${principalText.slice(-3)}`
-    : '';
-  $: avatarUrl = principalText
-    ? `https://api.dicebear.com/9.x/glass/svg?seed=${encodeURIComponent(principalText)}`
-    : '';
-
-  $: if (principalText) {
-    avatarFailed = false;
-  }
 
   function closePopovers() {
     showHub = false;
     showLanguagePicker = false;
-    showAuthMenu = false;
   }
 
   function toggleHub() {
     showHub = !showHub;
-    if (showHub) {
-      showAuthMenu = false;
-    } else {
-      showLanguagePicker = false;
-    }
+    if (!showHub) showLanguagePicker = false;
   }
 
   function toggleActivity() {
@@ -65,13 +40,13 @@
   }
 
   function onDocClick(e) {
-    const keepOpen = e.target?.closest?.('.registry-header');
+    const keepOpen = e.target?.closest?.('.logo-hub');
     if (!keepOpen) closePopovers();
   }
 
   function onDocKeydown(e) {
     if (e.key !== 'Escape') return;
-    if (!showHub && !showAuthMenu) return;
+    if (!showHub) return;
     e.preventDefault();
     closePopovers();
   }
@@ -258,92 +233,7 @@
   </div>
 
   <div class="header-zone header-right">
-    <div class="auth-item">
-      {#if effectiveAuthLoading}
-        <div class="corner-btn corner-loading" aria-hidden="true"></div>
-      {:else}
-        <button
-          type="button"
-          class="corner-btn auth-btn"
-          class:auth-btn-avatar={effectiveLoggedIn}
-          class:active={showAuthMenu}
-          on:click|stopPropagation={() => {
-            showAuthMenu = !showAuthMenu;
-            if (showAuthMenu) {
-              showHub = false;
-              showLanguagePicker = false;
-            }
-          }}
-          title={effectiveLoggedIn ? principalText || $_('auth.account') : $_('auth.login')}
-          aria-label={effectiveLoggedIn ? $_('auth.account') : $_('auth.login')}
-          aria-expanded={showAuthMenu}
-        >
-          {#if effectiveLoggedIn}
-            {#if avatarUrl && !avatarFailed}
-              <img
-                src={avatarUrl}
-                alt=""
-                class="auth-avatar"
-                width="40"
-                height="40"
-                on:error={() => (avatarFailed = true)}
-              />
-            {:else}
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                <circle cx="12" cy="7" r="4"></circle>
-              </svg>
-            {/if}
-          {:else}
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-              <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-          {/if}
-        </button>
-
-        {#if showAuthMenu}
-          <div class="auth-menu" role="menu" on:mousedown|stopPropagation>
-            {#if effectiveLoggedIn}
-              {#if principalShort}
-                <div class="menu-meta" title={principalText}>{$_('auth.signed_in')}: {principalShort}</div>
-              {/if}
-              <a
-                href="/my-dashboard"
-                class="menu-option"
-                role="menuitem"
-                on:click={() => (showAuthMenu = false)}
-              >
-                {$_('dashboard.title')}
-              </a>
-              <button
-                type="button"
-                class="menu-option menu-option-danger"
-                role="menuitem"
-                on:click={() => {
-                  showAuthMenu = false;
-                  dispatch('logout');
-                }}
-              >
-                {$_('auth.logout')}
-              </button>
-            {:else}
-              <button
-                type="button"
-                class="menu-option menu-option-primary"
-                role="menuitem"
-                on:click={() => {
-                  showAuthMenu = false;
-                  dispatch('login');
-                }}
-              >
-                {$_('auth.sign_in_ii')}
-              </button>
-            {/if}
-          </div>
-        {/if}
-      {/if}
-    </div>
+    <AccountMenu on:login on:logout />
   </div>
 </header>
 
@@ -374,7 +264,7 @@
     max-width: min(92vw, 360px);
   }
 
-  .corner-btn {
+  .registry-header :global(.corner-btn) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -401,12 +291,12 @@
     flex-shrink: 0;
   }
 
-  .corner-btn :global(svg) {
+  .registry-header :global(.corner-btn svg) {
     width: 24px;
     height: 24px;
   }
 
-  .corner-btn:hover {
+  .registry-header :global(.corner-btn:hover) {
     background: rgba(255, 255, 255, 0.52);
     transform: scale(1.03);
     box-shadow:
@@ -414,7 +304,7 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.75);
   }
 
-  .corner-btn.active {
+  .registry-header :global(.corner-btn.active) {
     background: rgba(255, 255, 255, 0.58);
     color: #0a0a0a;
     box-shadow:
@@ -552,103 +442,6 @@
     color: #fafafa;
   }
 
-  .auth-btn {
-    position: relative;
-  }
-
-  .auth-btn-avatar {
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-
-  .auth-btn-avatar:hover,
-  .auth-btn-avatar.active {
-    background: transparent;
-    transform: scale(1.05);
-    box-shadow: none;
-  }
-
-  .auth-avatar {
-    display: block;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    object-fit: cover;
-    pointer-events: none;
-  }
-
-  .auth-menu {
-    position: absolute;
-    top: calc(100% + 0.5rem);
-    right: 0;
-    z-index: 230;
-    min-width: 220px;
-    padding: 0.4rem;
-    background: rgba(255, 255, 255, 0.36);
-    border: 1px solid rgba(255, 255, 255, 0.42);
-    border-radius: 14px;
-    box-shadow:
-      0 14px 36px rgba(0, 0, 0, 0.1),
-      inset 0 1px 0 rgba(255, 255, 255, 0.55);
-    backdrop-filter: blur(20px) saturate(1.35);
-    animation: hub-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .menu-meta {
-    padding: 0.4rem 0.65rem 0.3rem;
-    font-size: 0.6875rem;
-    color: rgba(38, 38, 38, 0.65);
-    font-family: ui-monospace, monospace;
-    word-break: break-all;
-  }
-
-  .menu-option {
-    display: block;
-    width: 100%;
-    padding: 0.55rem 0.65rem;
-    border: none;
-    border-radius: 10px;
-    background: transparent;
-    text-align: left;
-    font-size: 0.8125rem;
-    font-family: inherit;
-    color: #171717;
-    text-decoration: none;
-    cursor: pointer;
-    transition: background 0.15s ease;
-  }
-
-  .menu-option:hover {
-    background: rgba(255, 255, 255, 0.38);
-  }
-
-  .menu-option-primary {
-    font-weight: 600;
-  }
-
-  .menu-option-danger {
-    color: #b91c1c;
-  }
-
-  .corner-loading {
-    opacity: 0.55;
-    animation: pulse 1.2s ease-in-out infinite;
-    pointer-events: none;
-  }
-
-  @keyframes pulse {
-    0%,
-    100% {
-      opacity: 0.4;
-    }
-    50% {
-      opacity: 0.85;
-    }
-  }
-
   @media (max-width: 767px) {
     .logo-hub {
       max-width: none;
@@ -679,7 +472,7 @@
   }
 
   @media (max-width: 900px) {
-    .corner-btn {
+    .registry-header :global(.corner-btn) {
       width: 56px;
       height: 56px;
     }
@@ -690,12 +483,12 @@
       padding: 0.75rem;
     }
 
-    .corner-btn {
+    .registry-header :global(.corner-btn) {
       width: 44px;
       height: 44px;
     }
 
-    .corner-btn :global(svg) {
+    .registry-header :global(.corner-btn svg) {
       width: 20px;
       height: 20px;
     }

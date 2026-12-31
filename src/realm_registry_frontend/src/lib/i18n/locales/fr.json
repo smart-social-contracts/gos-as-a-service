@@ -172,6 +172,8 @@
   "dashboard": {
     "title": "Mon Tableau de Bord",
     "back_to_realms": "Retour aux Royaumes",
+    "invitation_needed": "Il vous faut une invitation pour lancer un royaume",
+    "have_code": "J’ai un code",
     "billing_tab": "Facturation",
     "realms_tab": "Mes Royaumes",
     "loading": "Chargement...",
@@ -434,6 +436,7 @@
     "label": "Sous-réseau"
   },
   "alpha_access": {
+    "body": "Dites-nous ce que vous voulez créer, nous répondrons bientôt. Les demandes approuvées reçoivent 50 crédits gratuits.",
     "request": "Demander une invitation"
   },
   "signin_screen": {

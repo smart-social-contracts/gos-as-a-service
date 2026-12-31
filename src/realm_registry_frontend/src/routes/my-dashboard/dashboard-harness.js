@@ -20,7 +20,7 @@ export const PORTAL = 'https://staging.gos.earth';
 /** What the page imports in place of the canisters, the session and SvelteKit. */
 const mockModules = {
   '$app/environment': 'export const browser = true; export const building = false; export const dev = false;',
-  '$app/navigation': 'export async function goto() {}',
+  '$app/navigation': 'export async function goto(path) { globalThis.dashboardMock.visited.push(path); }',
   '$app/stores': 'export const page = globalThis.dashboardMock.page;',
   'svelte-i18n': `
     import { readable, writable } from 'svelte/store';
@@ -33,7 +33,8 @@ const mockModules = {
     export async function isAuthenticated() { return true; }
     export async function getPrincipal() { return { toText: () => '${PRINCIPAL}' }; }
     export async function getIdentity() { return globalThis.dashboardMock.identity; }
-    export async function login() {}`,
+    export async function login() {}
+    export async function logout() { globalThis.dashboardMock.visited.push('logout'); }`,
   '$lib/read-state-proof.js': `
     export async function proveChallenge(_, url) {
       const { origin, searchParams } = new URL(url);
@@ -111,8 +112,9 @@ export const mountDashboard = async (t, { query = '', ...mock }) => (await mount
 
 /**
  * The page at `address`, or the `component` of src/lib there; `call(method, args)` answers the registry's calls.
- * @returns {Promise<{ window: Window, visit: (address: string) => void, load: (file: string) => Promise<any> }>} the
- *   page's window, what a link to another address of the same page does, and a module as the page has it.
+ * @returns {Promise<{ window: Window, visit: (address: string) => void, load: (file: string) => Promise<any>,
+ *   visited: string[] }>} the page's window, what a link to another address of the same page does, a module as the page
+ *   has it, and where the page went (`logout` for signing out).
  */
 export async function mountPage(t, address, { jobs = [], call, identity = null, component = '' }) {
   const at = (to) => ({ url: new URL(to, PORTAL), params: {} });
@@ -125,7 +127,8 @@ export async function mountPage(t, address, { jobs = [], call, identity = null, 
   }
   const quiet = { error: console.error, warn: console.warn };
   console.error = console.warn = () => {};
-  globalThis.dashboardMock = { jobs, call, identity, page: current };
+  const visited = [];
+  globalThis.dashboardMock = { jobs, call, identity, page: current, visited };
 
   const server = await createServer({
     configFile: false,
@@ -153,7 +156,10 @@ export async function mountPage(t, address, { jobs = [], call, identity = null, 
   });
 
   const load = (file) => server.ssrLoadModule(file);
+  // As the layout does before it draws a page.
+  const { setAuthSession } = await load('/src/lib/stores/authSession.js');
+  setAuthSession({ loading: false, isLoggedIn: true, principal: { toText: () => PRINCIPAL } });
   const { default: Page } = await load(component || `/src/routes${at(address).url.pathname}/+page.svelte`);
   page = new Page({ target: window.document.body });
-  return { window, visit: (to) => current.set(at(to)), load };
+  return { window, visit: (to) => current.set(at(to)), load, visited };
 }

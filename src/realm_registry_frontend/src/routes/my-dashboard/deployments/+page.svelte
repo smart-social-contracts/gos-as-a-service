@@ -28,6 +28,7 @@
   import { saveDestroyRecord } from '$lib/realm-destroy-records.js';
   import { fetchRegistryEntry, isRealmInSetup, preferredVisitUrl } from '$lib/user-created-realms.js';
   import { _ } from 'svelte-i18n';
+  import SiteHeader from '$lib/components/SiteHeader.svelte';
 
   let userPrincipal = null;
   let loading = true;
@@ -304,6 +305,7 @@
   <title>{deployment?.realm_name ? `${deployment.realm_name} — Deployment` : 'Deployment'} · Realms</title>
 </svelte:head>
 
+<SiteHeader />
 <div class="page">
   <header class="page-header">
     <a href="/my-dashboard?tab=realms" class="back-link">← My Dashboard</a>

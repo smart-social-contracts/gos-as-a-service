@@ -20,6 +20,7 @@
   import ConfirmModal from '$lib/components/ConfirmModal.svelte';
   import ConnectAgent from '$lib/components/ConnectAgent.svelte';
   import RequestInvitationButton from '$lib/components/RequestInvitationButton.svelte';
+  import SiteHeader from '$lib/components/SiteHeader.svelte';
   import { awaitingInvitation, loadInvitationState, normalizeInvitationCode } from '$lib/invitation-state.js';
   import {
     indexCreatedRealmsByBackend,
@@ -275,17 +276,6 @@
   $: if (!searchable) realmQuery = '';
   $: if (!searchable || !realmFilters.some(({ id }) => id === realmFilter)) realmFilter = 'all';
   $: shownRows = filterRealmRows(realmRows, realmQuery, realmFilter);
-
-  let copyLabel = 'copy_principal';
-  async function copyPrincipal() {
-    try {
-      await navigator.clipboard.writeText(userPrincipal.toText());
-      copyLabel = 'copied';
-    } catch {
-      copyLabel = 'copy_failed';
-    }
-    setTimeout(() => (copyLabel = 'copy_principal'), 2000);
-  }
 
   function closeRowMenus(event) {
     const escape = event.type === 'keydown';
@@ -676,16 +666,11 @@
 
 <svelte:window on:click={closeRowMenus} on:keydown={closeRowMenus} />
 
+<SiteHeader />
 <div class="dashboard-page">
   <div class="dashboard-container">
     <!-- Header -->
     <header class="dashboard-header">
-      <a href="/" class="back-link">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M19 12H5M12 19l-7-7 7-7"/>
-        </svg>
-        {$_('dashboard.back_to_realms')}
-      </a>
       <div class="title-row">
         <h1>{$_('dashboard.title')}</h1>
         {#if !loading}
@@ -697,18 +682,6 @@
           </a>
         {/if}
       </div>
-      {#if userPrincipal}
-        <div class="principal-display">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-            <circle cx="12" cy="7" r="4"></circle>
-          </svg>
-          <span class="principal-text">{userPrincipal.toText()}</span>
-          <button type="button" class="copy-btn" aria-live="polite" on:click={copyPrincipal}>
-            {$_(`dashboard.${copyLabel}`)}
-          </button>
-        </div>
-      {/if}
     </header>
 
     {#if loading}
@@ -718,9 +691,18 @@
       </div>
     {:else}
       {#if pendingInvitation}
-        <div class="invitation-request">
-          <RequestInvitationButton />
-        </div>
+        <section class="invitation-notice">
+          <div>
+            <h2>{$_('dashboard.invitation_needed')}</h2>
+            <p>{$_('alpha_access.body')}</p>
+          </div>
+          <div class="notice-actions">
+            {#if activeTab !== 'billing'}
+              <button type="button" class="row-link" on:click={() => (activeTab = 'billing')}>{$_('dashboard.have_code')}</button>
+            {/if}
+            <RequestInvitationButton />
+          </div>
+        </section>
       {/if}
 
       <!-- Tabs -->
@@ -804,6 +786,7 @@
               </div>
             </div>
 
+            <div class="billing-side">
             {#if pendingInvitation}
             <!-- Invitation code: replaces the voucher box until the account is activated -->
             <div class="voucher-section">
@@ -886,6 +869,49 @@
             </div>
             {/if}
 
+            <!-- Redeemed Vouchers -->
+            {#if redeemedVouchers.length > 0}
+              <div class="history-section">
+                <h3>Redeemed Vouchers</h3>
+                <ul class="purchase-list">
+                  {#each redeemedVouchers as voucher}
+                    <li class="purchase-item">
+                      <div class="purchase-info">
+                        <span class="purchase-amount">+{voucher.credits} {$_('dashboard.credits_unit')}</span>
+                        <span class="purchase-date">{voucher.redeemed_at ? new Date(voucher.redeemed_at * 1000).toLocaleString() : ''}</span>
+                      </div>
+                      <span class="voucher-badge">Used</span>
+                    </li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
+
+            <!-- Purchase History -->
+            <div class="history-section">
+              <h3>{$_('dashboard.purchase_history')}</h3>
+              {#if loadingCredits}
+                <div class="loading-placeholder"></div>
+              {:else if purchases.length === 0 && redeemedVouchers.length === 0}
+                <p class="no-purchases-note">{$_('dashboard.no_purchases')}</p>
+              {:else if purchases.length > 0}
+                <ul class="purchase-list">
+                  {#each purchases as purchase}
+                    <li class="purchase-item">
+                      <div class="purchase-info">
+                        <span class="purchase-amount">+{purchase.amount} {$_('dashboard.credits_unit')}</span>
+                        <span class="purchase-date">{formatDate(purchase.date)}</span>
+                      </div>
+                      <span class="purchase-price">${purchase.price}</span>
+                    </li>
+                  {/each}
+                </ul>
+              {:else}
+                <p class="no-purchases-note">No purchases yet</p>
+              {/if}
+            </div>
+            </div>
+
             <!-- Top-up Section -->
             <div class="topup-section">
               <h3>{$_('dashboard.topup_title')}</h3>
@@ -964,55 +990,6 @@
                 {/if}
               </div>
             </div>
-
-            <!-- Redeemed Vouchers -->
-            {#if redeemedVouchers.length > 0}
-              <div class="history-section">
-                <h3>Redeemed Vouchers</h3>
-                <ul class="purchase-list">
-                  {#each redeemedVouchers as voucher}
-                    <li class="purchase-item">
-                      <div class="purchase-info">
-                        <span class="purchase-amount">+{voucher.credits} {$_('dashboard.credits_unit')}</span>
-                        <span class="purchase-date">{voucher.redeemed_at ? new Date(voucher.redeemed_at * 1000).toLocaleString() : ''}</span>
-                      </div>
-                      <span class="voucher-badge">Used</span>
-                    </li>
-                  {/each}
-                </ul>
-              </div>
-            {/if}
-
-            <!-- Purchase History -->
-            <div class="history-section">
-              <h3>{$_('dashboard.purchase_history')}</h3>
-              {#if loadingCredits}
-                <div class="loading-placeholder"></div>
-              {:else if purchases.length === 0 && redeemedVouchers.length === 0}
-                <div class="empty-state">
-                  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
-                    <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-                    <line x1="8" y1="21" x2="16" y2="21"></line>
-                    <line x1="12" y1="17" x2="12" y2="21"></line>
-                  </svg>
-                  <p>{$_('dashboard.no_purchases')}</p>
-                </div>
-              {:else if purchases.length > 0}
-                <ul class="purchase-list">
-                  {#each purchases as purchase}
-                    <li class="purchase-item">
-                      <div class="purchase-info">
-                        <span class="purchase-amount">+{purchase.amount} {$_('dashboard.credits_unit')}</span>
-                        <span class="purchase-date">{formatDate(purchase.date)}</span>
-                      </div>
-                      <span class="purchase-price">${purchase.price}</span>
-                    </li>
-                  {/each}
-                </ul>
-              {:else}
-                <p class="no-purchases-note">No purchases yet</p>
-              {/if}
-            </div>
           </div>
 
         {:else if activeTab === 'realms'}
@@ -1044,6 +1021,7 @@
             {/if}
 
             <section class="realms-group">
+              {#if realmRows.length}
               <div class="realms-toolbar">
                 <h3>{$_('dashboard.your_realms')} <span class="count" role="status">{shownRows.length === realmRows.length ? realmRows.length || '' : `${shownRows.length} / ${realmRows.length}`}</span></h3>
                 {#if searchable}
@@ -1056,6 +1034,7 @@
                   />
                 {/if}
               </div>
+              {/if}
               {#if searchable}
                 <div class="realm-filters" role="group" aria-label={$_('dashboard.filter_label')}>
                   {#each realmFilters as { id, count } (id)}
@@ -1073,7 +1052,13 @@
                 {#if loadingDeployments}
                   <div class="loading-placeholder"></div>
                 {:else}
-                  <div class="empty-state compact"><p>{$_('dashboard.no_realms_yet')}</p></div>
+                  <div class="empty-state">
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10"></circle>
+                      <path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"></path>
+                    </svg>
+                    <p>{$_('dashboard.no_realms_yet')}</p>
+                  </div>
                 {/if}
               {:else if shownRows.length === 0}
                 <div class="empty-state compact"><p>{$_('dashboard.no_realms_match')}</p></div>
@@ -1188,10 +1173,12 @@
           </div>
 
         {:else if activeTab === 'connect'}
-          <ConnectAgent
-            principal={userPrincipal ? userPrincipal.toText() : ''}
-            showTokens={$page.url.searchParams.has('tokens')}
-          />
+          <div class="connect-card">
+            <ConnectAgent
+              principal={userPrincipal ? userPrincipal.toText() : ''}
+              showTokens={$page.url.searchParams.has('tokens')}
+            />
+          </div>
         {/if}
       </div>
     {/if}
@@ -1227,33 +1214,16 @@
 
 <style>
   .dashboard-page {
-    min-height: 100vh;
-    background: #FAFAFA;
-    padding: 2rem;
+    padding: 2rem 1.5rem 6rem;
   }
 
   .dashboard-container {
-    max-width: 800px;
+    max-width: 1040px;
     margin: 0 auto;
   }
 
   .dashboard-header {
-    margin-bottom: 2rem;
-  }
-
-  .back-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    color: #525252;
-    text-decoration: none;
-    font-size: 0.875rem;
-    margin-bottom: 1rem;
-    transition: color 0.15s ease;
-  }
-
-  .back-link:hover {
-    color: #171717;
+    margin-bottom: 1.5rem;
   }
 
   .title-row {
@@ -1262,45 +1232,14 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    margin-bottom: 0.75rem;
   }
 
   .dashboard-header h1 {
-    font-size: 2rem;
-    font-weight: 700;
-    color: #171717;
     margin: 0;
-  }
-
-  .principal-display {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-family: monospace;
-    font-size: 0.75rem;
-    color: #525252;
-    overflow: hidden;
-  }
-
-  .principal-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .copy-btn {
-    flex-shrink: 0;
-    padding: 0.125rem 0.5rem;
-    border: 1px solid #D4D4D4;
-    border-radius: 0.375rem;
-    background: #FFFFFF;
-    color: #525252;
-    font-size: 0.75rem;
-    cursor: pointer;
-  }
-
-  .copy-btn:hover {
-    background: #F5F5F5;
+    color: #171717;
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
   }
 
   .loading-container {
@@ -1325,33 +1264,64 @@
     to { transform: rotate(360deg); }
   }
 
-  .invitation-request {
+  .invitation-notice {
     display: flex;
-    justify-content: flex-end;
-    margin-bottom: 1rem;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+    margin-bottom: 1.5rem;
+    padding: 1.25rem 1.5rem;
+    border: 1px solid var(--border);
+    border-radius: 0.875rem;
+    background: var(--surface);
+  }
+
+  .invitation-notice h2 {
+    margin: 0 0 0.25rem;
+    color: #171717;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .invitation-notice p {
+    margin: 0;
+    color: #525252;
+    font-size: 0.875rem;
+  }
+
+  .notice-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
   }
 
   .tabs {
     display: flex;
-    gap: 0.5rem;
-    border-bottom: 1px solid #E5E5E5;
+    gap: 1.75rem;
     margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
   .tab {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.75rem 1.5rem;
+    padding: 0.75rem 0;
     border: none;
+    border-bottom: 2px solid transparent;
     background: none;
     color: #525252;
+    font-family: inherit;
     font-size: 0.875rem;
     font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -1px;
-    transition: all 0.15s ease;
+    transition: color 0.15s ease;
   }
 
   .tab:hover {
@@ -1363,40 +1333,53 @@
     border-bottom-color: #171717;
   }
 
-  .tab-content {
-    background: #FFFFFF;
-    border-radius: 1rem;
+  .realms-group,
+  .voucher-section,
+  .topup-section,
+  .history-section,
+  .connect-card {
     padding: 1.5rem;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    border: 1px solid var(--border);
+    border-radius: 0.875rem;
+    background: var(--surface);
+  }
+
+  .dashboard-page :global(button),
+  .dashboard-page :global(input) {
+    font-family: inherit;
   }
 
   /* Credits Section */
-  .balance-card {
-    background: #FFFFFF;
-    color: #171717;
-    border: 1px solid #E5E5E5;
-    padding: 2rem;
-    border-radius: 1rem;
-    text-align: center;
-    margin-bottom: 2rem;
+  .credits-section,
+  .billing-side,
+  .realms-section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    align-content: start;
   }
 
-  .balance-label {
-    font-size: 0.875rem;
-    color: #737373;
-    margin-bottom: 0.5rem;
+  .balance-card,
+  .usage-stat {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem 0.5rem;
+    padding: 1.25rem 1.5rem;
+    border: 1px solid var(--border);
+    border-radius: 0.875rem;
+    background: var(--surface);
   }
 
   .balance-value {
-    font-size: 3rem;
+    font-size: 1.75rem;
     font-weight: 700;
-    line-height: 1;
-    margin-bottom: 0.25rem;
+    line-height: 1.1;
     color: #171717;
   }
 
   .balance-unit {
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
     color: #737373;
   }
 
@@ -1404,19 +1387,11 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 1rem;
-    margin-bottom: 2rem;
   }
 
-  .usage-stat {
-    background: #F5F5F5;
-    border-radius: 0.75rem;
-    padding: 1rem 1.25rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
+  .balance-label,
   .usage-label {
+    flex-basis: 100%;
     font-size: 0.8125rem;
     color: #737373;
   }
@@ -1433,10 +1408,9 @@
 
   .balance-loading {
     width: 60px;
-    height: 48px;
+    height: 32px;
     background: #E5E5E5;
     border-radius: 0.5rem;
-    margin: 0 auto;
     animation: pulse 1.5s ease-in-out infinite;
   }
 
@@ -1446,20 +1420,6 @@
   }
 
   /* Top-up Section */
-  .topup-section {
-    background: #F5F5F5;
-    border-radius: 1rem;
-    padding: 1.5rem;
-    margin-bottom: 2rem;
-  }
-
-  .topup-section h3 {
-    font-size: 1.125rem;
-    font-weight: 600;
-    color: #171717;
-    margin: 0 0 0.5rem 0;
-  }
-
   .topup-description {
     color: #525252;
     font-size: 0.875rem;
@@ -1564,9 +1524,9 @@
   }
 
   .topup-summary {
-    background: #FFFFFF;
+    background: #F5F5F5;
     border-radius: 0.5rem;
-    padding: 1rem;
+    padding: 0.5rem 1rem;
   }
 
   .summary-row {
@@ -1603,21 +1563,6 @@
   }
 
   /* Voucher Section */
-  .voucher-section {
-    background: #F0FDF4;
-    border: 1px solid #BBF7D0;
-    border-radius: 1rem;
-    padding: 1.5rem;
-    margin-bottom: 2rem;
-  }
-
-  .voucher-section h3 {
-    font-size: 1.125rem;
-    font-weight: 600;
-    color: #171717;
-    margin: 0 0 0.5rem 0;
-  }
-
   .voucher-description {
     color: #525252;
     font-size: 0.875rem;
@@ -1637,6 +1582,7 @@
 
   .voucher-input {
     flex: 1;
+    min-width: 0;
     height: 44px;
     border: 1px solid #E5E5E5;
     border-radius: 0.5rem;
@@ -1648,7 +1594,7 @@
 
   .voucher-input:focus {
     outline: none;
-    border-color: #22C55E;
+    border-color: #171717;
   }
 
   .voucher-input.error {
@@ -1662,7 +1608,7 @@
   .voucher-btn {
     height: 44px;
     padding: 0 1.5rem;
-    background: #22C55E;
+    background: #171717;
     color: #FFFFFF;
     border: none;
     border-radius: 0.5rem;
@@ -1677,7 +1623,7 @@
   }
 
   .voucher-btn:hover:not(:disabled) {
-    background: #16A34A;
+    background: #404040;
   }
 
   .voucher-btn:disabled {
@@ -1697,8 +1643,6 @@
   .no-purchases-note {
     color: #737373;
     font-size: 0.875rem;
-    text-align: center;
-    padding: 1rem;
     margin: 0;
   }
 
@@ -1746,19 +1690,18 @@
   }
 
   /* History Section */
-  .history-section h3,
-  .realms-group h3 {
+  .tab-content h3 {
+    margin: 0 0 0.75rem;
+    color: #171717;
     font-size: 1rem;
     font-weight: 600;
-    color: #171717;
-    margin: 0 0 1rem 0;
   }
 
   .empty-state {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 2rem;
+    padding: 3.5rem 1rem;
     color: #737373;
     text-align: center;
   }
@@ -1839,14 +1782,6 @@
   }
 
   /* Realms Section */
-  .realms-group {
-    margin-bottom: 2rem;
-  }
-
-  .realms-group:last-child {
-    margin-bottom: 0;
-  }
-
   .count {
     font-weight: 500;
     color: #737373;
@@ -2196,31 +2131,55 @@
     font-size: 0.6875rem;
   }
 
-  @media (max-width: 350px) {
-    .tab :global(svg) {
-      display: none;
+  @media (min-width: 900px) {
+    .credits-section {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+
+    .balance-card {
+      grid-column: span 2;
+    }
+
+    .usage-summary {
+      grid-column: span 4;
+    }
+
+    .billing-side,
+    .topup-section {
+      grid-column: span 3;
     }
   }
 
   /* Responsive */
   @media (max-width: 768px) {
     .dashboard-page {
-      padding: 1rem;
+      padding: 1.25rem 1rem 5rem;
     }
 
     .dashboard-header h1 {
-      font-size: 1.5rem;
+      font-size: 1.375rem;
     }
 
-    .balance-value {
-      font-size: 2.5rem;
+    .create-realm-btn {
+      padding: 0.5rem 0.875rem;
     }
 
-    .tab {
-      padding: 0.75rem 0.25rem;
+    .tabs {
+      gap: 1.25rem;
     }
 
-    .tab-content {
+    .tab svg {
+      display: none;
+    }
+
+    .invitation-notice,
+    .balance-card,
+    .usage-stat,
+    .realms-group,
+    .voucher-section,
+    .topup-section,
+    .history-section,
+    .connect-card {
       padding: 1rem;
     }
 
@@ -2236,14 +2195,6 @@
 
     .realm-search {
       flex-basis: 100%;
-    }
-
-    .topup-section {
-      padding: 1rem;
-    }
-
-    .usage-summary {
-      grid-template-columns: 1fr;
     }
   }
 </style>

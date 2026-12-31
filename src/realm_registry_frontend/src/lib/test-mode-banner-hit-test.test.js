@@ -47,7 +47,7 @@ test('banner stays above the header strip without covering hub/auth zones', () =
 	assert.match(header, /header-left/);
 	assert.match(header, /header-right/);
 	assert.match(header, /toggleHub/);
-	assert.match(header, /showAuthMenu/);
+	assert.match(header, /<AccountMenu /);
 });
 
 test('viewport-fit=cover enables safe-area insets on iOS', () => {

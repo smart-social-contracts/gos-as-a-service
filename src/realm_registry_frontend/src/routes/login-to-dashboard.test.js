@@ -84,6 +84,7 @@ async function openGlobe(t, session = null) {
       else delete globalThis[name];
     }
   });
+  await (await server.ssrLoadModule('/src/lib/stores/authSession.js')).syncAuthSession();
   const { default: Page } = await server.ssrLoadModule('/src/routes/+page.svelte');
   page = new Page({ target: window.document.body });
   const find = (selector) => window.document.querySelector(selector);

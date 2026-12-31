@@ -97,6 +97,7 @@
   }
 
   .app-shell {
+    box-sizing: border-box;
     min-height: 100vh;
     min-height: 100dvh;
     padding-top: var(--test-mode-banner-height, 0px);

@@ -1,6 +1,5 @@
 <script>
   import { onMount, tick } from 'svelte';
-  import { get } from 'svelte/store';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
   import { _ } from 'svelte-i18n';
@@ -22,7 +21,7 @@
   import { realmPanelChrome } from '$lib/realm-panel-chrome.js';
   import { assistantChrome } from '$lib/assistant-chrome.js';
   import { mapShellInsets } from '$lib/map-shell-insets.js';
-  import { syncAuthSession, authSession } from '$lib/stores/authSession.js';
+  import { syncAuthSession } from '$lib/stores/authSession.js';
   // Static: Internet Identity opens only in the click's own tick (see login()).
   import { login } from '$lib/auth.js';
   
@@ -44,9 +43,6 @@
   let selectedRealmId = null;
   let activeManifestoRealm = null;
 
-  let isLoggedIn = false;
-  let userPrincipal = null;
-  let authLoading = true;
   let left = false;
 
   let commitHash = '';
@@ -191,26 +187,12 @@
 
   async function handleLogin() {
     const result = await login();
-    if (result?.principal) {
-      isLoggedIn = true;
-      userPrincipal = result.principal;
-      if (!left) await goto('/my-dashboard');
-    }
+    if (result?.principal && !left) await goto('/my-dashboard');
   }
 
   async function handleLogout() {
     const { logout } = await import('$lib/auth.js');
     await logout();
-    isLoggedIn = false;
-    userPrincipal = null;
-  }
-
-  async function syncAuthState() {
-    await syncAuthSession();
-    const session = get(authSession);
-    isLoggedIn = session.isLoggedIn;
-    userPrincipal = session.principal;
-    authLoading = session.loading;
   }
 
   onMount(() => {
@@ -271,7 +253,7 @@
           : new Date().toISOString().replace('T', ' ').substring(0, 19);
     }
 
-    await syncAuthState();
+    await syncAuthSession();
   }
 </script>
 
@@ -281,9 +263,6 @@
 
 <div class="registry-page">
   <RegistryHeader
-    {isLoggedIn}
-    {userPrincipal}
-    {authLoading}
     {casalsUrl}
     {activityOpen}
     on:toggleActivity={toggleActivity}

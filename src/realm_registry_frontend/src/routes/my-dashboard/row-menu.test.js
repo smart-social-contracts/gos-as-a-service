@@ -25,6 +25,6 @@ test('a row menu closes on a click elsewhere, on Escape with the focus back on i
   assert.equal(menu.open, false);
   assert.equal(document.activeElement, summary);
   menu.open = true;
-  document.querySelector('.copy-btn').focus();
+  document.querySelector('.auth-btn').focus();
   assert.equal(menu.open, false);
 });

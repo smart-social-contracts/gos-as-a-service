@@ -307,8 +307,8 @@
   }
 
   .link-card {
-    border: 1px solid #ddd6fe;
-    background: #f5f4ff;
+    border: 1px solid #e5e5e5;
+    background: #fafafa;
     border-radius: 1rem;
     padding: 1.5rem;
   }
@@ -328,7 +328,7 @@
     flex: 1;
     min-width: 0;
     background: #fff;
-    border: 1px solid #ddd6fe;
+    border: 1px solid #e5e5e5;
     border-radius: 0.5rem;
     padding: 0.6rem 0.75rem;
     font-family: ui-monospace, monospace;
@@ -347,7 +347,7 @@
   .access-note {
     margin: 0.75rem 0 0;
     padding-top: 0.75rem;
-    border-top: 1px solid #ddd6fe;
+    border-top: 1px solid #e5e5e5;
     color: #171717;
     font-size: 0.875rem;
     line-height: 1.5;
@@ -455,7 +455,7 @@
     margin: 0;
   }
   .copy-btn {
-    background: #059669;
+    background: #171717;
     color: #fff;
     border: none;
     border-radius: 0.5rem;
@@ -467,7 +467,7 @@
     white-space: nowrap;
   }
   .copy-btn:hover {
-    background: #047857;
+    background: #404040;
   }
 
   .revoked-pill {

@@ -180,6 +180,8 @@
   "dashboard": {
     "title": "Mi Panel",
     "back_to_realms": "Volver a Reinos",
+    "invitation_needed": "Necesitas una invitación para lanzar un reino",
+    "have_code": "Tengo un código",
     "billing_tab": "Facturación",
     "realms_tab": "Mis Reinos",
     "loading": "Cargando...",

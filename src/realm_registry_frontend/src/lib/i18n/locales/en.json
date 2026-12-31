@@ -178,6 +178,8 @@
   "dashboard": {
     "title": "My Dashboard",
     "back_to_realms": "Back to Realms",
+    "invitation_needed": "You need an invitation to launch a realm",
+    "have_code": "I have a code",
     "billing_tab": "Billing",
     "realms_tab": "My Realms",
     "connect_tab": "Connect an AI agent",
