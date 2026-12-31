@@ -2678,9 +2678,7 @@ def list_deployment_jobs(offset: Opt[nat32] = None, limit: Opt[nat32] = None) ->
         caller = str(ic.caller())
         is_admin = ic.is_controller(ic.caller())
         off = int(offset or 0) if offset is not None else 0
-        page_size = int(limit or _LIST_JOBS_MAX) if limit is not None else _LIST_JOBS_MAX
-        if page_size > _LIST_JOBS_MAX:
-            page_size = _LIST_JOBS_MAX
+        page_size = max(1, min(int(limit or _LIST_JOBS_MAX), _LIST_JOBS_MAX))
         if off < 0:
             off = 0
 

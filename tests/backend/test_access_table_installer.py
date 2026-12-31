@@ -365,6 +365,7 @@ def test_the_jobs_are_listed_newest_first_a_page_at_a_time(world):
 
     assert listed() == listed(-1, 500) == newest_first
     assert listed(1, 1) == newest_first[1:]
+    assert listed(0, -2) == newest_first[:1]  # a page holds from 1 to 50 jobs
 
 
 def test_a_pending_job_is_given_with_its_manifest(world):
