@@ -112,7 +112,7 @@ Deployment billing uses a hold → capture/release pattern in `src/realm_registr
 
 | Function | Who calls | Effect |
 |---|---|---|
-| `add_user_credits(principal, amount, …)` | The billing service (`add_credits`, its Stripe webhook) | Increases balance (max 1000 per top-up) |
+| `add_user_credits(principal, amount, …)` | The billing service (`add_credits`, its Stripe webhook) | Increases balance (max 1000 per top-up), once for each `stripe_session_id`: a repeated one is answered as done |
 | `deduct_user_credits(principal, amount, …)` | The billing service (`deduct_credits`) | Direct spend (non-deploy) |
 | `create_deployment_hold(principal, job_id, amount)` | Registry (`request_deployment`) | Deducts from balance, creates `DeploymentCreditHold` with status `held` |
 | `capture_deployment_hold(job_id)` | Registry (`deployment_succeeded`) | Marks hold `captured`, adds to `total_spent` |
