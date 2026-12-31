@@ -68,3 +68,9 @@ test('the realm page opens realms through openFramedRealm and never waits for th
 	assert.equal(page.match(/openFramedRealm\(slug, \{/g)?.length, 2);
 	assert.doesNotMatch(page, /await\s+fetchRealmInfo/);
 });
+
+test("the realm's frame may write to the clipboard, so its Copy buttons work, and may not read it", () => {
+	const page = readFileSync(new URL('../routes/r/[slug]/[...path]/+page.svelte', import.meta.url), 'utf8');
+	const [frame] = page.match(/<iframe[\s\S]*?><\/iframe>/);
+	assert.equal(frame.match(/\ballow="([^"]*)"/)?.[1], 'clipboard-write');
+});

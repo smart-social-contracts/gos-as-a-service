@@ -354,6 +354,7 @@
           src={iframeSrc}
           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"
           referrerpolicy="no-referrer"
+          allow="clipboard-write"
           on:load={onIframeLoad}
           class="realm-frame"
         ></iframe>
