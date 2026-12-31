@@ -6,6 +6,7 @@ from unittest import mock
 import _cdk as basilisk
 import pytest
 
+from api import registry as realms_api
 from core import models
 from installer_sim import empty
 from realm_registry_backend.api.credits import (
@@ -79,6 +80,21 @@ def test_list_and_count_realms(monkeypatch):
     assert count_registered_realms() == 2
     monkeypatch.setattr(models.RealmRecord, "count", mock.Mock(side_effect=RuntimeError("the store is gone")))
     assert count_registered_realms() == 0
+
+
+def test_the_realms_are_listed_a_page_at_a_time_newest_first(monkeypatch, registry):
+    monkeypatch.setattr(realms_api, "REALMS_PAGE", 2)
+    for n in range(1, 7):
+        add_test_realm(f"test-realm-{n}")
+    RealmRecord["id", "test-realm-4"].unlisted = True
+    remove_registered_realm("test-realm-6")
+
+    def page(after=None):
+        return [realm["id"] for realm in registry.list_realms(after)]
+
+    assert page() == ["test-realm-5", "test-realm-3"]
+    assert page("test-realm-3") == ["test-realm-2", "test-realm-1"]
+    assert page("test-realm-1") == page("test-realm-6") == []
 
 
 def test_remove_realm():

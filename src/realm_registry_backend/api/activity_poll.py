@@ -26,8 +26,8 @@ What the registry pays for the replies is bounded too. A reply above its cap is 
 each one is a strike against the realm: its reads then wait 2, then 4 times their interval, and from STRIKES_MAX on
 DROPPED_S. A realm's due times and strikes outlive a change of listing: unlisted or listed again, it is read no sooner
 than they say (unlisted, its ``status`` read is switched off; listed again, it is due with its ``realm_numbers``), and
-removed from the registry, its row goes once it is due (``_polled``). At most WATCHED_MAX realms are watched, and a
-tick reads ``batch``.
+removed from the registry, its row goes once it is due (``_polled``). A realm that registers itself is watched while
+fewer than WATCHED_MAX are, one the installer or a controller registers always, and a tick reads ``batch``.
 
 Limit: a realm's call has no deadline (basilisk has no bounded-wait calls yet). A realm that never answers holds one
 call context open until the registry is next upgraded, which empties ``_in_flight``; and a canister with an open call
@@ -126,7 +126,7 @@ def set_config(params: dict) -> dict:
 # ── Which realms are watched ───────────────────────────────────────────
 
 
-def listing_changed(record, was, now: int) -> None:
+def listing_changed(record, was, now: int, deployed: bool = False) -> None:
     """The registry stored a realm; ``was`` is what the feed took it for before (``activity.standing``: None for a new
     one). One that is now listed joined the directory, and a new unlisted one was created. Either way, and when a
     listed realm becomes unlisted (which writes no entry), it is polled from now on, from a new baseline: what it did
@@ -142,7 +142,7 @@ def listing_changed(record, was, now: int) -> None:
         elif was is None:
             activity.unlisted_created(now)
         forget(record.id)
-        watch(record.id, now, now_is == activity.LISTED)
+        watch(record.id, now, now_is == activity.LISTED, deployed)
     except Exception as e:
         _log_failure(logger.error, "listing", record.id, record, e)
 
@@ -170,12 +170,13 @@ def _named(realm_id: str, record) -> str:
     return realm_id if activity.shows(record) else "a realm that is not listed"
 
 
-def watch(realm_id: str, now: int, listed: bool = True) -> None:
+def watch(realm_id: str, now: int, listed: bool = True, deployed: bool = False) -> None:
     """Poll this realm from now on: a realm not watched yet has its reads due at once (an unlisted realm has
-    ``realm_numbers`` only: its ``status`` is due NEVER), unless WATCHED_MAX realms are watched already. A realm watched
-    already keeps its due times and strikes; one that became unlisted has its ``status`` read switched off, and one
-    listed again has it due with its ``realm_numbers``, not at once. Either way its kept answers go: its next answer
-    is a new baseline, so what it did under its name is not counted among the unlisted realms, nor the reverse."""
+    ``realm_numbers`` only: its ``status`` is due NEVER), unless WATCHED_MAX realms are watched already and it is not
+    ``deployed``. A realm watched already keeps its due times and strikes; one that became unlisted has its ``status``
+    read switched off, and one listed again has it due with its ``realm_numbers``, not at once. Either way its kept
+    answers go: its next answer is a new baseline, so what it did under its name is not counted among the unlisted
+    realms, nor the reverse."""
     row = _due.get(realm_id)
     if row is not None:
         times, strikes = _due_row(realm_id, now)
@@ -184,7 +185,7 @@ def watch(realm_id: str, now: int, listed: bool = True) -> None:
             times["status"] = times["realm_numbers"] if listed else NEVER
             _write_due_row(realm_id, times, strikes)
         return
-    if _due.len() >= WATCHED_MAX:
+    if _due.len() >= WATCHED_MAX and not deployed:
         logger.warning(f"activity: {WATCHED_MAX} realms are watched already; "
                        f"{realm_id if listed else 'a realm that is not listed'} is not")
         return

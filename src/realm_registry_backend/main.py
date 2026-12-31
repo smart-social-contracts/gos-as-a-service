@@ -549,9 +549,11 @@ def http_request_update(req: HttpRequest) -> HttpResponseIncoming:
     return version_http_response(req)
 
 @query
-def list_realms() -> Vec[RealmRecord]:
+def list_realms(after: Opt[text] = None) -> Vec[RealmRecord]:
+    """At most 500 listed realms, newest first. ``after``, the id of the last one received, gives the next page; an
+    empty page is the end, or that realm is gone: start again."""
     try:
-        return [_realm_record(r) for r in list_registered_realms()]
+        return [_realm_record(r) for r in list_registered_realms(after or "")]
     except Exception:
         return []
 

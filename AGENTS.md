@@ -235,7 +235,7 @@ name, department name or time of day; keep it so, since anyone can read the feed
 the feed's log lines. Keep them one line a day too: an entry for each realm would let one caller fill the feed.
 Because `list_realms` and `list_listings` leave unlisted realms out, ops tools that need every realm do not see them
 either: realms-gos `scripts/cycleops/generate_csv.py` (the CycleOps CSV) and the platform dashboard's
-`realms/[realmId]` page both read `list_realms`.
+`realms/[realmId]` page both read `list_realms`. Its answer is a page of the newest 500: such a tool pages to see more.
 
 **Settlement callbacks** (installer → registry, accepted only from the configured `installer_id`):
 
@@ -360,10 +360,10 @@ icp canister call <realm-registry-backend> __shell__ \
   -n ic --identity <controller identity>
 ```
 
-List realms quickly:
+List realms quickly, the newest 500 (`(opt "<last id>")` gives the next page):
 
 ```bash
-icp canister call <realm-registry-backend> list_realms '()' \
+icp canister call <realm-registry-backend> list_realms '(null)' \
   --query -n ic
 ```
 
