@@ -38,7 +38,7 @@ def test_two_realms_provisioned_together_never_read_failed(installer, heartbeat_
 
 
 def test_a_second_kick_on_a_job_in_extensions_is_a_no_op(installer):
-    sim = simulate(installer, realms=1, heartbeat_phase_s=600, run_s=130)
+    sim = simulate(installer, realms=1, heartbeat_phase_s=600, run_s=120)
     (job,) = installer.DeploymentJob.instances()
     assert job.status == "extensions"
 
@@ -51,11 +51,11 @@ def test_a_second_kick_on_a_job_in_extensions_is_a_no_op(installer):
 
 
 def test_the_kick_runner_does_not_fail_a_job_that_moved_on(installer):
-    sim = simulate(installer, realms=1, heartbeat_phase_s=600, run_s=130)
+    sim = simulate(installer, realms=1, heartbeat_phase_s=600, run_s=120)
     (job,) = installer.DeploymentJob.instances()
 
     sim.at(sim.t + 1, lambda: sim.run(_kick(installer, job.name)))
-    sim.run_until(sim.t + 2)  # the task is still running: registering starts at 143 s
+    sim.run_until(sim.t + 2)  # the task is still running: registering starts at 126 s
 
     assert job.status == "extensions"
     assert sim.settlements == {}
@@ -82,7 +82,7 @@ def test_a_late_deploy_task_does_not_reopen_a_failed_job(installer):
             assert job.status == "registering"
             installer._fail_job(job, "failed by an operator")
 
-        sim.at(139, operator_fails_the_job)  # registering from 138 s to 143 s
+        sim.at(127, operator_fails_the_job)  # registering from 126 s to 140 s
 
     sim = simulate(installer, realms=1, heartbeat_phase_s=600, setup=fail_during_registration)
 

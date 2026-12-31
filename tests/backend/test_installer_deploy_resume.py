@@ -400,7 +400,8 @@ def test_a_recent_or_running_extensions_job_is_left_alone():
      ["_frontend_commit_permitted", "grant_frontend_access_outcome"], []),
     # Every step kind has an executor.
     ("def _execute_step", "def _fail_step",
-     ['step.kind == "setup_install"', 'step.kind == "setup_infrastructure"', 'step.kind == "enter_setup"',
+     ['step.kind in ("setup_install", "founder_admin")', 'step.kind == "setup_infrastructure"',
+      'step.kind == "enter_setup"',
       'step.kind == "grant_frontend_access"', 'step.kind in ("extension", "codex")', "unknown kind"], []),
 ])
 def test_the_canister_uses_the_resume_rules(start, end, present, absent):
@@ -427,8 +428,9 @@ def _failed_at_infrastructure(installer):
     return sim, job, task
 
 
-def _times_installed(sim):
-    return len([c for c in sim.calls if c.args[:1] == ("setup_step",) and '"install"' in c.args[1]])
+def _times_pinned(sim):
+    """How often the other step, ``grant_frontend_access``, ran."""
+    return len([c for c in sim.calls if c.args[:1] == ("frontend_pin",)])
 
 
 def _retried(sim, installer, job):
@@ -453,7 +455,7 @@ def _shadow(installer, job, task, **steps_were):
     job.ext_deploy_task_id = COLLIDED_TASK
 
 
-@pytest.mark.parametrize("damage,installs", [
+@pytest.mark.parametrize("damage,pins", [
     (lambda installer, job, task: None, 1),  # the task is there: only what failed runs again
     (_shadow, 1),
     (lambda installer, job, task: _shadow(installer, job, task, label="another step"), 2),
@@ -462,12 +464,12 @@ def _shadow(installer, job, task, **steps_were):
     (lambda installer, job, task: empty(installer.DeployStep, installer.DeployTask), 2),
     (lambda installer, job, task: empty(installer.DeployStep), 2),
 ], ids=["task kept", "shadowed", "shadowed, other steps", "shadowed, none done", "unrecorded", "gone", "without steps"])
-def test_a_retry_keeps_the_steps_it_finds_done_and_runs_the_others(installer, damage, installs):
+def test_a_retry_keeps_the_steps_it_finds_done_and_runs_the_others(installer, damage, pins):
     sim, job, task = _failed_at_infrastructure(installer)
     damage(installer, job, task)
     _retried(sim, installer, job)
     assert job.status == "completed"
-    assert _times_installed(sim) == installs
+    assert _times_pinned(sim) == pins
 
 
 def test_a_step_carried_over_says_which_task_completed_it(installer):
@@ -476,7 +478,7 @@ def test_a_step_carried_over_says_which_task_completed_it(installer):
     _retried(sim, installer, job)
     rebuilt = {s.kind: json.loads(s.result_json) for s in installer.DeployTask["name", job.ext_deploy_task_id].steps}
     carried = {kind for kind, result in rebuilt.items() if result.get("already_completed_by_task") == OWN_OLD_TASK}
-    assert carried == {"setup_install", "founder_admin", "grant_frontend_access"}
+    assert carried == {"grant_frontend_access"}
 
 
 def test_a_retry_that_cannot_read_the_older_tasks_runs_every_step(installer, monkeypatch):
@@ -484,7 +486,7 @@ def test_a_retry_that_cannot_read_the_older_tasks_runs_every_step(installer, mon
     _shadow(installer, job, task)
     monkeypatch.setattr(installer, "best_owned_task", mock.Mock(side_effect=RuntimeError("no memory")))
     _retried(sim, installer, job)
-    assert job.status == "completed" and _times_installed(sim) == 2
+    assert job.status == "completed" and _times_pinned(sim) == 2
 
 
 @pytest.mark.parametrize("error", ["could not create the extension task: ValueError: too long", "no file registry: "])

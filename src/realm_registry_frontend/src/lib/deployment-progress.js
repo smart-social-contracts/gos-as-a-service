@@ -20,7 +20,7 @@ export const DEPLOYMENT_PIPELINE = [
   {
     id: 'extensions',
     label: 'Preparing the setup',
-    description: 'Adding the founder and connecting the realm, so that its setup can start.',
+    description: 'Connecting the realm, so that its setup can start.',
   },
   {
     id: 'register',

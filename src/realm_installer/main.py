@@ -97,10 +97,10 @@ from bootstrap import (
     package_install_call,
     realm_identity_payload,
     realm_unlisted_payload,
+    open_registration_payload,
     registration_ids_json,
     realm_reply,
     resolve_legacy_install_lists,
-    setup_entry_kind,
     setup_infrastructure_args,
     setup_infrastructure_payload,
     CASALS_FIELDS,
@@ -550,6 +550,16 @@ def _realm_call(backend_id: str, name: str, args: dict, query: bool = False):
     return realm_reply(unwrap_call_result(result))
 
 
+def _realm_call_tried_again(backend_id: str, name: str, args: dict):
+    """Generator: ``_realm_call``, up to 3 times while the call itself is rejected."""
+    for left in (2, 1, 0):
+        try:
+            return (yield from _realm_call(backend_id, name, args))
+        except Exception:
+            if not left:
+                raise
+
+
 def _realm_setup_step_logged(job_id_val: str, backend_id: str, payload: dict, what: str):
     """Generator: one ``setup_step`` whose failure is logged, not fatal. Returns True when it ran."""
     try:
@@ -864,9 +874,8 @@ def schedule_registration(job_id_val: str):
             # realm, so naming it here is part of the install: a failure stops
             # registration and the credit settlement.
             # Tokens, branding and the slug are the wizard's to finish, so those
-            # stay warnings, whatever the manifest holds. The founder and the
-            # canister ids were set by the deploy task's setup_install /
-            # setup_infrastructure steps.
+            # stay warnings, whatever the manifest holds. The canister ids were
+            # set by the deploy task's setup_infrastructure step.
             if backend_id and uses_realms_bootstrap(manifest):
                 identity = realm_identity_payload(named_realm(manifest))
                 if not (identity.get("name") or "").strip():
@@ -946,6 +955,12 @@ def schedule_registration(job_id_val: str):
                     jlog(job_id_val).warning(f"claim_slug error (non-fatal): {slug_err}")
 
             j = DeploymentJob["name", job_id_val]
+            if j is None or (j.status or "") in _JOB_TERMINAL_STATUSES:  # it ended meanwhile: the realm gets no founder
+                return
+            if backend_id and uses_realms_bootstrap(manifest):
+                yield from _hand_over_to_the_founder(job_id_val, backend_id, manifest)
+
+            j = DeploymentJob["name", job_id_val]
             if j and _set_job_status(j, "completed"):
                 # Dashboard treats any leftover error string as "not finished".
                 j.error = ""
@@ -978,7 +993,7 @@ def _count_expected_steps(manifest: dict, backend_id: str = "", frontend_id: str
     deploy_scope = (manifest.get("deploy_scope") or "both").strip()
     has_pair = bool((backend_id or "").strip() and (frontend_id or "").strip())
     if needs_enter_setup_step(manifest, backend_id):
-        count += 2 if uses_realms_bootstrap(manifest) else 1  # + founder_admin
+        count += 1
     if uses_realms_bootstrap(manifest) and (has_pair or deploy_scope == "both"):
         count += 2  # setup_infrastructure + grant_frontend_access
         if manifest.get(packages_lock.MANIFEST_KEY):
@@ -1002,24 +1017,13 @@ def _build_steps(task, manifest: dict) -> list:
     frontend_id = manifest.get("frontend_canister_id", "")
     backend_id = manifest.get("target_canister_id", "")
     if needs_enter_setup_step(manifest, backend_id):
-        kind = setup_entry_kind(manifest)
-        args = (setup_install_args(manifest, backend_id) if kind == "setup_install"
-                else enter_setup_args(manifest, backend_id))
-        _log.info(f"[{public_job_label(task.name)}] step {idx}: {kind} backend={backend_id}")
+        _log.info(f"[{public_job_label(task.name)}] step {idx}: enter_setup backend={backend_id}")
         steps.append(DeployStep(
-            task=task, idx=idx, kind=kind, label=kind,
-            args_json=json.dumps(args),
+            task=task, idx=idx, kind="enter_setup", label="enter_setup",
+            args_json=json.dumps(enter_setup_args(manifest, backend_id)),
             status="pending",
         ))
         idx += 1
-        if uses_realms_bootstrap(manifest):
-            _log.info(f"[{public_job_label(task.name)}] step {idx}: founder_admin backend={backend_id}")
-            steps.append(DeployStep(
-                task=task, idx=idx, kind="founder_admin", label="founder_admin",
-                args_json=json.dumps(founder_admin_args(manifest, backend_id)),
-                status="pending",
-            ))
-            idx += 1
     if uses_realms_bootstrap(manifest) and frontend_id and backend_id:
         _log.info(f"[{public_job_label(task.name)}] step {idx}: setup_infrastructure frontend={frontend_id}")
         steps.append(DeployStep(
@@ -1097,12 +1101,8 @@ def _execute_step(task, step):
         args = json.loads(step.args_json or "{}")
         jlog(task.name).info(f"step {step.idx} args: {json.dumps(step_args_for_log(args))[:200]}")
 
-        if step.kind == "setup_install":
-            yield from _execute_setup_install(task, step, args)
-            return
-
-        if step.kind == "founder_admin":
-            yield from _execute_founder_admin(task, step, args)
+        if step.kind in ("setup_install", "founder_admin"):  # of a task built before the founder was named last
+            _finish_realm_step(task, step, "", {"done_by": "the registration"})
             return
 
         if step.kind == "setup_infrastructure":
@@ -1182,48 +1182,36 @@ def _tell_realm_its_registry(job_id_val: str, backend_id: str, registry: str):
         jlog(job_id_val).info(f"host_registry: {backend_id} keeps its listing in {registry}")
 
 
-def _execute_setup_install(task, step, args):
-    """``setup_step`` install: the realm's network, test-mode permission and founder, set once.
-
-    The founder gets the realm's founder profile, which lets them run the
-    setup wizard and launch the realm.
-    """
-    backend_id = (args.get("backend_canister_id") or "").strip()
-    payload = setup_install_payload(args)
-    problem = "missing backend_canister_id" if not backend_id else founder_error(payload["founder"])
-    if problem:
-        _fail_step(task, step, problem)
-        return
-    jlog(task.name).info(
-        f"setup_step install on {backend_id}: "
-        f"network={payload['network'] or '–'}, can_test_mode={payload['can_test_mode']}"
-    )
-    _reply, error = yield from _realm_call(backend_id, "setup_step", payload)
+def _hand_over_to_the_founder(job_id_val: str, backend_id: str, manifest: dict):
+    """Generator, the last thing a deployment does: ``setup_step`` install, the facts a realm takes once, its founder
+    among them, and then what needs those facts. Only the installer has a right in the realm until then, so the realm
+    of a job that failed, whose credits are given back, is nobody's to use; from then on nothing fails the job. A realm
+    whose founder an earlier run named keeps them."""
+    payload = setup_install_payload(setup_install_args(manifest, backend_id))
+    error = founder_error(payload["founder"])
     if not error:
-        yield from _tell_realm_its_registry(task.name, backend_id, (args.get("registry") or "").strip())
-    _finish_realm_step(task, step, error, {k: v for k, v in payload.items() if k != "step"})
-
-
-def _execute_founder_admin(task, step, args):
-    """``role_assign``: the founder becomes the realm's administrator.
-
-    The realm gives the founder only the setup-time ``founder`` profile, which
-    launching the realm removes. The installer holds every permission on the
-    realm, so it can assign ``admin`` while the realm is still in setup.
-    """
-    backend_id = (args.get("backend_canister_id") or "").strip()
-    payload = founder_admin_payload(args)
-    problem = "missing backend_canister_id" if not backend_id else founder_error(payload["user"])
-    if problem:
-        _fail_step(task, step, problem)
-        return
-    problem = yield from _setup_stage_problem(backend_id)
-    if problem:
-        _fail_step(task, step, problem)
-        return
-    jlog(task.name).info(f"role_assign {payload['profile']} to the founder on {backend_id}")
-    _reply, error = yield from _realm_call(backend_id, "role_assign", payload)
-    _finish_realm_step(task, step, error, payload)
+        _reply, error = yield from _realm_call_tried_again(backend_id, "setup_step", payload)
+    if error and not step_already_satisfied("setup_install", error):
+        raise RuntimeError(f"setup_step install failed: {error[:500]}")
+    jlog(job_id_val).info(f"setup_step install on {backend_id}: the founder, network={payload['network'] or '–'}, "
+                          f"can_test_mode={payload['can_test_mode']}")
+    registry = manifest.get("realm_registry_canister_id") or manifest.get("registry_canister_id") or ""
+    yield from _tell_realm_its_registry(job_id_val, backend_id, registry.strip())
+    # A realm before 0.9.0 gives its founder a profile that ends with the launch, so the installer assigns admin too.
+    admin = founder_admin_payload(founder_admin_args(manifest, backend_id))
+    try:
+        _reply, error = yield from _realm_call_tried_again(backend_id, "role_assign", admin)
+    except Exception as e:
+        error = str(e)
+    if error and not step_already_satisfied("founder_admin", error):
+        jlog(job_id_val).error(f"role_assign {admin['profile']} to the founder failed: {error[:300]}")
+    flags = realm_test_mode_payload(manifest.get("test_flags"))
+    if flags:  # the realm takes them on the network the install named
+        yield from _realm_setup_step_logged(
+            job_id_val, backend_id, flags, f"test_mode={flags['test_mode']}, {flags['test_flags']}")
+    opened = open_registration_payload(named_realm(manifest))
+    if opened:
+        yield from _realm_setup_step_logged(job_id_val, backend_id, opened, "open registration")
 
 
 def _setup_stage_problem(backend_id: str):
@@ -1248,7 +1236,7 @@ def _realm_status_in_setup(backend_id: str):
 
 
 def _execute_setup_infrastructure(task, step, args):
-    """Tell the realm its canisters and test flags before any package install. The realm's trust policy stays as it
+    """Tell the realm its canisters before any package install. The realm's trust policy stays as it
     is: marketplace approval on, so a founding install names the digest of the package it installs."""
     backend_id = (args.get("backend_canister_id") or "").strip()
     frontend_id = (args.get("frontend_canister_id") or "").strip()
@@ -1269,21 +1257,7 @@ def _execute_setup_infrastructure(task, step, args):
     if error:
         _finish_realm_step(task, step, error, {})
         return
-    result = {k: v for k, v in payload.items() if k != "step"}
-
-    flags = realm_test_mode_payload(args.get("test_flags"))
-    if flags:
-        _reply, flags_error = yield from _realm_call(backend_id, "setup_step", flags)
-        if flags_error:
-            # A realm without its test switches still works; failing the
-            # deploy over them would not.
-            result["test_flags_error"] = flags_error[:300]
-            jlog(task.name).warning(f"test flags not applied: {flags_error[:300]}")
-        else:
-            result["test_mode"] = flags["test_mode"]
-            jlog(task.name).info(f"test flags applied: test_mode={flags['test_mode']}, {flags['test_flags']}")
-
-    _finish_realm_step(task, step, "", result)
+    _finish_realm_step(task, step, "", {k: v for k, v in payload.items() if k != "step"})
 
 
 def _execute_package_install(task, step, args):
@@ -2749,9 +2723,9 @@ def cancel_deployment(job_id: text) -> ResultJobCancel:
 def list_abandoned_stands() -> text:
     """Controller-only: the stands no finished realm uses, newest first (``stand``, ``job``, ``requester``,
     ``status``, ``backend_canister_id``, ``failed_at``, ``deleted_at``): those of jobs their owners deleted, and those
-    a failed or cancelled job built for itself (``deleted_at`` 0), whose realm may hold its founder's rights while
-    the job's credits were given back. Nothing removes such a stand; a retry that completes takes it off the list. The
-    stand of a failed job whose realm had launched is in use, so it is not listed."""
+    a failed or cancelled job built for itself (``deleted_at`` 0). Nothing removes such a stand; a retry that
+    completes takes it off the list. The stand of a failed job whose realm had launched is in use, so it is not
+    listed."""
     if not ic.is_controller(ic.caller()):
         return json.dumps({"success": False, "error": "unauthorized: controller only"})
     rows = [
@@ -3401,9 +3375,9 @@ def _provision_via_casals_body(job_id: str, job: DeploymentJob, cfg: InstallerCo
         f"stand '{stand}' installed: backend={backend_id} frontend={frontend_id}"
     )
 
-    # 3. Domain tail: bootstrap (setup_install, setup_infrastructure with the
-    # stand's baton, grant_frontend_access) then optional codex/extension
-    # installs, then registration.
+    # 3. Domain tail: bootstrap (setup_infrastructure with the stand's baton,
+    # grant_frontend_access) then optional codex/extension installs, then
+    # registration, which names the founder last.
     if not _set_job_status(job, "extensions"):
         return _provision_ok_for_job(job_id, job)  # ended while the stand was being read
     jlog(job_id).info("entering bootstrap/extensions phase (casals path)")

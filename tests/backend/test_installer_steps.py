@@ -24,8 +24,8 @@ from test_installer_packages_lock import DIGEST, GOS, installs, lock_bytes, pack
 BACKEND, FRONTEND, FOUNDER = "realm-s-backend", "realm-s-frontend", "founder-principal-0"
 REALM = {"backend_canister_id": BACKEND}
 PAIR = {**REALM, "frontend_canister_id": FRONTEND}
-INSTALL = {**REALM, "founder": FOUNDER, "network": "local"}
 ENTER = {**REALM, "creator_principal": FOUNDER, "realm_registry_canister_id": REGISTRY_ID, "environment": "local"}
+NAMED = {"realm": {"name": "Steps"}, "federation": {"slug": "steps"}, "founder": FOUNDER, "network": "local"}
 CASALS = {"conductor_canister_id": CASALS_ID, "casals_stand": "realm-s"}
 PINS = {**REALM, **ref_for(lock_bytes())}
 PACKAGE = {"id": "ext-a", "version": "2.0.0", "checksum": DIGEST["ext-a"], "gos_version": GOS}
@@ -129,17 +129,11 @@ def executed(installer, kind, args, script=None):
 
 
 FAILURES = [
-    ("setup_install", {}, {}, "missing backend_canister_id"),
-    ("setup_install", REALM, {}, "no founder"),
-    ("setup_install", INSTALL, {"setup_step": REJECTED}, "RuntimeError: inter-canister Err: IC0503"),
-    ("founder_admin", {}, {}, "missing backend_canister_id"),
-    ("founder_admin", REALM, {}, "no founder"),
-    ("founder_admin", INSTALL, {"status": LAUNCHED}, "the realm has launched"),
-    ("founder_admin", INSTALL, {"status": refused("no such read")}, "status failed: no such read"),
     ("setup_infrastructure", REALM, {}, "missing backend_canister_id or frontend_canister_id"),
     ("extension", {}, {}, "extension step names no package"),
     ("codex", {"id": "codex-a", "version": "1.0.0"}, {}, f"codex-a: {packages_lock.NO_LIST}"),
     ("trust_pins", PINS, {"status": LAUNCHED}, "the realm has launched"),
+    ("trust_pins", PINS, {"status": refused("no such read")}, "status failed: no such read"),
     ("trust_pins", {**PINS, "sha256": "0" * 64}, {}, "published for GOS"),
     ("trust_pins", PINS, {"get_file_chunk_icc": REJECTED}, "packages.lock.json: inter-canister Err: IC0503"),
     ("trust_pins", PINS, {"get_file_chunk_icc": said(content_b64="A" * packages_lock.BYTES_MAX * 2)}, "is larger than"),
@@ -166,11 +160,9 @@ def test_a_step_that_cannot_be_done_fails_and_says_why(installer, kind, args, sc
 
 
 COMPLETED = [
-    ("setup_install", INSTALL, {"setup_step": refused("the install facts are set once")},
-     {"already_done": True, "detail": "the install facts are set once"}),
-    ("setup_infrastructure", {**PAIR, "test_flags": {"test_mode": True}},
-     {"setup_step": in_turn(said(), refused("this build has no test mode"))},
-     {"frontend_canister_id": FRONTEND, "test_flags_error": "this build has no test mode"}),
+    ("setup_install", REALM, {"setup_step": REJECTED}, {"done_by": "the registration"}),
+    ("founder_admin", REALM, {"role_assign": REJECTED}, {"done_by": "the registration"}),
+    ("enter_setup", ENTER, {"enter_setup": {"Err": "the realm is already in setup"}}, {"already_done": True}),
     ("enter_setup", ENTER, {"enter_setup": {"Ok": b'("{\\"success\\": true}")'}},
      {"creator_principal": FOUNDER, "realm_registry_canister_id": REGISTRY_ID}),
     ("grant_frontend_access", PAIR, {"list_permitted": HOLDS_COMMIT},
@@ -203,22 +195,12 @@ def test_a_realm_that_predates_the_casals_fields_gets_its_infrastructure_without
     assert step.status == "completed" and json.loads(step.result_json) == known
 
 
-@pytest.mark.parametrize("registry,reply", [
-    ("", None), (REGISTRY_ID, REJECTED), (REGISTRY_ID, refused("unknown operation 'host_registry'")),
-])
-def test_a_realm_that_is_not_told_its_registry_is_still_installed(installer, registry, reply):
-    sim, step = executed(installer, "setup_install", {**INSTALL, "registry": registry}, {"host_registry": reply})
-    assert step.status == "completed"
-    told = [json.loads(args) for _name, args in asked(sim, "host_registry")]
-    assert told == ([{"registry": registry}] if registry else [])
-
-
 # -- the task ----------------------------------------------------------------------------------------------------------
 
 
 def job_of(installer, status="extensions", **fields):
     return installer._create_job(**{
-        "name": "job_steps", "status": status, "manifest_json": json.dumps({"realm": {"name": "Steps"}}),
+        "name": "job_steps", "status": status, "manifest_json": json.dumps(NAMED),
         "caller_principal": FOUNDER, "ext_deploy_task_id": "deploy_steps", "backend_canister_id": BACKEND,
         "frontend_canister_id": FRONTEND, "registry_canister_id": REGISTRY_ID, "enqueued_by_controller": 1, **fields,
     })
@@ -273,9 +255,6 @@ def test_an_error_of_the_installers_own_ends_the_task_and_leaves_its_job(install
 
 # -- registration ------------------------------------------------------------------------------------------------------
 
-NAMED = {"realm": {"name": "Steps"}, "federation": {"slug": "steps"}}
-
-
 def register(installer, script=None, config=None, status="registering", manifest=NAMED, **fields):
     sim = simulate(installer, realms=0, run_s=0)
     sim.script = dict(script or {})
@@ -316,10 +295,11 @@ def test_the_realm_gets_the_platforms_tokens_and_the_founders_logo_and_the_direc
     ledgers = {"ckBTC": {"ledger": "ledger-principal"}}
     logo = f"https://{FILE_REGISTRY_ID}.icp0.io/upload/logo.png"
     sim, job = register(
-        installer, {"setup_step": in_turn(said(), said() if done else REJECTED, said() if done else refused("no"))},
+        installer,
+        {"setup_step": in_turn(said(), said() if done else REJECTED, said() if done else refused("no"), said())},
         {"nft_canister_id": "nft-principal", "shared_tokens": ledgers}, manifest={**NAMED, "branding": branding})
 
-    _name, *sent = [json.loads(args) for _op, args in asked(sim, "setup_step")]
+    _name, *sent, _install = [json.loads(args) for _op, args in asked(sim, "setup_step")]
     assert sent == [
         {"step": "tokens", "nft_canister_id": "nft-principal", "shared_tokens_json": ledgers},
         {"step": "branding", "logo_url": logo},
@@ -327,3 +307,60 @@ def test_the_realm_gets_the_platforms_tokens_and_the_founders_logo_and_the_direc
     ((_realm, _url, shown, _backend, _ids),) = asked(sim, "register_realm")
     assert shown == (logo if done else "logo.png")
     assert job.status == "completed"
+
+
+FLAGS = {"test_mode": True, "ii_bypass": True}
+INSTALL = {"step": "install", "network": "local", "can_test_mode": False, "founder": FOUNDER}
+
+
+def handed_over(sim):
+    """What the realm was asked from the call that names its founder on."""
+    calls = [(c.args[0], json.loads(c.args[1])) for c in sim.calls if c.method == "run"]
+    return calls[calls.index(("setup_step", INSTALL)):] if ("setup_step", INSTALL) in calls else []
+
+
+@pytest.mark.parametrize("answer", [said(), REJECTED, refused("not this one")])
+def test_the_realm_learns_its_founder_last_and_nothing_fails_the_job_after_that(installer, answer):
+    def setup_step(call):
+        after = '"test_flags"' in call.args[1] or '"open_registration": true' in call.args[1]
+        return answer if after else said()
+
+    sim, job = register(installer, {"setup_step": setup_step, "host_registry": answer, "role_assign": answer},
+                        manifest={**NAMED, "realm": {"name": "Steps", "open_registration": True}, "test_flags": FLAGS,
+                                  "realm_registry_canister_id": "registry-named"})
+
+    assert (job.status, job.error) == ("completed", "")
+    assert handed_over(sim) == [
+        ("setup_step", INSTALL), ("host_registry", {"registry": "registry-named"}),
+        *[("role_assign", {"user": FOUNDER, "profile": "admin"})] * (3 if answer == REJECTED else 1),
+        ("setup_step", {"step": "realm", "test_mode": True, "test_flags": {"test_mode_ii_bypass": True}}),
+        ("setup_step", {"step": "realm", "open_registration": True}),
+    ]
+    name = json.loads(asked(sim, "setup_step")[0][1])
+    assert (name["name"], name["open_registration"]) == ("Steps", False)
+    methods = [c.method for c in sim.calls]
+    assert max(methods.index("register_realm"), methods.index("claim_slug")) < methods.index("run", 2)
+
+
+@pytest.mark.parametrize("manifest,install,status,error", [
+    (NAMED, [refused("the install facts are set once, by the installer")], "completed", ""),
+    (NAMED, [REJECTED, REJECTED, said()], "completed", ""),
+    (NAMED, [refused("not in setup")], "failed", "setup_step install failed: not in setup"),
+    (NAMED, [REJECTED] * 3, "failed", "IC0503"),
+    ({**NAMED, "founder": ""}, [], "failed", "setup_step install failed: no founder"),
+])
+def test_a_job_ends_as_the_naming_of_its_founder_does(installer, manifest, install, status, error):
+    sim, job = register(installer, {"setup_step": in_turn(said(), *install)}, manifest=manifest)
+    assert job.status == status and error in job.error
+    assert len(asked(sim, "role_assign")) == (status == "completed")
+
+
+def test_a_job_that_ends_during_its_registration_names_no_founder(installer):
+    def ends(call):
+        (job,) = installer.DeploymentJob.instances()
+        installer._fail_job(job, "failed by an operator")
+        return {"Ok": "claimed"}
+
+    sim, job = register(installer, {"claim_slug": ends})
+    assert (job.status, job.error) == ("failed", "failed by an operator")
+    assert handed_over(sim) == []
