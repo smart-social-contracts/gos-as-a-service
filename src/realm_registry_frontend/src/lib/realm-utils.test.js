@@ -17,6 +17,7 @@ import {
   resolvedRealmBackgroundUrl,
   resolvedRealmLogoUrl,
   isLocalHttpUrl,
+  principalAvatar,
   HOST_SPLASH_MARK_PATH,
   isLeftoverBrandingBytes,
   isLeftoverPlatformLogoPath,
@@ -424,4 +425,15 @@ test('formatCount groups digits for the locale', () => {
   assert.equal(formatCount(127499, 'en'), '127,499');
   assert.equal(formatCount(127499, 'de'), '127.499');
   assert.equal(formatCount(undefined, 'en'), '0');
+});
+
+test('an account picture is drawn in the page, the same each time and another for each principal', () => {
+  const [one, two] = ['aaaaa-aa', '2vxsx-fae'].map(principalAvatar);
+  assert.match(decodeURIComponent(one), /^data:image\/svg\+xml,<svg [^>]+>.*<\/svg>$/);
+  assert.equal(one, principalAvatar('aaaaa-aa'));
+  assert.notEqual(one, two);
+  assert.equal(one.includes('aaaaa'), false);
+  for (const file of ['components/AccountMenu.svelte', '../../static/.ic-assets.json5']) {
+    assert.equal(readFileSync(join(testdata, '..', file), 'utf-8').includes('dicebear'), false, file);
+  }
 });

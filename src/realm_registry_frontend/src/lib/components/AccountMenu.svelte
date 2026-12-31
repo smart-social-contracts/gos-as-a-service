@@ -3,19 +3,16 @@
   import { createEventDispatcher } from 'svelte';
   import { _ } from 'svelte-i18n';
   import { authSession } from '$lib/stores/authSession.js';
+  import { principalAvatar } from '$lib/realm-utils.js';
 
   const dispatch = createEventDispatcher();
 
   let root;
   let showAuthMenu = false;
-  let avatarFailed = false;
   let copyLabel = 'copy_principal';
 
   $: principalText = $authSession.principal?.toText?.() || '';
-  $: avatarUrl = principalText
-    ? `https://api.dicebear.com/9.x/glass/svg?seed=${encodeURIComponent(principalText)}`
-    : '';
-  $: if (principalText) avatarFailed = false;
+  $: avatarUrl = principalText ? principalAvatar(principalText) : '';
 
   function choose(action) {
     showAuthMenu = false;
@@ -61,8 +58,8 @@
     aria-label={principalText ? $_('auth.account') : $_('auth.login')}
     aria-expanded={showAuthMenu}
   >
-    {#if avatarUrl && !avatarFailed}
-      <img src={avatarUrl} alt="" class="auth-avatar" width="40" height="40" on:error={() => (avatarFailed = true)} />
+    {#if avatarUrl}
+      <img src={avatarUrl} alt="" class="auth-avatar" width="40" height="40" />
     {:else}
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>

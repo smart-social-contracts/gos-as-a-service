@@ -423,6 +423,25 @@ export function knownRealmBackgroundUrl(realm) {
   return url ? imageResults.get(url) : '';
 }
 
+/** The picture of an account, drawn here from its principal: two soft lights on a gradient, as an SVG data URL. */
+export function principalAvatar(principal) {
+  let seed = 0x811c9dc5;
+  for (const char of principal) seed = Math.imul(seed ^ char.charCodeAt(0), 0x01000193);
+  const draw = (below) => {
+    seed = (Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x9e3779b9) | 0;
+    return (seed >>> 8) % below;
+  };
+  const light = () =>
+    `<circle cx="${draw(100)}" cy="${draw(100)}" r="34" fill="hsl(${draw(360)},90%,68%)" filter="url(#b)"/>`;
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs>' +
+    `<linearGradient id="g" gradientTransform="rotate(${draw(90)})"><stop stop-color="hsl(${draw(360)},80%,45%)"/>` +
+    `<stop offset="1" stop-color="hsl(${draw(360)},85%,60%)"/></linearGradient>` +
+    '<filter id="b" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="12"/></filter></defs>' +
+    `<rect width="100" height="100" fill="url(#g)"/>${light()}${light()}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 /** What a realm without a logo shows instead: the first letter of its name, or '?' when it has none. */
 export function realmInitial(name) {
   return (name || '?').charAt(0).toUpperCase();
