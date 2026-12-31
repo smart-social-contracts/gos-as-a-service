@@ -265,6 +265,8 @@ class DeploymentJob(Entity, TimestampedMixin):
     # 1 from the moment a settlement of the job's current run is armed until the registry accepts it or the installer
     # gives up on it (_settlement_pending).
     settlement_due = Integer(default=0)
+    # 1 when the job failed and the realm it built had launched by the first try to settle that: its credits are kept.
+    realm_launched = Integer(default=0)
     # How many times the job was retried. A settlement belongs to the run it was armed for, and never touches a later one.
     retries = Integer(default=0)
     # 1 when a controller enqueued the job: no credits are held for it, so it is never settled with the registry.
@@ -613,10 +615,26 @@ def _settles(job, success: bool, run: int) -> bool:
     return int(job.retries or 0) == run and (job.status or "") in statuses
 
 
+def _built_a_launched_realm(job):
+    """Generator: whether the realm on the stand this job built says it has launched. A lost read is tried again."""
+    if (job.stand_claim or "") != "created" or not job.backend_canister_id:
+        return False
+    for _ in range(3):
+        try:
+            reply, error = yield from _realm_call(job.backend_canister_id, "status", {}, query=True)
+            launched = not error and (reply.get("status") or "setup") != "setup"
+            jlog(job.name).info(f"the job failed and its realm {'has' if launched else 'has not'} launched")
+            return launched
+        except Exception as e:
+            jlog(job.name).warning(f"could not read whether the realm has launched: {e}")
+    return False
+
+
 def schedule_registry_settlement(job_id: str, success: bool, reason: str = "", delay_s: int = 0, run=None):
     """Settle ``job_id``'s credits with the registry: its current run's settlement, pending from now until the registry
     accepts it, or with ``run`` a retry of one armed before. Once the job has moved to another run or out of the
-    status it settles, the settlement is dropped and changes nothing."""
+    status it settles, the settlement is dropped and changes nothing. A failed job whose realm has launched by the
+    first try is settled as a success: the realm is in use, so its credits are captured."""
     if run is None:
         job = DeploymentJob["name", job_id]
         if job is None:
@@ -643,7 +661,9 @@ def schedule_registry_settlement(job_id: str, success: bool, reason: str = "", d
                 return
             caller = (job.caller_principal or "").strip()
             registry = RealmRegistryService(Principal.from_str(reg_id))
-            if success:
+            if not (success or int(job.settlement_attempts or 0) or int(job.realm_launched or 0)):
+                job.realm_launched = int((yield from _built_a_launched_realm(job)))
+            if success or int(job.realm_launched or 0):
                 result = yield registry.deployment_succeeded(job_id, caller)
             else:
                 msg = (reason or job.error or "deployment failed")[:1900]
@@ -2246,7 +2266,8 @@ def _remember_deleted_job(job) -> None:
     label = public_job_label(job.name or "")
     if DeletedJob["name", label] is None:
         DeletedJob(name=label, requester=(job.caller_principal or "")[:64], status=(job.status or "")[:32],
-                   stand=_stand_of_job(job)[:128], backend_canister_id=(job.backend_canister_id or "")[:64],
+                   stand="" if int(job.realm_launched or 0) else _stand_of_job(job)[:128],
+                   backend_canister_id=(job.backend_canister_id or "")[:64],
                    failed_at=int(job.completed_at or job.created_at or 0), deleted_at=now_s())
     kept = sorted(DeletedJob.instances(), key=lambda d: int(d.deleted_at or 0))
     for old in kept[:max(0, len(kept) - _DELETED_JOBS_KEPT)]:
@@ -2731,7 +2752,8 @@ def list_abandoned_stands() -> text:
     """Controller-only: the stands no finished realm uses, newest first (``stand``, ``job``, ``requester``,
     ``status``, ``backend_canister_id``, ``failed_at``, ``deleted_at``): those of jobs their owners deleted, and those
     a failed or cancelled job built for itself (``deleted_at`` 0), whose realm may hold its founder's rights while
-    the job's credits were given back. Nothing removes such a stand; a retry that completes takes it off the list."""
+    the job's credits were given back. Nothing removes such a stand; a retry that completes takes it off the list. The
+    stand of a failed job whose realm had launched is in use, so it is not listed."""
     if not ic.is_controller(ic.caller()):
         return json.dumps({"success": False, "error": "unauthorized: controller only"})
     rows = [
@@ -2744,7 +2766,8 @@ def list_abandoned_stands() -> text:
         {"stand": _stand_of_job(j), "job": public_job_label(j.name or ""), "requester": j.caller_principal or "",
          "status": j.status or "", "backend_canister_id": j.backend_canister_id or "",
          "failed_at": int(j.completed_at or j.created_at or 0), "deleted_at": 0}
-        for j in _jobs_with_status(*_JOB_DELETABLE_STATUSES) if (j.stand_claim or "") == "created"
+        for j in _jobs_with_status(*_JOB_DELETABLE_STATUSES)
+        if (j.stand_claim or "") == "created" and not int(j.realm_launched or 0)
     ]
     rows.sort(key=lambda r: r["deleted_at"] or r["failed_at"], reverse=True)
     return json.dumps({"success": True, "stands": rows})
@@ -3491,7 +3514,8 @@ def retry_deployment(job_id: text) -> Async[ResultProvision]:
                     schedule_registry_settlement(job_id, success=False,
                                                  reason="the retry got no answer from the registry")
                 return ResultProvision(Err=ie(f"the registry did not answer the retry ({str(e)[:200]}); "
-                                              "nothing was retried, and any credits it took are given back"))
+                                              "nothing was retried, and any credits it took are given back unless the "
+                                              "realm has launched"))
             if not (isinstance(reply, dict) and reply.get("success")):
                 back = DeploymentJob["name", job_id]
                 if back is not None and (back.status or "") == RETRYING:

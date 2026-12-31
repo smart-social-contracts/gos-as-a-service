@@ -11,6 +11,8 @@ logic: a realm is requested (credits held), fails or not, is retried, and the
 test reads where its credits ended up.
 """
 
+import json
+
 import pytest
 
 import installer_sim
@@ -321,3 +323,120 @@ def test_a_job_whose_settlement_was_given_up_is_still_retried_and_charged_once(i
     assert sim.settlements[job.name] == ["retried", "succeeded"]  # the refund never reached the registry
     assert models.DeploymentCreditHold[job.name].status == "captured"
     assert balance() == STARTING_CREDITS - DEPLOYMENT_COST
+
+
+def launched_during(installer, operation):
+    """The realm's founder launches it while the installer runs ``operation``: from then on it takes no setup step."""
+
+    def refuse(call):
+        if call.args[0] == operation:
+            installer.ic.realm_status = "alpha"
+        elif call.args[0] == "setup_step" and installer.ic.realm_status != "setup":
+            return "the realm has launched: configuration is governed now"
+
+    return refuse
+
+
+@pytest.mark.parametrize("operation", ["role_assign", "frontend_pin"])  # before its last steps, and before it is named
+def test_a_job_that_ends_because_its_realm_has_launched_is_charged_once(installer, operation):
+    results = []
+    sim = simulate(installer, realms=1, realm_refuses=launched_during(installer, operation),
+                   setup=lambda sim: sim.at(600, retry_as_owner(installer, sim, results)))
+
+    job = the_job(installer)
+    assert job.status == "failed" and "the realm has launched" in job.error
+    assert sim.settlements[job.name] == ["succeeded", "retried (refused)"]
+    assert "already captured" in results[0]["Err"]["message"]
+    assert int(job.settlement_notified) == 1
+    assert balance() == STARTING_CREDITS - DEPLOYMENT_COST
+    assert models.UserCredits[OWNER].total_spent == DEPLOYMENT_COST
+
+    sim.is_controller, sim.caller_id = lambda _principal: True, OWNER
+    assert json.loads(installer.list_abandoned_stands())["stands"] == []  # its stand is in use, deleted job or not
+    assert "Ok" in installer.delete_deployment_job(job.name)
+    assert json.loads(installer.list_abandoned_stands())["stands"] == []
+
+
+def then_its_realm_answers(installer, *replies):
+    """The job fails at its founder's role, and from then on its realm answers the ``status`` reads with these."""
+
+    def refuse(call):
+        if call.args[0] == "role_assign":
+            installer.ic.script["status"] = installer_sim.in_turn(*replies)
+            return "no"
+
+    return refuse
+
+
+def test_a_lost_read_of_the_launched_realm_is_tried_again(installer):
+    lost, launched = {"Err": "SYS_TRANSIENT: the queue is full"}, installer_sim.said(status="alpha")
+    sim = simulate(installer, realms=1, realm_refuses=then_its_realm_answers(installer, lost, lost, launched))
+
+    assert sim.settlements[the_job(installer).name] == ["succeeded"]
+    assert balance() == STARTING_CREDITS - DEPLOYMENT_COST
+
+
+def test_a_realm_known_to_have_launched_is_not_asked_again_when_its_job_is_retried(installer):
+    results = []
+
+    def registry_down_until_it_gives_up(sim):
+        sim.at(4, lambda: setattr(sim, "registry_down", True))
+        sim.at(2500, lambda: setattr(sim, "registry_down", False))
+        sim.at(2600, lambda: sim.script.update(status={"Err": "the canister is stopped"}))
+        sim.at(2600, retry_as_owner(installer, sim, results))
+
+    sim = simulate(installer, realms=1, realm_refuses=launched_during(installer, "role_assign"),
+                   setup=registry_down_until_it_gives_up, run_s=3500)
+
+    job = the_job(installer)
+    assert "Ok" in results[0] and job.status == "failed"
+    assert sim.settlements[job.name] == ["retried", "succeeded"]
+    assert balance() == STARTING_CREDITS - DEPLOYMENT_COST
+
+
+@pytest.mark.parametrize("stages, settled, left", [
+    (["alpha", "setup"], "succeeded", STARTING_CREDITS - DEPLOYMENT_COST),
+    (["setup", "alpha"], "failed", STARTING_CREDITS),
+])
+def test_the_first_try_to_settle_a_failure_decides_whether_its_realm_had_launched(installer, stages, settled, left):
+    def registry_down_once(sim):
+        def down(call):
+            del sim.script[call.method]
+            return {"Err": "down"}
+
+        sim.script.update(deployment_failed=down, deployment_succeeded=down)
+
+    answers = [installer_sim.said(status=stage) for stage in stages]
+    sim = simulate(installer, realms=1, before=registry_down_once,
+                   realm_refuses=then_its_realm_answers(installer, *answers))
+
+    job = the_job(installer)
+    assert int(job.settlement_attempts) == 1
+    assert sim.settlements[job.name] == [settled]
+    assert balance() == left
+
+
+@pytest.mark.parametrize("answer", [
+    installer_sim.said(status="setup"), installer_sim.said(status=""), installer_sim.said(ok=False, status="alpha"),
+    {"Err": "IC0503: the canister trapped"},
+])
+def test_a_job_whose_realm_does_not_say_it_has_launched_is_refunded(installer, answer):
+    sim = simulate(installer, realms=1, realm_refuses=then_its_realm_answers(installer, answer, answer, answer))
+
+    job = the_job(installer)
+    assert job.status == "failed" and job.stand_claim == "created"
+    assert sim.settlements[job.name] == ["failed"]
+    assert balance() == STARTING_CREDITS
+
+
+def test_a_failed_job_that_did_not_build_the_realm_is_refunded_whatever_its_stage(installer):
+    def fail_on_a_realm_it_did_not_build(sim):
+        sim.at(5, lambda: setattr(the_job(installer), "stand_claim", ""))
+        sim.at(5, lambda: setattr(the_job(installer), "backend_canister_id", "realm-of-before-backend"))
+        sim.at(5, fail(installer))
+
+    sim = simulate(installer, realms=1, setup=fail_on_a_realm_it_did_not_build,
+                   before=lambda sim: setattr(sim, "realm_status", "alpha"))
+
+    assert sim.settlements[the_job(installer).name] == ["failed"]
+    assert balance() == STARTING_CREDITS
