@@ -143,6 +143,19 @@ def test_installer_may_reclaim_an_existing_slug_with_the_same_frontend():
     assert claim_slug_by_caller("my-realm", FRONTEND, REALM)["success"]
 
 
+@pytest.mark.parametrize("caller,controller,portal,hostname", [
+    (REALM, False, "https://portal.example", "my-realm.portal.example"),
+    (INSTALLER, False, "https://other.example", "other.example"),
+    (STRANGER, True, "https://other.example", "other.example"),
+])
+def test_the_portal_of_a_slug_is_named_by_the_installer_or_a_controller(caller, controller, portal, hostname):
+    _claimed_slug()
+    _call_as(caller, controller)
+    claimed = claim_slug_by_caller("my-realm", FRONTEND, REALM, "https://other.example", "other.example")
+    assert (claimed["portal_url"], claimed["pretty_hostname"]) == (f"{portal}/r/my-realm", hostname)
+    assert RealmRecord[REALM].url == SlugRecord["my-realm"].portal_url == claimed["portal_url"]
+
+
 # ── add_credits / deduct_credits (audit H1) ────────────────────────────
 
 
