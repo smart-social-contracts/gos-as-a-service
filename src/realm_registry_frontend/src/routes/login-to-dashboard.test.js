@@ -90,7 +90,8 @@ async function openGlobe(t, session = null) {
   const find = (selector) => window.document.querySelector(selector);
   await waitFor(() => find('.auth-btn'));
   find('.auth-btn').click();
-  await waitFor(() => find('.auth-menu'));
+  await waitFor(() => !find('.auth-menu').hidden);
+  assert.equal(find('.auth-menu').hidden, false);
   return { window, find, visited, signIns, leave };
 }
 
@@ -139,4 +140,14 @@ test('the globe\'s "/" shortcut ends with the page', async (t) => {
   assert.equal(typeSlash(), true);
   leave();
   assert.equal(typeSlash(), false);
+});
+
+test("on the globe, the hub and the account's menu close each other", async (t) => {
+  const { find } = await openGlobe(t);
+  find('.logo-hub .corner-btn').click();
+  await waitFor(() => find('.hub-panel'));
+  assert.ok(find('.hub-panel') && find('.auth-menu').hidden);
+  find('.auth-btn').click();
+  await waitFor(() => !find('.hub-panel'));
+  assert.ok(!find('.hub-panel') && !find('.auth-menu').hidden);
 });

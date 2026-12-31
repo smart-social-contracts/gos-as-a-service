@@ -1,6 +1,8 @@
 <script>
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
   import { _ } from 'svelte-i18n';
+  import { syncAuthSession } from '$lib/stores/authSession.js';
   import AccountMenu from './AccountMenu.svelte';
 
   /** The bar on top of the member's own pages: the way back to the globe, and the account's menu. */
@@ -10,6 +12,9 @@
     await logout();
     await goto('/');
   };
+
+  // The session may have ended in another tab since the layout read it.
+  onMount(() => void syncAuthSession().catch(console.error));
 </script>
 
 <header class="site-header">

@@ -156,9 +156,6 @@ export async function mountPage(t, address, { jobs = [], call, identity = null, 
   });
 
   const load = (file) => server.ssrLoadModule(file);
-  // As the layout does before it draws a page.
-  const { setAuthSession } = await load('/src/lib/stores/authSession.js');
-  setAuthSession({ loading: false, isLoggedIn: true, principal: { toText: () => PRINCIPAL } });
   const { default: Page } = await load(component || `/src/routes${at(address).url.pathname}/+page.svelte`);
   page = new Page({ target: window.document.body });
   return { window, visit: (to) => current.set(at(to)), load, visited };

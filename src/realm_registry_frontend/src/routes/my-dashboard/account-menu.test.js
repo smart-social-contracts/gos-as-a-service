@@ -15,7 +15,7 @@ test('My Dashboard signs out from the account menu and goes back to the globe', 
   const { window, visited } = await mountPage(t, '/my-dashboard', { call });
   const { document } = window;
   const find = (selector) => document.querySelector(selector);
-  await waitFor(() => find('.tab'));
+  await waitFor(() => find('.tab') && find('.principal-text'));
   const menu = find('.auth-menu');
   const press = (key) => find('.auth-btn').dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true }));
   assert.equal(menu.hidden, true);
@@ -34,6 +34,13 @@ test('My Dashboard signs out from the account menu and goes back to the globe', 
   await waitFor(() => menu.hidden);
   assert.equal(menu.hidden, true, 'Escape closes it');
   assert.equal(document.activeElement, find('.auth-btn'));
+
+  find('.auth-btn').click();
+  await waitFor(() => !menu.hidden);
+  find('.menu-option-danger').focus();
+  find('.create-realm-btn').focus();
+  await waitFor(() => menu.hidden);
+  assert.equal(menu.hidden, true, 'it closes when the focus leaves');
 
   find('.auth-btn').click();
   find('.menu-option-danger').click();

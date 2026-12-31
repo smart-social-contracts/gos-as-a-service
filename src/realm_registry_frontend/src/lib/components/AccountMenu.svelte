@@ -36,6 +36,10 @@
     if (!root?.contains(target)) showAuthMenu = false;
   }
 
+  function closeLeft({ relatedTarget }) {
+    if (relatedTarget) closeOutside({ target: relatedTarget });
+  }
+
   function closeOnEscape(event) {
     if (event.key !== 'Escape' || !showAuthMenu) return;
     event.preventDefault();
@@ -46,7 +50,7 @@
 
 <svelte:window on:click|capture={closeOutside} on:keydown={closeOnEscape} />
 
-<div class="auth-item" bind:this={root}>
+<div class="auth-item" bind:this={root} on:focusout={closeLeft}>
   <button
     type="button"
     class="corner-btn auth-btn"
@@ -87,8 +91,9 @@
     position: relative;
   }
 
-  .auth-item .auth-btn-avatar,
-  .auth-item .auth-btn-avatar:hover {
+  .auth-item .auth-btn.auth-btn-avatar,
+  .auth-item .auth-btn.auth-btn-avatar:hover,
+  .auth-item .auth-btn.auth-btn-avatar.active {
     background: transparent;
     border: none;
     box-shadow: none;
@@ -96,8 +101,8 @@
     -webkit-backdrop-filter: none;
   }
 
-  .auth-item .auth-btn-avatar:hover,
-  .auth-item .auth-btn-avatar.active {
+  .auth-item .auth-btn.auth-btn-avatar:hover,
+  .auth-item .auth-btn.auth-btn-avatar.active {
     transform: scale(1.05);
   }
 
