@@ -35,10 +35,10 @@ DECKS = [
     ("RealmsGos", "what-is-this/realms-gos/index.html", 300),
 ]
 
-# Hidden: the language picker and the navigation dots. Eyes look ahead and stay open, so that
+# Hidden: the language picker, the navigation dots and the link to the video. Eyes look ahead and stay open, so that
 # every export is the same.
 HIDE_CSS = (
-    ".lang, .dots { visibility: hidden !important; }"
+    ".lang, .dots, .video-card { visibility: hidden !important; }"
     ".ax-pupil, .ax-led, .ax-pump { animation: none !important; } .ax-blink .ax-eye { transform: none !important; }"
 )
 

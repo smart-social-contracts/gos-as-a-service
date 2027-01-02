@@ -41,6 +41,9 @@ LOCALES = [
 ]
 START_HINT = "Click or press → to start"
 START_HINT_TOUCH = "Tap to start"
+VIDEO_URL = "https://youtu.be/BvizDBM0YgM"
+VIDEO_LENGTH = "9:28"
+VIDEO_LABEL = "Watch the video (English)"
 LINK_CTA = "A Governance Operating System global registry"
 IC_LOGO_HTML = (
     '<a class="gos-ic" href="https://internetcomputer.org" target="_blank" '
@@ -2660,6 +2663,34 @@ CSS = (
       .hint-pointer { display: none; }
       .hint-touch { display: inline; }
     }
+    .video-card {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      z-index: 3;
+      width: 14rem;
+      color: var(--gray-600);
+      font-size: 0.95rem;
+      text-align: center;
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+    .page.active .video-card { animation: hint-in 0.8s ease-out 1.2s backwards; }
+    .video-card:hover, .video-card:focus-visible { color: var(--gray-900); }
+    .video-card:focus-visible { outline: 2px solid rgb(107, 163, 163); outline-offset: 4px; border-radius: 8px; }
+    .video-shot { display: block; position: relative; margin-bottom: 0.4rem; }
+    .video-shot img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; }
+    .video-length {
+      position: absolute;
+      right: 0.4rem;
+      bottom: 0.4rem;
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+      background: rgba(0, 0, 0, 0.8);
+      color: #fff;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
     .gos-intro-line {
       position: absolute;
       left: 0;
@@ -3185,6 +3216,7 @@ CSS = (
       .wf-item, .page.active .wc-title { transition: none; transform: none; }
       .globe-canvas, .wf-art * { animation: none !important; }
       .page.active .start-hint { animation: none; opacity: 1; }
+      .page.active .video-card { animation: none; }
       .gos-link.shown .gos-link-arrow { animation: none; }
       .gos-intro-line, .gos-intro-line.shown { transition: none; transform: none; }
     }
@@ -5002,6 +5034,10 @@ class GlobeSlide(Slide):
                   <span class="hint-pointer">{tr(START_HINT)}</span>
                   <span class="hint-touch">{tr(START_HINT_TOUCH)}</span>
                 </p>
+                <a class="video-card" href="{VIDEO_URL}" target="_blank" rel="noopener noreferrer">
+                  <span class="video-shot"><img src="assets/video-intro.jpg" alt="" width="480" height="270"><span class="video-length">{VIDEO_LENGTH}</span></span>
+                  {tr(VIDEO_LABEL)}
+                </a>
               </section>
             </div>"""
         return body
