@@ -29,6 +29,8 @@ test('the opening slide, and only it, links the video in a new tab', () => {
 	assert.match(link, /target="_blank" rel="noopener noreferrer"/);
 	assert.match(opening, /src="assets\/video-intro\.jpg"/);
 	assert.ok(rest.every((slide) => !slide.includes('class="video-card"')));
+	assert.match(deck, /closest\('a, button, /, 'a click on the card does not advance the slides');
+	assert.match(deck, /@keyframes card-in \{ from \{ visibility: hidden;/, 'no clicks before it shows');
 });
 
 test('the presentation is what presentation/steps.md builds', () => {

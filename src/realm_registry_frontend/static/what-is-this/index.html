@@ -268,7 +268,7 @@
       text-decoration: none;
       transition: color 0.2s;
     }
-    .page.active .video-card { animation: hint-in 0.8s ease-out 1.2s backwards; }
+    .page.active .video-card { animation: card-in 0.8s ease-out 1.2s backwards; }
     .video-card:hover, .video-card:focus-visible { color: var(--gray-900); }
     .video-card:focus-visible { outline: 2px solid rgb(107, 163, 163); outline-offset: 4px; border-radius: 8px; }
     .video-shot { display: block; position: relative; margin-bottom: 0.4rem; }
@@ -305,6 +305,7 @@
       transition: opacity 0.7s ease-out var(--after-move), transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) var(--after-move);
     }
     @keyframes hint-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+    @keyframes card-in { from { visibility: hidden; opacity: 0; transform: translateY(6px); } }
     @keyframes hint-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
     .wf-slide,
@@ -935,6 +936,12 @@
       .gos-globe-slot { width: max(22vh, min(84%, 100dvh - 35rem)); }
       .wf-content { top: 6.5rem; gap: 1rem; }
       .wf-list { gap: 0.8rem; }
+    }
+
+    @media (min-aspect-ratio: 3/5) and (max-aspect-ratio: 5/4) {
+      .gos-slide.globe-only .gos-globe-slot { height: auto; width: min(80%, 60vh); }
+      .video-card { width: 12.5rem; font-size: 0.85rem; }
+      .video-shot { margin-bottom: 0.25rem; }
     }
 
     /* Slides away from the globe (acts, law-as-code): nothing moves in, so titles need not wait. */
