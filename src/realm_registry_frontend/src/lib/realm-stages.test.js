@@ -28,6 +28,7 @@ test('the counts line starts with Unlisted, in gray, then the stages in order', 
   assert.deepEqual(parts.map((p) => [p.id, p.count, p.labelKey]), [
     ['unlisted', 4, 'globe.unlisted'],
     ['alpha', 2, 'stages.alpha.label'],
+    ['beta', 0, 'stages.beta.label'],
     ['production', 1, 'stages.production.label'],
   ]);
   assert.equal(parts[0].marker, '#9CA3AF');
@@ -35,5 +36,17 @@ test('the counts line starts with Unlisted, in gray, then the stages in order', 
 });
 
 test('no unlisted realms, no Unlisted part', () => {
-  assert.deepEqual(kpiStageParts(computeKpis(REALMS, {}, 0)).map((p) => p.id), ['alpha', 'production']);
+  assert.deepEqual(kpiStageParts(computeKpis(REALMS, {}, 0)).map((p) => p.id), ['alpha', 'beta', 'production']);
+});
+
+test('Alpha, Beta and Live show at zero; Winding Down and Archived only with realms', () => {
+  const counts = (realms, unlisted) => kpiStageParts(computeKpis(realms, {}, unlisted)).map((p) => [p.id, p.count]);
+  const zeros = [['alpha', 0], ['beta', 0], ['production', 0]];
+  assert.deepEqual(counts([], 0), zeros);
+  assert.deepEqual(counts([], 1), [['unlisted', 1], ...zeros]);
+  assert.deepEqual(counts([{ id: 'd', realm_stage: 'deprecation' }, { id: 't', realm_stage: 'terminated' }], 0), [
+    ...zeros,
+    ['deprecation', 1],
+    ['terminated', 1],
+  ]);
 });
