@@ -21,6 +21,18 @@ test('"What is this?" opens the presentation in a new tab', () => {
 	}
 });
 
+test('the opening slide, and only it, links the video in a new tab', () => {
+	const deck = readFileSync(join(here, '../../static/what-is-this/index.html'), 'utf-8');
+	const [, opening, ...rest] = deck.split('data-slide="');
+	const link = opening.match(/<a class="video-card"[^>]*>/)?.[0] ?? '';
+	assert.match(link, /href="https:\/\/youtu\.be\/BvizDBM0YgM"/);
+	assert.match(link, /target="_blank" rel="noopener noreferrer"/);
+	assert.match(opening, /src="assets\/video-intro\.jpg"/);
+	assert.ok(rest.every((slide) => !slide.includes('class="video-card"')));
+	assert.match(deck, /closest\('a, button, /, 'a click on the card does not advance the slides');
+	assert.match(deck, /@keyframes card-in \{ from \{ visibility: hidden;/, 'no clicks before it shows');
+});
+
 test('the presentation is what presentation/steps.md builds', () => {
 	const build = join(here, '../../presentation/build.py');
 	const result = spawnSync('python3', [build, '--check'], { encoding: 'utf-8' });
